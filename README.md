@@ -11,9 +11,9 @@ console.log(twice(21));
 ```
 
 The function has zero or one parameter and a single return expression.
-An argument must be a nonnegative decimal integer. Expressions support
-addition, multiplication and parentheses, including repeated uses of
-the parameter. Every intermediate result must be an exact JavaScript
+Arguments may be closed expressions built from nonnegative decimal
+integers, addition, multiplication and parentheses. The return expression
+can also refer to the parameter multiple times. Every intermediate result must be an exact JavaScript
 safe integer. Compilation accepts 4096 source bytes and paths up to 256
 bytes. The compiler folds the closed call before writing the package.
 The function does not survive as a runtime function in this subset.
@@ -167,7 +167,7 @@ operator values or JavaScript semantics.
 On three.core.js the current tree matches 142369 of 142369 records with
 0 extras. A Linux x86-64 run took 0.19 seconds with 8860 KiB peak RSS.
 The [compiler trust report](docs/trust.json) gives a stack bound of
-6368 bytes, zero Grow and Busy, and finite per-region bounds.
+6496 bytes, zero Grow and Busy, and finite per-region bounds.
 RSS is a measurement on this input, not a proven total bound.
 
 ## Scalar return inventory
@@ -201,3 +201,22 @@ Three.js modules the baseline is 22/1944 for core and 1/544 for module.
 ## License
 
 [MIT](LICENSE)
+
+## Diagnose unknown functions
+
+After building the compiler, run the optional inventory analysis on the
+same sources. This tool consumes only `--nodes` and `--types` output.
+
+```sh
+python3 tests/blockers.py "$GAME"/src/*.js \
+  "$GAME"/node_modules/three/build/three.core.js \
+  "$GAME"/node_modules/three/build/three.module.js
+```
+
+The first column partitions unknown functions by the first obstacle in
+a preorder walk of the body, excluding nested bodies. Parameter and bare
+receiver requirements follow the body scan. The second counts functions
+with only one detected category. It is an upper estimate of candidates,
+since a field access can require a separate contract for the receiver.
+The third counts every function containing the category. Examples give
+up to three matching source locations per row.

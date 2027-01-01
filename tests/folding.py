@@ -12,6 +12,9 @@ with tempfile.TemporaryDirectory() as directory:
     out = src.with_suffix(".osnc")
     for code, result in [
         ("console.log(2 + 3 * 4)", 14),
+        ("function twice(x){return x*2} console.log(twice(3*7));", 42),
+        ("function f(x){return x+x} console.log(f((1+2)*(3+4)));", 42),
+        ("function f(x){return x} console.log(f(2+5*8));", 42),
         ("console.log((2 + 3) * 4)", 20),
         ("function f() { return 7 * 6 } console.log(f());", 42),
         ("function f(x) { return x * (x + 1); } console.log(f(6));", 42),
@@ -31,6 +34,12 @@ with tempfile.TemporaryDirectory() as directory:
         "function f(x){return x*2} console.log(f(4503599627370496))",
         "function f(x){return x*2*0} console.log(f(4503599627370496))",
         "function f(x){return f(x)} console.log(f(1))",
+        "function f(x){return 0} console.log(f(9007199254740991+1))",
+        "function f(x){return x} console.log(f(x+1))",
+        "function f(x){return x} console.log(f(2+))",
+        "function f(x){return x} console.log(f((1,2)))",
+        "function f(){return 1} console.log(f(2+3))",
+        "function f(){return 1} console.log(f()+f())",
         "function f(x){return x+y} console.log(f(1))",
         "function f(x){return x} console.log(g(1))",
         "function f(x){return x} console.log(f(1,2))",
@@ -51,4 +60,4 @@ with tempfile.TemporaryDirectory() as directory:
             and b"case.js:" in run.stderr
             and b"^" in run.stderr
         ), code
-print("8 exact results and 14 rejections passed")
+print("11 exact results and 20 rejections passed")

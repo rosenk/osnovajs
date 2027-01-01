@@ -7,7 +7,7 @@
         "lines": [
           "others wait for at most 637396 calls",
           "open at one time: at most 1 File",
-          "stack: at most 6368 bytes",
+          "stack: at most 6496 bytes",
           "asks the system only for: write, read, close, open"
         ]
       },
@@ -26,7 +26,7 @@
         "title": "memory per activation",
         "lines": [
           "target LinuxX86_64",
-          "stack: at most 6368 bytes (6.21875 KiB)",
+          "stack: at most 6496 bytes (6.34375 KiB)",
           "index_calls: region here payload: at most 589840 bytes (576.015625 KiB)",
           "direct_result: region here payload: at most 8 bytes (0.0078125 KiB)",
           "decimal: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -58,6 +58,7 @@
           "nodes: region here payload: at most 8 bytes (0.0078125 KiB)",
           "nodes: region here payload: at most 48 bytes (0.046875 KiB)",
           "compile: region here payload: at most 34304 bytes (33.5 KiB)",
+          "closed_call: region here payload: at most 8 bytes (0.0078125 KiB)",
           "fold: region here payload: at most 16416 bytes (16.03125 KiB)",
           "std/host::open: region here payload: at most 4096 bytes (4 KiB)",
           "decimal_literal: region here payload: at most 8 bytes (0.0078125 KiB)"
@@ -74,7 +75,7 @@
       {
         "title": "program",
         "lines": [
-          "version 622ee1600fa55bcc8a5646615221b371",
+          "version eb204a3056a2593dee136d5869bbb899",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -89,10 +90,10 @@
         ]
       }
     ],
-    "version": "622ee1600fa55bcc8a5646615221b371",
+    "version": "eb204a3056a2593dee136d5869bbb899",
     "target": "LinuxX86_64",
     "profile": "default",
-    "stack_bytes": 6368,
+    "stack_bytes": 6496,
     "pace_calls": 637396,
     "regions": [
       {
@@ -249,6 +250,11 @@
         "function": "compile",
         "region": "here",
         "bytes": 34304
+      },
+      {
+        "function": "closed_call",
+        "region": "here",
+        "bytes": 8
       },
       {
         "function": "fold",

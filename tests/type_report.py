@@ -52,6 +52,7 @@ with tempfile.TemporaryDirectory() as directory:
         ("f(1); f();", "unknown"),
         ("f(1); f(2, 3);", "unknown"),
         ("f(1); use(f);", "unknown"),
+        ("f(1); obj.method = f;", "unknown"),
         ("f(1); f = other;", "unknown"),
         ("f(1); export { f };", "unknown"),
         ("f(1); function other(f) { return f; }", "unknown"),

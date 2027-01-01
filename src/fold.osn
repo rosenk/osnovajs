@@ -137,7 +137,21 @@ where src.len <= 4096, n <= 4096 {
     expect_token(file,src,tokens,3 + count,")");
     expect_token(file,src,tokens,4 + count,"{");
     expect_token(file,src,tokens,5 + count,"return");
-    let close = n - 9 - count;
+    // A return expression cannot contain braces in this grammar. Find
+    // the body's terminator independently of the argument token count.
+    let mut last = n;
+    for block in 0..(n + 63) / 64 {
+        pause();
+        for j in 0..64 {
+            let i = block *% 64 +% j;
+            if i < last and matches(src,tokens,i,"}") { last = i; }
+        }
+    }
+    let close = last;
+    if close < 7 or close > n - 9 {
+        reject(file,src,src.len,"[syntax]: expected } followed by one direct call");
+        return 0;
+    }
     expect_token(file,src,tokens,close,"}");
     console_call(file,src,tokens,close + 1);
     expect_token(file,src,tokens,close + 5,name);
@@ -155,17 +169,29 @@ where src.len <= 4096, n <= 4096 {
     if has_break(src[after..first]) {
         reject(file,src,after,"[syntax]: line break terminates return");
     }
-    if count == 0 { return fold(file,src,tokens,begin,end,"",0); }
+    let start = close + 7;
+    let stop = n - 2;
+    if count == 0 {
+        expect_token(file,src,tokens,start,")");
+        if start != stop {
+            reject(file,src,src.len,"[syntax]: unexpected tokens after call");
+            return 0;
+        }
+        return fold(file,src,tokens,begin,end,"",0);
+    }
+    if start >= stop {
+        let missing = offset(tokens,stop);
+        reject(file,src,if missing <= src.len { missing } else { src.len },"[syntax]: expected one argument");
+        return 0;
+    }
     let a = offset(tokens,3);
     let b = token_end(tokens,3);
-    let x = offset(tokens,n - 3);
-    let y = token_end(tokens,n - 3);
-    if a < b and b <= src.len and b - a <= 64 and x < y and y <= src.len {
+    if a < b and b <= src.len and b - a <= 64 {
         let param = src[a..b];
         if not binding_name(param) { reject(file,src,a,"[binding]: expected one parameter"); }
-        let value = decimal_literal(file,src,x,y);
+        let value = fold(file,src,tokens,start,stop,"",0);
         return fold(file,src,tokens,begin,end,param,value);
     }
-    reject(file,src,left,"[syntax]: expected one decimal argument");
+    reject(file,src,left,"[syntax]: expected one parameter");
     0
 }
