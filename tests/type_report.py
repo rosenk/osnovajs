@@ -81,6 +81,20 @@ with tempfile.TemporaryDirectory() as directory:
         case.write_text(code)
         assert read(case)[0][3] == "unknown", (code, read(case))
 print("Direct call inventory checks passed")
+methods = read(Path("tests/receivers.js"))
+assert methods[3][4].endswith("for this.value")
+assert [r[3] for r in methods] == [
+    "boolean",
+    "number",
+    "number",
+    "unknown",
+    "unknown",
+    "unknown",
+    "unknown",
+    "unknown",
+    "unknown",
+    "unknown",
+]
 baseline = {}
 if args.baseline:
     baseline = {
@@ -104,8 +118,8 @@ for path in args.sources:
         unknown = Counter(
             src.count(b"\n", 0, int(r[1])) + 1 for r in rows if r[3] == "unknown"
         )
-        assert unknown == Counter(g["functionLine"] for g in old["issues"]), path
-        assert known == old["typed"] and len(rows) == old["functions"], path
+        assert unknown <= Counter(g["functionLine"] for g in old["issues"]), path
+        assert known >= old["typed"] and len(rows) == old["functions"], path
     print(path.name, known, len(rows))
     total += len(rows)
     typed += known

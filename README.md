@@ -123,6 +123,7 @@ first descendant index. Stop at the parent's subtree boundary.
 | 38 | ObjectProperty | 77 | LabelIdentifier |
 | 39 | ImportDeclaration | 78 | LabeledStatement |
 | | | 79 | ExportDefaultDeclaration |
+| | | 80 | BigIntLiteral |
 
 The node buffer holds 262144 records including the root. The nesting and
 operator stacks each hold 1024 entries. Input above 2097152 bytes fails
@@ -142,7 +143,7 @@ python3 tests/edges.py
 python3 tests/folding.py
 cargo build --locked --manifest-path tests/oxc/Cargo.toml --target-dir target
 python3 tests/compare.py --strict tests/operators.js tests/pattern.js tests/templates.js \
-  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js
+  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js
 ```
 
 For a larger comparison supply local ES modules with distinct basenames.
@@ -190,13 +191,22 @@ argument of the same scalar type. Exports, escaping references, duplicate
 bindings, hash collisions, mixed arguments and unsupported bodies leave
 the result unknown. The index has 65536 slots and compares up to 64 bytes
 per name. A reference to `eval` disables this inference for the module.
-The inventory is experimental and never authorizes code generation.
+A field read such as `this.radius` requires a receiver contract. For
+plain class methods with no parameters, a comparison with a Number has
+a Boolean result on normal completion. Likewise, successful arithmetic
+such as `this.time / 1000` yields a Number. Addition may concatenate
+strings and arithmetic on two unknown fields may involve BigInts.
+The inventory makes no claim that a field access or conversion is pure,
+that it cannot throw, or that the field has a fixed layout. It is
+experimental and never authorizes code generation.
 
 After the corpus comparison, pass the same paths to
 `python3 tests/type_report.py` to validate all function ranges against
-OXC. The optional `--baseline FILE` checks the typed counts and unknown
-function lines against a previous `types --json` inventory. On the two
+OXC. The optional `--baseline FILE` checks for regressions in typed counts
+and unknown function lines against a previous `types --json` inventory. On the two
 Three.js modules the baseline is 22/1944 for core and 1/544 for module.
+The current inventory reports 25/1944 and 1/544 respectively. The three
+additional results are Sphere.isEmpty, Timer.getDelta and Timer.getElapsed.
 
 ## License
 

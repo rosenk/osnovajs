@@ -1,0 +1,35 @@
+use std/bytes { little_u32 }
+use std/text { equal }
+
+// A field read has an unknown runtime value. Some operators determine
+// the result on normal completion even without the field's contract.
+// Mixed Number/BigInt arithmetic throws, so successful division by
+// a Number cannot return a BigInt. Addition could concatenate strings.
+fn field_operation(gap: []u8) -> u8 {
+    if gap.len > 64 { return 12u8; }
+    let a = for i in 0..gap.len with p = 0 { if i == p and blank(gap[i]) { i + 1 } else { p } };
+    let b = for i in 0..gap.len with p = 0 { if blank(gap[i]) { p } else { i + 1 } };
+    if a >= b or b > gap.len or b - a > 3 { return 12u8; }
+    let op = gap[a..b];
+    let power = binding_power(op,true);
+    if power == 9 or power == 10 and not equal(op,"in") { return 15u8; }
+    if power == 13 or power == 14 or power == 11 or power >= 6 and power <= 8 or equal(op,"-") { return 16u8; }
+    12u8
+}
+
+// Accept plain class methods and getters. Modifiers such as async and *
+// precede the key and change the type of the call result.
+fn plain_method(s: []u8, tree: []u8, at: u64) -> bool {
+    if at > tree.len or tree.len - at < 32 or tree[at + 16] != 36u8 { return false; }
+    let key = little_u32(tree,at + 28);
+    let first = little_u32(tree,at + 12);
+    if key >= 262144 or first != key + 1 { return false; }
+    let off = key * 16;
+    if off > tree.len or tree.len - off < 16 or tree[off] != 3u8 { return false; }
+    let a = little_u32(tree,at + 20);
+    let b = little_u32(tree,off + 4);
+    if a > b or b > s.len or b - a > 4 { return false; }
+    let name = spelling(s,tree,key);
+    if name.len == 0 or name.len > 64 or equal(name,"constructor") { return false; }
+    a == b or equal(s[a..b],"get ")
+}

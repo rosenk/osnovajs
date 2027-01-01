@@ -99,6 +99,11 @@ def analyze(path):
             issues["parameter types"] = True
         if any(tree[j][0] == 4 for j in nodes) and "this property" not in issues:
             issues["receiver value"] = True
+        if set(issues) == {"this property"}:
+            if reason[0].startswith("receiver field type requires a contract"):
+                issues = {"receiver field contract": True}
+            elif any(tree[j][0] in (26, 28) for j in nodes):
+                issues = {"receiver operator constraints": True}
         if not issues:
             issues[reason[0]] = True
         key = next(iter(issues))

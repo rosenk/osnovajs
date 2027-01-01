@@ -18,6 +18,7 @@ fn type_name(t: u8) -> []u8 {
     if t == 11u8 { return "unknown\tasync or generator result"; }
     if t == 12u8 { return "unknown\toperator or operand type unresolved"; }
     if t == 13u8 { return "unknown\tambiguous binding or incompatible uses"; }
+    if t == 14u8 { return "unknown\treceiver field type requires a contract"; }
     "unknown\tunsupported expression"
 }
 
@@ -30,6 +31,8 @@ fn report_number(n: u64) -> unit / {HostIO} {
 fn scalar(t: u8) -> bool { 0u8 < t and t <= 5u8 }
 
 fn binary_type(src: []u8, lhs: u8, rhs: u8) -> u8 {
+    if lhs == 14u8 and rhs == 1u8 or lhs == 1u8 and rhs == 14u8 { return field_operation(src); }
+    if lhs >= 14u8 or rhs >= 14u8 { return 12u8; }
     if not scalar(lhs) { return lhs; }
     if not scalar(rhs) { return rhs; }
     if src.len > 64 { return 12u8; }
@@ -46,6 +49,7 @@ fn binary_type(src: []u8, lhs: u8, rhs: u8) -> u8 {
 }
 
 fn unary_type(t: []u8, arg: u8) -> u8 {
+    if arg >= 14u8 { return 12u8; }
     if not scalar(arg) { return arg; }
     if t.len >= 6 and equal(t[0..6],"typeof") { return 2u8; }
     if t.len >= 4 and equal(t[0..4],"void") { return 5u8; }
@@ -70,15 +74,14 @@ where tree.len <= 4194304, i < 262144 {
     let at = i * 16;
     if at > tree.len or tree.len - at < 16 { return 0u8; }
     let k = tree[at];
-    if k == 9u8 {
-        let end = little_u32(tree,at + 8);
-        if end > 0 and end <= s.len and s[end - 1] == 'n' { return 12u8; }
-        return 1u8;
-    }
+    if k == 9u8 { return 1u8; }
+    if k == 80u8 { return 12u8; }
     if k == 10u8 { return 2u8; }
     if k == 5u8 { return 3u8; }
     if k == 6u8 { return 4u8; }
     if k == 2u8 { return 8u8; }
+    if k == 21u8 and at >= 32 and tree[at - 16] == 3u8 and tree[at - 32] == 4u8 and
+        little_u32(tree,at + 12) == i -% 2 { return 14u8; }
     if k == 4u8 or k == 12u8 or k == 13u8 or k == 21u8 { return 9u8; }
     if k == 14u8 or k == 15u8 or k == 16u8 { return 10u8; }
     let a = little_u32(tree,at + 4);
@@ -108,6 +111,10 @@ where tree.len <= 4194304, i < 262144 {
         if b - a >= 5 and equal(s[a..a + 5],"async") { return 11u8; }
         if b - a >= 9 and equal(s[a..a + 9],"function*") { return 11u8; }
         if tree[prev] != 19u8 or left != 5u8 { return 6u8; }
+        if right == 15u8 or right == 16u8 {
+            if k != 33u8 or not plain_method(s,tree,at) { return 9u8; }
+            return if right == 15u8 { 3u8 } else { 1u8 };
+        }
         return right;
     }
     if k == 26u8 {
@@ -115,6 +122,7 @@ where tree.len <= 4194304, i < 262144 {
         let y = little_u32(tree,at - 12);
         if x <= y and y <= s.len { return binary_type(s[x..y],left,right); }
     }
+    if (k == 28u8 or k == 31u8) and (left >= 14u8 or right >= 14u8) { return 12u8; }
     if k == 28u8 and left == right { return left; }
     if k == 31u8 and left == right {
         let branch = little_u32(tree,prev + 12);
@@ -154,6 +162,14 @@ where tree.len <= 4194304 {
                         report_number(little_u32(tree,at + 8));
                         print_text("\t");
                         print_text(type_name(t));
+                        if t == 14u8 and at >= 80 and tree[at - 16] == 17u8 and tree[at - 32] == 25u8 and
+                            tree[at - 48] == 21u8 and tree[at - 64] == 3u8 and tree[at - 80] == 4u8 {
+                            let field = spelling(s,tree,i -% 4);
+                            if field.len > 0 and field.len <= 64 {
+                                print_text(" for this.");
+                                print_text(field);
+                            }
+                        }
                         print_text("\n");
                     }
                 }

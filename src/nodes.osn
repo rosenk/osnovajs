@@ -434,7 +434,9 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                                 let key = name_kind(s[a..b]);
                                 if key >= 100 { tag = key; } else { k = key; }
                             }
-                        } else if digit(c) or c == '.' and not single and digit(s[a + 1]) { k = 9; }
+                        } else if digit(c) or c == '.' and not single and digit(s[a + 1]) {
+                            k = if b > 0 and s[b - 1] == 'n' { 80 } else { 9 };
+                        }
                         else if c == 39u8 or c == 34u8 { k = 10; }
                         else if c == '/' and not single and s[a + 1] != '=' { k = 20; }
                         else if c == '.' and single or c == '?' and not single and s[a + 1] == '.' { tag = 107; }
