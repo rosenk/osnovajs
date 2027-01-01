@@ -33,7 +33,7 @@
           "index_constraints: region here payload: at most 589840 bytes (576.015625 KiB)",
           "direct_result: region here payload: at most 8 bytes (0.0078125 KiB)",
           "publish_returns: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "solve_constraints: region here payload: at most 2293768 bytes (2240.0078125 KiB)",
+          "solve_constraints: region here payload: at most 2555912 bytes (2496.0078125 KiB)",
           "field_token: region here payload: at most 8 bytes (0.0078125 KiB)",
           "exit_constraint: region here payload: at most 16 bytes (0.015625 KiB)",
           "comparison: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -49,7 +49,8 @@
           "arm_result: region here payload: at most 8216 bytes (8.0234375 KiB)",
           "flow_step: region here payload: at most 2840 bytes (2.7734375 KiB)",
           "class_index: region here payload: at most 0 bytes (0 KiB)",
-          "constructor_key: region here payload: at most 0 bytes (0 KiB)",
+          "constructor_field: region here payload: at most 16 bytes (0.015625 KiB)",
+          "constructor_field: region here payload: at most 8 bytes (0.0078125 KiB)",
           "instance_read: region here payload: at most 32 bytes (0.03125 KiB)",
           "instance_read: region here payload: at most 16 bytes (0.015625 KiB)",
           "instance_read: region here payload: at most 24 bytes (0.0234375 KiB)",
@@ -143,7 +144,7 @@
       {
         "title": "program",
         "lines": [
-          "version 769f19549107fc6c67cd7cd6503681cd",
+          "version f73ddaa684fa02301c868d3d1876dc9e",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -158,7 +159,7 @@
         ]
       }
     ],
-    "version": "769f19549107fc6c67cd7cd6503681cd",
+    "version": "f73ddaa684fa02301c868d3d1876dc9e",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 7840,
@@ -197,7 +198,7 @@
       {
         "function": "solve_constraints",
         "region": "here",
-        "bytes": 2293768
+        "bytes": 2555912
       },
       {
         "function": "field_token",
@@ -275,9 +276,14 @@
         "bytes": 0
       },
       {
-        "function": "constructor_key",
+        "function": "constructor_field",
         "region": "here",
-        "bytes": 0
+        "bytes": 16
+      },
+      {
+        "function": "constructor_field",
+        "region": "here",
+        "bytes": 8
       },
       {
         "function": "instance_read",

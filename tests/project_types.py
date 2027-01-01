@@ -46,5 +46,14 @@ with tempfile.TemporaryDirectory() as d:
     for name, row in forward.items():
         expected = "number" if name[0] in "abckn" else "string" if name[0] in "de" else "unknown"
         assert row == [expected], (name, row, expected)
+    provider = Path(d) / "pair.js"
+    caller = Path(d) / "consumer.js"
+    provider.write_text(
+        "class Pair {constructor(x,y){this.x=x;this.y=y;}}"
+        "export function get(){return new Pair(1,true).y;}"
+    )
+    caller.write_text("import {get} from './pair.js'; function read(){return get();}")
+    for order in [[caller, provider], [provider, caller]]:
+        assert project(order) == {"pair.js": ["unknown", "boolean"], "consumer.js": ["boolean"]}
     assert project([paths[2]]) == {"c.js": ["unknown"]}
 print("Named imports, aliases, cycles, mutation, shadowing and order passed")

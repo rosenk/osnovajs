@@ -155,7 +155,6 @@ where tree.len <= 4194304 {
     let mut results = [262144]0u8;
     solve_constraints(data,tree,mut types,mut results,file,table);
     if report {
-        infer_instances(data,tree,mut types);
         report_types(file,data,tree,types,results);
         return false;
     }

@@ -422,8 +422,9 @@ For example, `export function equal(a,b) { return a === b; }` reports
 `boolean`. Callers can reuse this result without assuming types for the parameters.
 
 For a fresh instance of a uniquely bound module-local class, the inventory
-can resolve primitive instance field initializers, a single constructor
-assignment from one primitive argument and inherited fields through
+can resolve primitive instance field initializers, up to 32 straight-line
+constructor assignments from primitive literals or up to 16 simple
+parameters supplied with literal arguments, and inherited fields through
 default constructors. A no-argument method returning `this.field` is checked
 at the fresh receiver call site. The method itself can still have other
 receivers. The scan limits each class to 32 members and follows at most

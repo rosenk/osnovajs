@@ -157,12 +157,34 @@ assert all(r[4] == "fully-typed" for r in mixed[:3])
 print("Mixed argument order, shape, arity and escape checks passed")
 fields = read(Path("tests/fields.js"))
 expected_fields = {0: "number", 1: "boolean", 2: "number", 3: "string",
-                   5: "number", 19: "boolean", 22: "boolean"}
+                   5: "number", 17: "number", 18: "number", 19: "boolean", 22: "boolean"}
 assert len(fields) == 28, fields
 for i, row in enumerate(fields):
     assert row[3] == expected_fields.get(i, "unknown"), (i, row)
     if i in expected_fields:
         assert row[4] == "fully-typed", row
+with tempfile.TemporaryDirectory() as directory:
+    case = Path(directory) / "constructor.js"
+    for body, arguments, expected in [
+        ("this.x = x; this.y = y;", "1, true", "boolean"),
+        ("this.y = x; this.x = y;", "'s', true", "string"),
+        ("this.y = 42; this.x = y;", "'s', true", "number"),
+        ("this.x = x; this.y = y;", "1", "unknown"),
+        ("this.x = x; this.y = y;", "1, other", "unknown"),
+        ("this.y = x; this.y = y;", "1, true", "unknown"),
+        ("this.y += x;", "1, true", "unknown"),
+        ("this.y = x; escape(this);", "1, true", "unknown"),
+        ("this.y = x; return other;", "1, true", "unknown"),
+        ("this.__proto__ = x; this.y = y;", "1, true", "unknown"),
+        ("this.y = x; this.read = y;", "1, true", "unknown"),
+    ]:
+        case.write_text(
+            "class Pair { constructor(x,y) {" + body + "} read(){return this.y;} }"
+            "class Child extends Pair {} "
+            "function get(){return new Pair(" + arguments + ").read();}"
+        )
+        result = read(case)[-1]
+        assert result[3] == expected, (body, arguments, result)
 print("Instance fields, inheritance, constructor and fresh receiver checks passed")
 forwarded = read(Path("tests/record_bindings.js"))
 assert [r[3] for r in forwarded] == [

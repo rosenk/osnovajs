@@ -268,6 +268,7 @@ where tree.len <= 4194304, args.len == 65536, returns.len == 65536 {
 // binding before publishing any results. Unseeded cycles stay unknown.
 fn solve_constraints(s: []u8, tree: []u8, mut types: []u8, mut results: []u8, file: []u8, table: []u8) -> unit / {HostIO}
 where tree.len <= 4194304 {
+    let mut instances = [262144]0u8;
     let mut exits = [262144]0u8;
     let mut roles = [262144]0u8;
     mark_arrays(s,tree,mut roles);
@@ -283,6 +284,19 @@ where tree.len <= 4194304 {
         if active {
             pause();
             classify_module(s,tree,mut types,roles,args,returns,constants,mut exits,mut results);
+            // Fresh receiver proofs depend only on the source. Keep them
+            // across rounds and publish them before solving callers.
+            if round == 0 { infer_instances(s,tree,types,mut instances); }
+            for block in 0..(tree.len + 4095) / 4096 {
+                pause();
+                for j in 0..256 {
+                    let i = block *% 256 +% j;
+                    if i < 262144 and i < types.len and i < results.len and instances[i] != 0u8 {
+                        types[i] = instances[i];
+                        if scalar(instances[i]) { results[i] = instances[i]; }
+                    }
+                }
+            }
             active = false;
             if safe {
                 for block in 0..(tree.len + 1023) / 1024 {
