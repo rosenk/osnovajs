@@ -165,6 +165,19 @@ for i, row in enumerate(fields):
         assert row[4] == "fully-typed", row
 with tempfile.TemporaryDirectory() as directory:
     case = Path(directory) / "constructor.js"
+    for declaration, expected in [
+        ("var z = 1, Pair = class {y=true;}, tail = 2;", "boolean"),
+        ("const Pair = class Private {y=7;};", "number"),
+        ("var A = class {y='a';}, Pair = class extends A {};", "string"),
+        ("class A {y=1;} let Pair = class Child extends A {y=true;};", "boolean"),
+        ("let Pair = class {y=true;}; Pair = other;", "unknown"),
+        ("const Pair = class {y=true;}; escape(Pair);", "unknown"),
+        ("const Pair = class extends Missing {y=true;};", "unknown"),
+        ("function nested(){const Pair = class {y=true;};}", "unknown"),
+    ]:
+        case.write_text(declaration + " function get(){return new Pair().y;}")
+        result = read(case)[-1]
+        assert result[3] == expected, (declaration, result)
     for body, arguments, expected in [
         ("this.x = x; this.y = y;", "1, true", "boolean"),
         ("this.y = x; this.x = y;", "'s', true", "string"),

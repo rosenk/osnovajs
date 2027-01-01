@@ -1,4 +1,5 @@
 from pathlib import Path
+import struct
 import subprocess
 import tempfile
 
@@ -6,6 +7,14 @@ if not __debug__:
     raise RuntimeError("run without -O to validate results")
 tmp = tempfile.TemporaryDirectory()
 p = Path(tmp.name) / "edge.js"
+source = b"const A = class extends Base {}, B = class Inner extends A {};"
+p.write_bytes(source)
+nodes = list(struct.iter_unpack(
+    "<4I", subprocess.check_output(["target/osnovajs", "--nodes", p])
+))
+assert [source[a:b] for k, a, b, _ in nodes if k == 8] == [b"A", b"B", b"Inner"]
+assert [source[a:b] for k, a, b, _ in nodes if k == 2] == [b"Base", b"A"]
+print("Named and anonymous class expression bindings passed")
 for src, msg in [
     (b" " * 2097153, b"sourceBytes"),
     (b"(" * 1025, b"nesting capacity"),

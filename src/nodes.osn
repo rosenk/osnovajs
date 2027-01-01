@@ -442,6 +442,7 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                                 (equal(s[a..b],"get") or equal(s[a..b],"set") or equal(s[a..b],"static") or equal(s[a..b],"async")) { tag = 124; }
                             else if parent == 0 and prev == 108 and level > 0 and level <= 1024 and control[level - 1] == 61u8 { k = 8; wrap = 64; wrapper_at = a; wrapper_root = pos; }
                             else if member and value { k = 3; link = true; }
+                            else if prev == 111 and b - a == 7 and equal(s[a..b],"extends") { tag = 103; }
                             else if prev == 100 or prev == 111 { k = 8; }
                             else if prev == 109 and level <= 1024 and statements[level] == 23 { k = 8; }
                             else if parent == 19 and (prev == 108 or prev == 109) {

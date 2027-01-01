@@ -422,6 +422,9 @@ For example, `export function equal(a,b) { return a === b; }` reports
 `boolean`. Callers can reuse this result without assuming types for the parameters.
 
 For a fresh instance of a uniquely bound module-local class, the inventory
+accepts declarations and class expressions directly assigned in top-level
+variable declarations. A named expression keeps its inner name private.
+The inventory
 can resolve primitive instance field initializers, up to 32 straight-line
 constructor assignments from primitive literals or up to 16 simple
 parameters supplied with literal arguments, and inherited fields through

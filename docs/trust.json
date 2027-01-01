@@ -54,7 +54,8 @@
           "instance_read: region here payload: at most 32 bytes (0.03125 KiB)",
           "instance_read: region here payload: at most 16 bytes (0.015625 KiB)",
           "instance_read: region here payload: at most 24 bytes (0.0234375 KiB)",
-          "infer_instances: region here payload: at most 786448 bytes (768.015625 KiB)",
+          "infer_instances: region here payload: at most 786456 bytes (768.0234375 KiB)",
+          "infer_instances: region here payload: at most 8 bytes (0.0078125 KiB)",
           "local_slot: region here payload: at most 0 bytes (0 KiB)",
           "local_expression: region here payload: at most 8 bytes (0.0078125 KiB)",
           "local_step: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -144,7 +145,7 @@
       {
         "title": "program",
         "lines": [
-          "version f73ddaa684fa02301c868d3d1876dc9e",
+          "version fbda8d78641e24bae95f5207c7c53b73",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -159,7 +160,7 @@
         ]
       }
     ],
-    "version": "f73ddaa684fa02301c868d3d1876dc9e",
+    "version": "fbda8d78641e24bae95f5207c7c53b73",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 7840,
@@ -303,7 +304,12 @@
       {
         "function": "infer_instances",
         "region": "here",
-        "bytes": 786448
+        "bytes": 786456
+      },
+      {
+        "function": "infer_instances",
+        "region": "here",
+        "bytes": 8
       },
       {
         "function": "local_slot",
