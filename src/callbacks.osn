@@ -1,0 +1,125 @@
+use std/host { HostIO, pause }
+use std/text { equal }
+
+// A callback edge carries the same packed scalar arguments as a direct
+// call. The receiver must be a fresh array, never just a matching name.
+fn callback_vector(s: []u8, tree: []u8, call: u64, frame: bool) -> u8 / {HostIO}
+where call < 262144 {
+    if call < 2 { return 0u8; }
+    let first = subtree(tree,call);
+    let callback = subtree(tree,call - 1);
+    if first >= callback or callback >= call { return 0u8; }
+    if callback == first + 1 and frame and peek(tree,first * 16) == 2u8 and
+        equal(spelling(s,tree,first),"requestAnimationFrame") { return 1u8; }
+    if callback < 3 or peek(tree,(callback - 1) * 16) != 21u8 or
+        peek(tree,(callback - 2) * 16) != 3u8 or peek(tree,(callback - 3) * 16) != 14u8 or
+        subtree(tree,callback - 3) != first { return 0u8; }
+    let method = spelling(s,tree,callback - 2);
+    let sort = equal(method,"sort");
+    if not sort and not equal(method,"map") and not equal(method,"filter") and not equal(method,"forEach") { return 0u8; }
+    let mut cursor = callback - 3;
+    let mut element = 0u8;
+    let mut valid = true;
+    for block in 0..8 {
+        if cursor > first {
+            pause();
+            for j in 0..32 {
+                let i = cursor -% 1;
+                if i >= first and i < call {
+                    let mut t = instance_literal(tree,i);
+                    let start = subtree(tree,i);
+                    if peek(tree,i * 16) == 29u8 and i > 0 and start == i - 1 and instance_literal(tree,start) == 1u8 {
+                        let op = peek(s,node_start(tree,i));
+                        if op == '-' or op == '+' { t = 1u8; }
+                    }
+                    if not scalar(t) or element != 0u8 and t != element { valid = false; }
+                    element = t;
+                    cursor = start;
+                }
+            }
+        }
+    }
+    if not valid or cursor != first or element == 0u8 { return 0u8; }
+    if sort { element *% 9u8 } else { element +% 8u8 }
+}
+
+fn callback_edges(s: []u8, tree: []u8, mut roles: []u8) -> unit / {HostIO}
+where tree.len <= 4194304 {
+    let n = tree.len / 16;
+    let mut frame = true;
+    let mut safe = true;
+    for block in 0..(n + 63) / 64 {
+        pause();
+        for j in 0..64 {
+            let i = block *% 64 +% j;
+            if i < n and i < 262144 {
+                let k = peek(tree,i * 16);
+                if k == 8u8 or k == 2u8 or k == 3u8 {
+                    let label = spelling(s,tree,i);
+                    if equal(label,"eval") { safe = false; }
+                    if equal(label,"requestAnimationFrame") and (k != 2u8 or peek(s,node_end(tree,i)) != '(') { frame = false; }
+                }
+            }
+        }
+    }
+    if not safe { return (); }
+    for block in 0..(n + 15) / 16 {
+        pause();
+        for j in 0..16 {
+            let i = block *% 16 +% j;
+            if i > 0 and i < n and i < roles.len and i < 262144 and peek(tree,i * 16) == 12u8 {
+                let kind = peek(tree,(i - 1) * 16);
+                if kind == 37u8 or kind == 33u8 or kind == 2u8 {
+                    let vector = callback_vector(s,tree,i,frame);
+                    if vector > 0u8 { roles[i - 1] = 40u8 +% vector; }
+                }
+            }
+        }
+    }
+}
+
+fn callback_body(s: []u8, tree: []u8, mut types: []u8, i: u64, vector: u8) -> u8 / {HostIO}
+where tree.len <= 4194304, i < 262144 {
+    if i < 2 { return 6u8; }
+    let params = subtree(tree,i - 1) -% 1;
+    let first = subtree(tree,params);
+    if params >= i or first >= params or peek(tree,params * 16) != 19u8 or
+        subtree(tree,i) != first { return 6u8; }
+    let arg = if params == first + 2 { vector % 8u8 } else { vector };
+    local_body(s,tree,mut types,i - 1,first,u64(arg))
+}
+
+// Named callbacks may ignore trailing arguments. Reuse the scratch
+// argument table before the first round and clear each temporary entry.
+fn callback_arity(s: []u8, tree: []u8, mut roles: []u8, mut arity: []u64) -> unit / {HostIO}
+where tree.len <= 4194304, arity.len == 65536 {
+    let n = tree.len / 16;
+    for phase in 0..3 {
+        for block in 0..(n + 31) / 32 {
+            pause();
+            for j in 0..32 {
+                let i = block *% 32 +% j;
+                if i > 0 and i < n and i < roles.len and i < 262144 {
+                    let role = roles[i];
+                    let named = role > 40u8 and peek(tree,i * 16) == 2u8;
+                    if phase == 1 and named or phase != 1 and (role == 20u8 or role == 21u8) {
+                        let shift = if role == 21u8 { 1 } else { 0 };
+                        let id = if named { i } else { subtree(tree,i) -% shift };
+                        let label = spelling(s,tree,id);
+                        if label.len > 0 and label.len <= 64 {
+                            let h = bucket(label);
+                            if phase == 0 {
+                                let params = subtree(tree,i - 1) -% 1;
+                                if params < i and id < params and subtree(tree,params) == id + 1 and params == id + 3 {
+                                    arity[h] = 1;
+                                }
+                            } else if phase == 1 {
+                                if arity[h] == 1 and role > 40u8 { roles[i] = 40u8 +% (role - 40u8) % 8u8; }
+                            } else { arity[h] = 0; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

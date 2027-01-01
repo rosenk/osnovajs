@@ -78,3 +78,69 @@ with tempfile.TemporaryDirectory() as d:
         ).splitlines()[0].split("\t")
         assert row[5:] == expected, (calls, row)
 print("Independent parameter positions, escape, arity and spread checks passed")
+
+
+def facts(source):
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "context.js"
+        path.write_text(source)
+        rows = subprocess.check_output(
+            ["target/osnovajs", "--project-types", path], text=True
+        ).splitlines()[:-1]
+        return [r.split("\t")[3:] for r in rows]
+
+
+for source, expected in [
+    ("[1,2].map(x => x*2)", ["number"]),
+    ("['a','b'].forEach((x,i) => x+i)", ["string", "number"]),
+    ("[1,2].sort((a,b) => a-b)", ["number", "number"]),
+    ("[1,2].filter(x => x>0)", ["number"]),
+    ("function f(x){return x;} [1,2].map(f); f(3)", ["number"]),
+    ("function f(x){return x;} [1,2].map(f); f('s')", []),
+    ("function f(x){return x;} f('s'); [1,2].map(f)", []),
+    ("function f(x){return x;} [1,2].map(f); consume(f)", []),
+    ("function f(x){return x;} requestAnimationFrame(f)", ["number"]),
+    ("const requestAnimationFrame=other; requestAnimationFrame(x=>x)", []),
+    ("[1,'s'].map(x=>x)", []),
+    ("obj.map(x=>x)", []),
+    ("[1, ...xs].map(x=>x)", []),
+]:
+    row = facts(source)[0]
+    assert [entry.split("=")[1] for entry in row[2:]] == expected, (source, row)
+    if expected:
+        assert row[1] == "fully-typed", (source, row)
+
+for declaration, calls, expected in [
+    ("class P { x=2; scale(n){return n*this.x;} }", "new P().scale(1)", True),
+    ("class Base { x=2; } class P extends Base { scale(n){return n*this.x;} }",
+     "new P().scale(1)", True),
+    ("class P { constructor(x){this.x=x;} scale(n){return n+this.x;} }",
+     "new P(2).scale(3)", True),
+    ("class P { constructor(x){this.x=x;} scale(n){return n+this.x;} }",
+     "new P(2).scale(3); new P('s').scale(3)", False),
+    ("class P { x=2; scale(n){return n+this.x;} }",
+     "new P().scale(1); new P().scale('s')", False),
+    ("class P { x=2; scale(n){return n+this.x;} }",
+     "new P().scale(1); consume(new P())", False),
+    ("class P { x=2; scale(n){return n+this.x;} }",
+     "new P().scale(1); consume(P)", False),
+]:
+    row = facts(declaration + calls)[-1]
+    assert (row[1] == "fully-typed") == expected, (declaration, calls, row)
+    assert (row[2:] == [str(declaration.index("(n)") + 1) + "=number"]) == expected, row
+print("Callback and fresh method receivers passed")
+
+for calls, expected in [
+    ("read(new Point(1));", "number"),
+    ("read(new Point(1)); read(new Point(3));", "number"),
+    ("read(new Point(1)); read(new Point('x'));", "unknown"),
+    ("read(new Point(1)); read(new Other());", None),
+    ("read(new Point(1)); consume(read);", None),
+    ("read(new Point(1)); read(other);", None),
+]:
+    src = ("class Point {constructor(x){this.x=x;}} class Other {x=2;} "
+           "function read(p){return p.x;} " + calls)
+    row = facts(src)[1]
+    assert row[2:] == ([] if expected is None else [str(src.index("(p)") + 1) + "=class:Point"]), row
+    assert row[0] == (expected or "unknown"), (calls, row)
+print("Nominal arguments, conflicting constructors and escaped functions passed")

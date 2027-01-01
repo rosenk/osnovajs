@@ -153,9 +153,11 @@ fn visit_module(file: []u8, data: []u8, tree: []u8, mut table: []u8, report: boo
 where tree.len <= 4194304 {
     let mut types = [262144]0u8;
     let mut results = [262144]0u8;
-    solve_constraints(data,tree,mut types,mut results,file,table);
+    pause();
+    let mut nominal = [262144]0;
+    solve_constraints(data,tree,mut types,mut results,file,table,mut nominal);
     if report {
-        report_types(file,data,tree,types,results,table.len > 1);
+        report_types(file,data,tree,types,results,table.len > 1,nominal);
         return false;
     }
     export_constraints(data,tree,file,mut table,results)

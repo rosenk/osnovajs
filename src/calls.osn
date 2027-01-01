@@ -32,6 +32,7 @@ where tree.len <= 4194304, args.len == 65536, returns.len == 65536, constants.le
                 let at = i * 16;
                 if at <= tree.len and 16 <= tree.len - at {
                     let t = classify(s,tree,types,i);
+                    let role = roles[i];
                     types[i] = t;
                     if roles[i] == 31u8 { types[i] = 31u8; }
                     else if roles[i] == 30u8 { types[i] = 30u8; }
@@ -49,12 +50,20 @@ where tree.len <= 4194304, args.len == 65536, returns.len == 65536, constants.le
                         // This reference is consumed as a callee, never
                         // read as a scalar in the caller's local scope.
                         types[i] = 20u8;
+                        let name = spelling(s,tree,i);
+                        if name.len > 0 and name.len <= 64 {
+                            let h = bucket(name);
+                            let vector = args[h];
+                            if scalar(returns[h]) and vector > 0 and vector != 6 and vector != 7 { types[i] = 30u8; }
+                        }
                     } else if roles[i] == 2u8 {
                         let label = spelling(s,tree,subtree(tree,i));
                         if label.len > 0 and label.len <= 64 {
                             let known = returns[bucket(label)];
                             if known_kind(known) { types[i] = known; }
                         }
+                    } else if role > 40u8 and t == 6u8 {
+                        types[i] = callback_body(s,tree,mut types,i,role - 40u8);
                     } else if (roles[i] == 20u8 or roles[i] == 21u8) and t == 6u8 {
                         let result = direct_result(s,tree,mut types,args,i,roles[i] == 21u8);
                         if result != 0u8 { types[i] = result; }
@@ -179,7 +188,7 @@ where tree.len <= 4194304, blocked.len == 65536, sources.len == 65536 {
                         } else if k == 8u8 {
                             if bound[h] != 0u8 { blocked[h] = 7u8; bound[h] = 2u8; }
                             else { bound[h] = 1u8; }
-                        } else if roles[i] != 1u8 { blocked[h] = 7u8; }
+                        } else if roles[i] != 1u8 and roles[i] <= 40u8 { blocked[h] = 7u8; }
                     }
                 }
             }
@@ -262,13 +271,14 @@ where tree.len <= 4194304, args.len == 65536, returns.len == 65536 {
 // Build the binding and call graph once. A round reads an immutable
 // snapshot of previous facts, then joins all incoming calls for each
 // binding before publishing any results. Unseeded cycles stay unknown.
-fn solve_constraints(s: []u8, tree: []u8, mut types: []u8, mut results: []u8, file: []u8, table: []u8) -> unit / {HostIO}
+fn solve_constraints(s: []u8, tree: []u8, mut types: []u8, mut results: []u8, file: []u8, table: []u8, mut nominal: []u64) -> unit / {HostIO}
 where tree.len <= 4194304 {
     let mut instances = [262144]0u8;
     let mut exits = [262144]0u8;
     let mut roles = [262144]0u8;
     mark_arrays(s,tree,mut roles);
     math_calls(s,tree,mut roles);
+    callback_edges(s,tree,mut roles);
     let mut blocked = [65536]0u8;
     let mut sources = [65536]0;
     let mut constants = [65536]0u8;
@@ -276,6 +286,7 @@ where tree.len <= 4194304 {
     let mut returns = [65536]0u8;
     let mut incoming = [65536]0;
     let safe = index_constraints(s,tree,types,mut roles,mut blocked,mut sources,file,table,mut returns);
+    callback_arity(s,tree,mut roles,mut args);
     let mut active = true;
     for round in 0..129 {
         if active {
@@ -283,14 +294,14 @@ where tree.len <= 4194304 {
             classify_module(s,tree,mut types,roles,args,returns,constants,mut exits,mut results);
             // Fresh receiver proofs depend only on the source. Keep them
             // across rounds and publish them before solving callers.
-            if round == 0 { infer_instances(s,tree,types,mut instances); }
+            if round == 0 { infer_instances(s,tree,mut types,mut instances,roles,blocked,mut nominal); }
             for block in 0..(tree.len + 4095) / 4096 {
                 pause();
                 for j in 0..256 {
                     let i = block *% 256 +% j;
                     if i < 262144 and i < types.len and i < results.len and instances[i] != 0u8 {
                         types[i] = instances[i];
-                        if scalar(instances[i]) { results[i] = instances[i]; }
+                        if scalar(instances[i]) and (peek(tree,i * 16) == 33u8 or peek(tree,i * 16) == 37u8) { results[i] = instances[i]; }
                     }
                 }
             }
@@ -301,6 +312,16 @@ where tree.len <= 4194304 {
                     for j in 0..64 {
                         let i = block *% 64 +% j;
                         if i < 262144 and roles[i] == 2u8 { meet_arguments(s,tree,types,mut incoming,i); }
+                        let role = peek(roles,i);
+                        if i < 262144 and role > 40u8 and peek(tree,i * 16) == 2u8 {
+                            let name = spelling(s,tree,i);
+                            if name.len > 0 and name.len <= 64 {
+                                let h = bucket(name);
+                                let vector = u64(role - 40u8);
+                                let old = incoming[h];
+                                incoming[h] = if old == 0 or old == vector { vector } else { 7 };
+                            }
+                        }
                     }
                 }
                 for block in 0..256 {

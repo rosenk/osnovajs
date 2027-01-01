@@ -400,8 +400,8 @@ immediate `return f(binding)` when these are the only two statements.
 The callee must satisfy the same direct-call constraints. See
 `tests/record_shapes.js` and `tests/record_bindings.js` for examples.
 
-For scalar body analysis, every use of a name must be a direct call
-with the same arity and the same scalar type at each position. The
+Scalar body analysis requires compatible argument types and arity
+at each direct call and each recognized callback use. The
 inventory propagates local arguments and return types through calls in
 either declaration order. It stops when the index and known results stop
 changing, with a limit of 129 passes including the first scan. Unknown
@@ -411,7 +411,15 @@ bindings, hash collisions and reassignment disable direct argument inference.
 The project inventory checks argument positions independently when the
 callers agree on arity and use no spread arguments. The index has 65536 slots and compares up to 64 bytes
 per name. A reference to `eval` disables this inference for the module.
-The inventory assumes standard, unmodified JavaScript intrinsics.
+
+Callback evidence covers `map`, `forEach`, `filter` and `sort` on fresh
+arrays of up to 256 homogeneous primitive literals. The first three
+supply an element and a numeric index. Sort supplies two elements.
+An unshadowed browser `requestAnimationFrame` supplies a numeric
+timestamp. Callbacks can ignore trailing arguments. A conflicting direct
+call or an escape to unknown code prevents a complete signature.
+
+The inventory assumes standard, unmodified JavaScript intrinsics and browser APIs.
 Recognized direct calls such as `Math.min` and `Math.exp` return a Number
 on normal completion. Shadowing, writes to these methods or unrecognized
 uses of the Math object disable this inference for the module. Imported
@@ -428,7 +436,7 @@ The report joins explicit returns across branches and includes
 `undefined` when execution can reach the end. A throw closes a path.
 A loop body can contribute returns even if the loop may run zero times.
 An expression-bodied arrow contributes the type of its expression.
-The categories `array` and `record` describe results only. They do
+The categories `array` and `record` describe the outer kind only. They do
 not establish lengths, element types or field layouts.
 For example, `export function equal(a,b) { return a === b; }` reports
 `boolean`. Callers can reuse this result without assuming types for the parameters.
@@ -436,13 +444,24 @@ For example, `export function equal(a,b) { return a === b; }` reports
 For a fresh instance of a uniquely bound module-local class, the inventory
 accepts declarations and class expressions directly assigned in top-level
 variable declarations. A named expression keeps its inner name private.
-The inventory
-can resolve primitive instance field initializers, up to 32 straight-line
+The inventory can resolve primitive instance field initializers, up to 32 straight-line
 constructor assignments from primitive literals or up to 16 simple
 parameters supplied with literal arguments, and inherited fields through
 default constructors. A no-argument method returning `this.field` is checked
 at the fresh receiver call site. The method itself can still have other
-receivers. The scan limits each class to 32 members and follows at most
+receivers.
+
+For a method with a scalar return expression reading `this` fields,
+the analyzer can combine fresh receiver calls such as
+`new Point(3).scale(2)`. Every construction must call that same method
+immediately with compatible literal arguments. Extracting a method or
+passing the receiver elsewhere invalidates that inference. A function
+with one parameter can also receive `class:Point` when every call passes
+a fresh instance from the same local declaration. In `return p.x`,
+different constructor argument types can leave the field unresolved
+while preserving the shared class identity.
+
+The scan limits each class to 32 members and follows at most
 eight classes. Static and computed fields, complex constructors, class
 escapes, name collisions and shadowing can leave the result unknown.
 These facts are local to the report. See `tests/fields.js`.

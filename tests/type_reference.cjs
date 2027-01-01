@@ -296,6 +296,10 @@ async function record() {
   }
 }
 
+function parameterKind(value) {
+  return value.startsWith("class:") ? value : value.split(":")[0];
+}
+
 function report(values) {
   const results = [];
   for (const [i, f] of functions.entries()) {
@@ -331,7 +335,7 @@ function report(values) {
     const evidence = rows.flatMap((f) =>
       f.arguments.map((values, j) => ({
         type: f.inferred[j],
-        kinds: [...new Set(values.filter((x) => x !== "?").map((x) => x.split(":")[0]))],
+        kinds: [...new Set(values.filter((x) => x !== "?").map(parameterKind))],
       })),
     );
     const observed = evidence.filter((e) => e.kinds.length);
@@ -353,7 +357,7 @@ function report(values) {
   }
   for (const r of results) {
     r.inferred.forEach((type, j) => {
-      const kinds = r.arguments[j].filter((x) => x !== "?").map((x) => x.split(":")[0]);
+      const kinds = r.arguments[j].filter((x) => x !== "?").map(parameterKind);
       if (type !== "unknown" && kinds.some((x) => x !== type))
         console.log("parameter conflict", r.name, r.a, r.params[j][0], type, kinds);
     });

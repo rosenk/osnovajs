@@ -21,7 +21,12 @@ fn merge_positions(tree: []u8, types: []u8, call: u64, previous: u64) -> u64 {
         }
     }
     if not valid or cursor != first + 1 { return 15; }
+    join_positions(previous,packed)
+}
+
+fn join_positions(previous: u64, packed: u64) -> u64 {
     if previous == 0 { return packed; }
+    let mut valid = true;
     let mut a = previous;
     let mut b = packed;
     let mut result = 0;
@@ -46,6 +51,16 @@ where tree.len <= 4194304, slots.len == 65536 {
             for j in 0..16 {
                 let i = block *% 16 +% j;
                 let role = peek(roles,i);
+                if phase == 0 and i < n and i < 262144 and role > 40u8 and peek(tree,i * 16) == 2u8 {
+                    let label = spelling(s,tree,i);
+                    if label.len > 0 and label.len <= 64 {
+                        let h = bucket(label);
+                        let vector = u64(role - 40u8);
+                        let packed = vector % 8 + vector / 8 * 16;
+                        let next = join_positions(slots[h],packed);
+                        slots[h] = next;
+                    }
+                }
                 if i < n and i < 262144 and (phase == 0 and role == 2u8 or phase == 1 and (role == 20u8 or role == 21u8)) {
                     let offset = if role == 21u8 { 1 } else { 0 };
                     let id = subtree(tree,i) -% offset;

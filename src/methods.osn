@@ -1,0 +1,233 @@
+use std/host { HostIO, pause }
+use std/text { equal }
+
+// A method signature is reusable only when every construction of this
+// module-local class is immediately followed by a known invocation.
+// Other receivers may retain field evidence at an individual read site.
+fn receiver_call(tree: []u8, construction: u64) -> u64 {
+    if construction >= 262144 { return 0; }
+    let at = construction * 16;
+    if peek(tree,at + 16) != 3u8 or peek(tree,at + 32) != 21u8 { return 0; }
+    let first = subtree(tree,construction);
+    for j in 3..20 with found = 0 {
+        let i = construction + j;
+        if found == 0 and peek(tree,i * 16) == 12u8 and subtree(tree,i) == first { i } else { found }
+    }
+}
+
+// Resolve a literal argument list in source order. Compound arguments
+// require a separate proof and must not silently disappear from the join.
+fn method_arguments(tree: []u8, construction: u64, call: u64) -> u64 {
+    if call >= 262144 or construction >= call or call <= construction + 3 or call > construction + 19 { return 0; }
+    let mut valid = true;
+    let mut vector = 0;
+    for j in 0..call - construction - 3 {
+        let t = instance_literal(tree,call - 1 - j);
+        if not scalar(t) { valid = false; }
+        vector = vector *% 8 +% u64(t);
+    }
+    if valid { vector } else { 0 }
+}
+
+// Restrict the method body to a scalar expression without calls, writes,
+// nested functions or an exposed receiver. Fields are checked separately.
+fn receiver_expression(tree: []u8, f: u64) -> bool / {HostIO} {
+    if f < 3 or f >= 262144 or peek(tree,(f - 2) * 16) != 25u8 { return false; }
+    let first = subtree(tree,f - 1);
+    if first >= f - 2 or f - first > 128 or subtree(tree,f - 2) != first { return false; }
+    let mut valid = true;
+    pause();
+    for i in first..f - 2 {
+        let k = peek(tree,i * 16);
+        if k == 4u8 {
+            if peek(tree,i * 16 + 16) != 3u8 or peek(tree,i * 16 + 32) != 21u8 { valid = false; }
+        } else if k == 21u8 {
+            if i < 2 or subtree(tree,i) != i - 2 or peek(tree,(i - 2) * 16) != 4u8 { valid = false; }
+        } else if k != 2u8 and k != 3u8 and k != 5u8 and k != 6u8 and k != 9u8 and k != 10u8 and
+            k != 11u8 and k != 26u8 and k != 28u8 and k != 29u8 and k != 31u8 { valid = false; }
+    }
+    valid
+}
+
+fn receiver_methods(s: []u8, tree: []u8, classes: []u64, mut types: []u8, mut facts: []u8) -> unit / {HostIO}
+where tree.len <= 4194304, facts.len == 262144 {
+    let n = tree.len / 16;
+    let mut sites = [65536]0;
+    let mut vectors = [65536]0;
+    for block in 0..(n + 15) / 16 {
+        pause();
+        for j in 0..16 {
+            let i = block *% 16 +% j;
+            if i < n and i < 262144 {
+                let k = peek(tree,i * 16);
+                if k == 2u8 {
+                    let c = class_index(s,tree,classes,i);
+                    let name = spelling(s,tree,i);
+                    if c > 0 and name.len > 0 and name.len <= 64 {
+                        let h = bucket(name);
+                        let construction = for p in 1..18 with pos = 0 {
+                            if pos == 0 and peek(tree,(i + p) * 16) == 15u8 and subtree(tree,i + p) == i { i + p } else { pos }
+                        };
+                        let call = receiver_call(tree,construction);
+                        let vector = method_arguments(tree,construction,call);
+                        let prior = sites[h];
+                        if construction == 0 or construction >= n or vector == 0 or prior >= 262144 or prior > 0 and
+                            (vectors[h] != vector or not same_key(s,tree,prior +% 1,construction + 1)) {
+                            sites[h] = 262144;
+                        } else if prior == 0 {
+                            sites[h] = construction;
+                            vectors[h] = vector;
+                        } else {
+                            // Constructor arguments also determine field types.
+                            let start = subtree(tree,prior);
+                            if prior -% start != construction -% i { sites[h] = 262144; }
+                            for p in 1..17 {
+                                if i + p < construction and instance_literal(tree,i + p) != instance_literal(tree,start +% p) {
+                                    sites[h] = 262144;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for block in 0..(n + 63) / 64 {
+        pause();
+        for j in 0..64 {
+            let c = block *% 64 +% j;
+            if c > 0 and c < n and c < 262144 and peek(tree,c * 16) == 34u8 {
+                let id = class_binding(tree,c);
+                let name = spelling(s,tree,id);
+                if name.len > 0 and name.len <= 64 and class_index(s,tree,classes,id) == c {
+                    let h = bucket(name);
+                    let site = sites[h];
+                    if site > 0 and site < 262144 {
+                        let first = subtree(tree,c - 1);
+                        let mut cursor = c - 1;
+                        for p in 0..32 {
+                            pause();
+                            let m = cursor -% 1;
+                            if m > 0 and m >= first and m < c {
+                                let key = subtree(tree,m);
+                                if peek(tree,m * 16) == 36u8 and same_key(s,tree,key,site + 1) and
+                                    plain_method(s,tree,(m - 1) * 16) and receiver_expression(tree,m - 1) {
+                                    check_method(s,tree,classes,mut types,mut facts,m - 1,site,vectors[h]);
+                                }
+                                cursor = key;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn check_method(s: []u8, tree: []u8, classes: []u64, mut types: []u8, mut facts: []u8, f: u64, site: u64, args: u64) -> unit / {HostIO}
+where f < 262144, facts.len == 262144, tree.len <= 4194304 {
+    if f < 3 or f >= types.len { return (); }
+    let first = subtree(tree,f - 1);
+    if first >= f or f - first > 128 { return (); }
+    let mut valid = true;
+    let mut fields = 0;
+    for i in first..f - 2 {
+        if i >= 2 and peek(tree,i * 16) == 21u8 {
+            pause();
+            let t = instance_read(s,tree,classes,site,i - 1,false,f);
+            if not scalar(t) { valid = false; }
+            fields = fields +% 1;
+            types[i - 2] = 30u8;
+            types[i - 1] = 30u8;
+            types[i] = t;
+        }
+    }
+    if not valid or fields == 0 { return (); }
+    let params = subtree(tree,f - 1) -% 1;
+    let result = local_body(s,tree,mut types,f - 1,subtree(tree,params),args);
+    if scalar(result) {
+        let begin = subtree(tree,params);
+        if begin >= f or f - begin > 164 { return (); }
+        for i in begin..f {
+            if i < types.len and i < 262144 { facts[i] = types[i]; }
+        }
+        facts[f] = result;
+    }
+}
+
+// A function accepting one freshly constructed argument retains the
+// declaration identity only when every invocation supplies the same
+// class. An unresolved construction or callback use poisons the join.
+fn class_arguments(s: []u8, tree: []u8, classes: []u64, roles: []u8, blocked: []u8, types: []u8, mut nominal: []u64, mut facts: []u8) -> unit / {HostIO}
+where tree.len <= 4194304 {
+    let n = tree.len / 16;
+    let mut seen = [65536]0;
+    let mut sites = [65536]0;
+    for phase in 0..2 {
+        for block in 0..(n + 31) / 32 {
+            pause();
+            for j in 0..32 {
+                let i = block *% 32 +% j;
+                let role = peek(roles,i);
+                let callback = role > 40u8 and peek(tree,i *% 16) == 2u8;
+                if i > 0 and i < n and i < 262144 and
+                    (phase == 0 and (role == 2u8 or callback) or phase == 1 and (role == 20u8 or role == 21u8)) {
+                    let shift = if role == 21u8 { 1 } else { 0 };
+                    let id = if callback { i } else { subtree(tree,i) -% shift };
+                    let name = spelling(s,tree,id);
+                    if id <= i and name.len > 0 and name.len <= 64 {
+                        let h = bucket(name);
+                        let prior = seen[h];
+                        if phase == 0 {
+                            let arg = i - 1;
+                            let start = subtree(tree,arg);
+                            let mut c = 262144;
+                            if not callback and start == id +% 1 and peek(tree,arg * 16) == 15u8 {
+                                let owner = class_index(s,tree,classes,start);
+                                if owner > 0 and owner < 262144 and instance_read(s,tree,classes,arg,262144,false,0) == 30u8 {
+                                    c = owner;
+                                    let prev = sites[h];
+                                    if prev == 0 { sites[h] = arg; }
+                                    else if prev < 262144 {
+                                        let old = subtree(tree,prev);
+                                        if prev -% old != arg -% start { sites[h] = 262144; }
+                                        for p in 1..17 {
+                                            if start +% p < arg and instance_literal(tree,old +% p) != instance_literal(tree,start +% p) {
+                                                sites[h] = 262144;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            seen[h] = if prior == 0 or prior == c { c } else { 262144 };
+                        } else if prior > 0 and prior < 262144 and peek(blocked,h) == 0u8 {
+                            let params = subtree(tree,i - 1) -% 1;
+                            if params == id + 3 and params < i and params < nominal.len and
+                                peek(tree,(id + 1) * 16) == 8u8 and peek(tree,(id + 2) * 16) == 22u8 and
+                                peek(tree,params * 16) == 19u8 and subtree(tree,params) == id + 1 {
+                                let inner = subtree(tree,prior);
+                                let label = if peek(tree,inner *% 16) == 8u8 { inner } else { class_binding(tree,prior) };
+                                nominal[id + 2] = label +% 1;
+                                let site = sites[h];
+                                let stmt = peek(tree,(params + 4) * 16);
+                                if site > 0 and site < 262144 and i < facts.len and i == params + 6 and
+                                    peek(tree,(params + 1) * 16) == 2u8 and peek(tree,(params + 2) * 16) == 3u8 and
+                                    peek(tree,(params + 3) * 16) == 21u8 and same_key(s,tree,id + 1,params + 1) and
+                                    (stmt == 25u8 or stmt == 32u8 and peek(s,node_start(tree,i - 1)) != '{') and
+                                    peek(types,i) == 6u8 {
+                                    let t = instance_read(s,tree,classes,site,params + 2,false,0);
+                                    if scalar(t) {
+                                        facts[params + 1] = 30u8;
+                                        facts[params + 2] = 30u8;
+                                        facts[params + 3] = t;
+                                        facts[i] = t;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -28,7 +28,7 @@ where tree.len <= 4194304 {
                 let at = i * 16;
                 if at < tree.len {
                     let k = tree[at];
-                    if types[i] == 30u8 { () } else if k == 2u8 {
+                    if types[i] == 30u8 or k == 21u8 and scalar(types[i]) { () } else if k == 2u8 {
                         if types[i] != 20u8 {
                             let h = local_slot(s,tree,keys,i);
                             if h < values.len and scalar(values[h]) { types[i] = values[h]; }

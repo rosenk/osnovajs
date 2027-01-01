@@ -103,7 +103,7 @@ fn field_reader(tree: []u8, begin: u64, end: u64) -> bool {
 
 // Walk derived fields first. Only default constructors may forward to a
 // parent. A cycle or depth beyond eight classes leaves the read unknown.
-fn instance_read(s: []u8, tree: []u8, classes: []u64, call: u64, key: u64, method: bool) -> u8 / {HostIO} {
+fn instance_read(s: []u8, tree: []u8, classes: []u64, call: u64, key: u64, method: bool, context: u64) -> u8 / {HostIO} {
     let name = subtree(tree,call);
     if name >= call or call >= 262144 or call > name + 17 { return 0u8; }
     let literals = for j in 0..call - name - 1 with ok = true {
@@ -158,6 +158,8 @@ fn instance_read(s: []u8, tree: []u8, classes: []u64, call: u64, key: u64, metho
                     let k = peek(tree,member *% 16);
                     let left = if begin == first { node_start(tree,body) +% 1 } else { node_end(tree,begin -% 1) };
                     if begin < first or begin >= member or not field_gap(s,left,node_start(tree,begin),false) { valid = false; }
+                    else if context > 0 and member == context +% 1 { () }
+                    else if context > 0 and same_key(s,tree,begin,call +% 1) { valid = false; }
                     else if k == 71u8 and member == begin + 2 and peek(tree,begin *% 16) == 3u8 {
                         let t = instance_literal(tree,begin + 1);
                         if not scalar(t) or not field_gap(s,node_end(tree,begin),node_start(tree,begin + 1),true) { valid = false; }
@@ -171,7 +173,7 @@ fn instance_read(s: []u8, tree: []u8, classes: []u64, call: u64, key: u64, metho
                         if label.len > 64 or equal(label,"constructor") { valid = false; }
                     } else if k == 36u8 and not parameter and first == base {
                         parameter = true;
-                        let method_key = if method { key } else { 262144 };
+                        let method_key = if method { key } else if context > 0 { call +% 1 } else { 262144 };
                         let value = constructor_field(s,tree,begin,member,call,target,method_key);
                         if value == 7u8 or value != 0u8 and own != 0u8 { valid = false; }
                         if scalar(value) { own = value; }
@@ -188,12 +190,12 @@ fn instance_read(s: []u8, tree: []u8, classes: []u64, call: u64, key: u64, metho
             } else { current = 0; }
         }
     }
-    if valid and current == 0 { result } else { 0u8 }
+    if valid and current == 0 { if key == 262144 { 30u8 } else { result } } else { 0u8 }
 }
 
 // Index only module declarations. Shadowing, assignment, a non-constructor
 // use or dynamic evaluation invalidates the corresponding evidence.
-fn infer_instances(s: []u8, tree: []u8, types: []u8, mut facts: []u8) -> unit / {HostIO}
+fn infer_instances(s: []u8, tree: []u8, mut types: []u8, mut facts: []u8, roles: []u8, blocked: []u8, mut nominal: []u64) -> unit / {HostIO}
 where tree.len <= 4194304, facts.len == 262144 {
     let mut classes = [65536]0;
     let mut parents = [262144]0u8;
@@ -261,6 +263,8 @@ where tree.len <= 4194304, facts.len == 262144 {
         }
     }
     if not safe { return (); }
+    class_arguments(s,tree,classes,roles,blocked,types,mut nominal,mut facts);
+    receiver_methods(s,tree,classes,mut types,mut facts);
     for block in 0..(n + 63) / 64 {
         pause();
         for j in 0..64 {
@@ -280,9 +284,9 @@ where tree.len <= 4194304, facts.len == 262144 {
                         peek(tree,at - 48) == 21u8 and peek(tree,at - 64) == 3u8 and peek(tree,at - 80) == 2u8 and
                         peek(tree,at - 96) == 23u8 and peek(tree,at - 112) == 24u8 and peek(tree,at - 128) == 15u8 and
                         subtree(tree,i - 8) == first + 1 and same_key(s,tree,first,i - 5);
-                    let t = if direct { instance_read(s,tree,classes,i - 5,i - 4,false) }
-                        else if method { instance_read(s,tree,classes,i - 6,i - 5,true) }
-                        else if local and i >= 8 { instance_read(s,tree,classes,i - 8,i - 4,false) }
+                    let t = if direct { instance_read(s,tree,classes,i - 5,i - 4,false,0) }
+                        else if method { instance_read(s,tree,classes,i - 6,i - 5,true,0) }
+                        else if local and i >= 8 { instance_read(s,tree,classes,i - 8,i - 4,false,0) }
                         else { 0u8 };
                     if scalar(t) {
                         if first < i and i - first <= 27 {
