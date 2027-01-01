@@ -15,36 +15,42 @@ aspect examples passed failed unsupported
 14-budget 2 0 0 2
 15-dynamic 8 3 2 3
 16-input 20 9 2 9
-total 140 66 23 51
-runtime 34 10 2 22
+17-math 11 0 0 11
+18-vectors 10 0 0 10
+19-text 10 0 2 8
+20-collections 15 0 2 13
+21-simulation 8 0 0 8
+22-patterns 10 0 1 9
+total 204 66 28 110
+runtime 98 10 7 81
 open 10 3 5 2
-decided 130 63 18 49
+decided 194 63 23 108
 failures by first mismatch
 0 wrong output
-15 wrong tool
-6 wrong code
+19 wrong tool
+7 wrong code
 2 wrong location
 unsupported by diagnostic
-19 method call
-5 indexed read
+58 method call
+14 indexed read
+7 class declaration
+4 destructuring
 4 function call
 4 import declaration
-2 class declaration
+3 while statement
 2 for-of statement
+2 switch statement
 2 try statement
 1 arrow function
 1 binary expression
 1 constructor call
-1 destructuring
 1 expected +, * or )
 1 expected one closed expression per parameter
 1 if statement
 1 property read
 1 record literal
-1 switch statement
 1 template literal
 1 unexpected token in closed function or console.log(...)
-1 while statement
 unsupported 02-scope/closure-counter.mjs — osnovajs unsupported at tests/conformance/02-scope/closure-counter.mjs:7 — arrow function
 unsupported 02-scope/loop-closure.mjs — osnovajs unsupported at tests/conformance/02-scope/loop-closure.mjs:6 — method call
 unsupported 03-control/optional-result.mjs — osnovajs unsupported at tests/conformance/03-control/optional-result.mjs:6 — if statement
@@ -119,3 +125,67 @@ unsupported 16-input/two-classes.mjs — osnovajs unsupported at tests/conforman
 unsupported 16-input/typed-array.mjs — osnovajs unsupported at tests/conformance/16-input/typed-array.mjs:8 — method call
 failed 16-input/unbounded-array.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/16-input/unbounded-array.mjs:7 — method call
 failed 16-input/unchecked-index.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/16-input/unchecked-index.mjs:5 — indexed read
+unsupported 17-math/exponent-and-logarithm.mjs — osnovajs unsupported at tests/conformance/17-math/exponent-and-logarithm.mjs:10 — method call
+unsupported 17-math/integer-conversions.mjs — osnovajs unsupported at tests/conformance/17-math/integer-conversions.mjs:16 — method call
+unsupported 17-math/inverse-trigonometry.mjs — osnovajs unsupported at tests/conformance/17-math/inverse-trigonometry.mjs:11 — method call
+unsupported 17-math/min-max-abs.mjs — osnovajs unsupported at tests/conformance/17-math/min-max-abs.mjs:11 — method call
+unsupported 17-math/names-taken-from-math.mjs — osnovajs unsupported at tests/conformance/17-math/names-taken-from-math.mjs:9 — destructuring
+unsupported 17-math/not-finite.mjs — osnovajs unsupported at tests/conformance/17-math/not-finite.mjs:14 — method call
+unsupported 17-math/roots-and-powers.mjs — osnovajs unsupported at tests/conformance/17-math/roots-and-powers.mjs:12 — method call
+unsupported 17-math/rounding.mjs — osnovajs unsupported at tests/conformance/17-math/rounding.mjs:12 — method call
+unsupported 17-math/seeded-sequence.mjs — osnovajs unsupported at tests/conformance/17-math/seeded-sequence.mjs:12 — method call
+unsupported 17-math/text-to-number.mjs — osnovajs unsupported at tests/conformance/17-math/text-to-number.mjs:9 — indexed read
+unsupported 17-math/trigonometry.mjs — osnovajs unsupported at tests/conformance/17-math/trigonometry.mjs:10 — method call
+unsupported 18-vectors/bounding-box.mjs — osnovajs unsupported at tests/conformance/18-vectors/bounding-box.mjs:15 — method call
+unsupported 18-vectors/colour-to-hex.mjs — osnovajs unsupported at tests/conformance/18-vectors/colour-to-hex.mjs:10 — method call
+unsupported 18-vectors/float32-positions.mjs — osnovajs unsupported at tests/conformance/18-vectors/float32-positions.mjs:8 — indexed read
+unsupported 18-vectors/lerp-and-smoothstep.mjs — osnovajs unsupported at tests/conformance/18-vectors/lerp-and-smoothstep.mjs:13 — method call
+unsupported 18-vectors/matrix-product.mjs — osnovajs unsupported at tests/conformance/18-vectors/matrix-product.mjs:9 — indexed read
+unsupported 18-vectors/matrix-times-vector.mjs — osnovajs unsupported at tests/conformance/18-vectors/matrix-times-vector.mjs:10 — method call
+unsupported 18-vectors/quaternion-rotation.mjs — osnovajs unsupported at tests/conformance/18-vectors/quaternion-rotation.mjs:11 — method call
+unsupported 18-vectors/shared-scratch-vector.mjs — osnovajs unsupported at tests/conformance/18-vectors/shared-scratch-vector.mjs:9 — class declaration
+unsupported 18-vectors/vector-class.mjs — osnovajs unsupported at tests/conformance/18-vectors/vector-class.mjs:10 — class declaration
+unsupported 18-vectors/zero-length.mjs — osnovajs unsupported at tests/conformance/18-vectors/zero-length.mjs:7 — class declaration
+unsupported 19-text/comparison.mjs — osnovajs unsupported at tests/conformance/19-text/comparison.mjs:14 — method call
+unsupported 19-text/digits.mjs — osnovajs unsupported at tests/conformance/19-text/digits.mjs:10 — method call
+unsupported 19-text/lap-time.mjs — osnovajs unsupported at tests/conformance/19-text/lap-time.mjs:7 — method call
+unsupported 19-text/methods.mjs — osnovajs unsupported at tests/conformance/19-text/methods.mjs:13 — method call
+unsupported 19-text/number-to-text.mjs — osnovajs unsupported at tests/conformance/19-text/number-to-text.mjs:12 — method call
+failed 19-text/repeat-without-bound.mjs — wrong code (expected A4): osnovajs unsupported at tests/conformance/19-text/repeat-without-bound.mjs:6 — method call
+unsupported 19-text/template.mjs — osnovajs unsupported at tests/conformance/19-text/template.mjs:10 — method call
+unsupported 19-text/to-fixed-digits-checked.mjs — osnovajs unsupported at tests/conformance/19-text/to-fixed-digits-checked.mjs:8 — method call
+failed 19-text/to-fixed-digits-from-input.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/19-text/to-fixed-digits-from-input.mjs:7 — method call
+unsupported 19-text/to-fixed.mjs — osnovajs unsupported at tests/conformance/19-text/to-fixed.mjs:11 — method call
+unsupported 20-collections/array-length-clamped.mjs — osnovajs unsupported at tests/conformance/20-collections/array-length-clamped.mjs:8 — method call
+failed 20-collections/array-length-from-input.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/20-collections/array-length-from-input.mjs:5 — indexed read
+unsupported 20-collections/binary-search.mjs — osnovajs unsupported at tests/conformance/20-collections/binary-search.mjs:13 — while statement
+unsupported 20-collections/filter-map-reduce.mjs — osnovajs unsupported at tests/conformance/20-collections/filter-map-reduce.mjs:15 — method call
+unsupported 20-collections/fixed-keys-chosen-by-text.mjs — osnovajs unsupported at tests/conformance/20-collections/fixed-keys-chosen-by-text.mjs:9 — switch statement
+unsupported 20-collections/grid.mjs — osnovajs unsupported at tests/conformance/20-collections/grid.mjs:9 — method call
+failed 20-collections/index-from-division.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/20-collections/index-from-division.mjs:5 — indexed read
+unsupported 20-collections/map-with-checked-key.mjs — osnovajs unsupported at tests/conformance/20-collections/map-with-checked-key.mjs:14 — method call
+unsupported 20-collections/queue-drained-by-time.mjs — osnovajs unsupported at tests/conformance/20-collections/queue-drained-by-time.mjs:16 — destructuring
+unsupported 20-collections/remove-at-checked-index.mjs — osnovajs unsupported at tests/conformance/20-collections/remove-at-checked-index.mjs:9 — method call
+unsupported 20-collections/ring-buffer.mjs — osnovajs unsupported at tests/conformance/20-collections/ring-buffer.mjs:21 — method call
+unsupported 20-collections/search.mjs — osnovajs unsupported at tests/conformance/20-collections/search.mjs:17 — method call
+unsupported 20-collections/set.mjs — osnovajs unsupported at tests/conformance/20-collections/set.mjs:12 — method call
+unsupported 20-collections/slice-concat-reverse.mjs — osnovajs unsupported at tests/conformance/20-collections/slice-concat-reverse.mjs:12 — method call
+unsupported 20-collections/sort-records.mjs — osnovajs unsupported at tests/conformance/20-collections/sort-records.mjs:14 — method call
+unsupported 21-simulation/accumulator.mjs — osnovajs unsupported at tests/conformance/21-simulation/accumulator.mjs:16 — while statement
+unsupported 21-simulation/best-time.mjs — osnovajs unsupported at tests/conformance/21-simulation/best-time.mjs:12 — method call
+unsupported 21-simulation/bike-step.mjs — osnovajs unsupported at tests/conformance/21-simulation/bike-step.mjs:12 — class declaration
+unsupported 21-simulation/box-overlap.mjs — osnovajs unsupported at tests/conformance/21-simulation/box-overlap.mjs:8 — method call
+unsupported 21-simulation/fixed-step-integration.mjs — osnovajs unsupported at tests/conformance/21-simulation/fixed-step-integration.mjs:8 — indexed read
+unsupported 21-simulation/height-lookup.mjs — osnovajs unsupported at tests/conformance/21-simulation/height-lookup.mjs:11 — method call
+unsupported 21-simulation/next-gate.mjs — osnovajs unsupported at tests/conformance/21-simulation/next-gate.mjs:8 — indexed read
+unsupported 21-simulation/state-machine.mjs — osnovajs unsupported at tests/conformance/21-simulation/state-machine.mjs:8 — indexed read
+unsupported 22-patterns/camera-follow.mjs — osnovajs unsupported at tests/conformance/22-patterns/camera-follow.mjs:7 — indexed read
+unsupported 22-patterns/clamped-time-step.mjs — osnovajs unsupported at tests/conformance/22-patterns/clamped-time-step.mjs:11 — method call
+unsupported 22-patterns/entities.mjs — osnovajs unsupported at tests/conformance/22-patterns/entities.mjs:9 — class declaration
+unsupported 22-patterns/event-handlers.mjs — osnovajs unsupported at tests/conformance/22-patterns/event-handlers.mjs:10 — method call
+unsupported 22-patterns/frames-by-timer.mjs — osnovajs unsupported at tests/conformance/22-patterns/frames-by-timer.mjs:8 — indexed read
+unsupported 22-patterns/object-pool.mjs — osnovajs unsupported at tests/conformance/22-patterns/object-pool.mjs:11 — method call
+unsupported 22-patterns/optional-callback.mjs — osnovajs unsupported at tests/conformance/22-patterns/optional-callback.mjs:8 — indexed read
+unsupported 22-patterns/options-with-defaults.mjs — osnovajs unsupported at tests/conformance/22-patterns/options-with-defaults.mjs:9 — destructuring
+failed 22-patterns/recursion-depth-from-input.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/22-patterns/recursion-depth-from-input.mjs:5 — indexed read
+unsupported 22-patterns/recursion-with-clamped-depth.mjs — osnovajs unsupported at tests/conformance/22-patterns/recursion-with-clamped-depth.mjs:8 — method call
