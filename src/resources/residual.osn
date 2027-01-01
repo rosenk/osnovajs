@@ -1,0 +1,216 @@
+use numbers { raw }
+use std/host { HostIO, pause }
+
+// Operations that depend on the system stay in the program. They form
+// one chain of Core bindings. A choice between two late values splits
+// the chain: the evaluator follows one branch to the end of the program
+// and then starts again for the other branch. During the repeated part
+// REPLAY is set and nothing is emitted.
+
+fn late_value(mut m: []u64) -> u64 {
+    let k = grow(mut m,KNOWN);
+    if k >= 4096 { halt(mut m,2,CAPACITY,0); return 0; }
+    if at(m,REPLAY) != 0 { return at(m,KNOWN_AT +% k); }
+    let id = grow(mut m,NAMES);
+    put(mut m,KNOWN_AT +% k,id);
+    id
+}
+
+fn open_binding(mut buf: []u8, mut g: []u64, mut m: []u64, id: u64, node: u64) -> unit {
+    let n = grow(mut m,LETS);
+    if n >= 4096 { halt(mut m,2,CAPACITY,node); put(mut m,LETS,4096); return; }
+    put(mut m,LET_AT +% n,node);
+    emit(mut buf,mut g,1);
+    emit_int(mut buf,mut g,id);
+}
+
+fn close_bindings(tree: []u8, mut buf: []u8, mut g: []u64, mut m: []u64, mark: u64) -> unit / {HostIO} {
+    for j in 0..4096 {
+        pause();
+        let n = at(m,LETS);
+        if n <= mark { return; }
+        put(mut m,LETS,n -% 1);
+        emit_span(tree,mut buf,mut g,at(m,LET_AT +% n -% 1));
+    }
+}
+
+// One operation of an effect, without arguments before `count`.
+fn open_request(mut buf: []u8, mut g: []u64, mut m: []u64, request: u64, id: u64, count: u64, node: u64) -> unit {
+    put(mut m,USED,at(m,USED) | 1 << request % 64);
+    open_binding(mut buf,mut g,mut m,id,node);
+    emit(mut buf,mut g,31);
+    emit_word(mut buf,mut g,request);
+    emit_word(mut buf,mut g,0);
+    emit_word(mut buf,mut g,0);
+    emit_word(mut buf,mut g,count);
+}
+
+fn write_text(tree: []u8, mut buf: []u8, mut g: []u64, mut m: []u64, text: []u8, node: u64) -> unit / {HostIO} {
+    let bytes = grow(mut m,NAMES);
+    let done = grow(mut m,NAMES);
+    open_binding(mut buf,mut g,mut m,bytes,node);
+    emit(mut buf,mut g,8);
+    emit_word(mut buf,mut g,text.len);
+    for j in 0..text.len { pause(); emit(mut buf,mut g,text[j]); }
+    emit_span(tree,mut buf,mut g,node);
+    open_request(mut buf,mut g,mut m,CONSOLE,done,1,node);
+    emit_atom(mut buf,mut g,1,bytes);
+    emit_span(tree,mut buf,mut g,node);
+}
+
+// Printed text waits until the next operation of the system.
+fn flush(tree: []u8, mut buf: []u8, mut g: []u64, mut m: []u64, log: []u8, node: u64) -> unit / {HostIO} {
+    let size = at(m,LOGGED);
+    put(mut m,LOGGED,0);
+    if size > 0 and size <= log.len and at(m,REPLAY) == 0 { write_text(tree,mut buf,mut g,mut m,log[0..size],node); }
+}
+
+fn log_bytes(mut m: []u64, mut log: []u8, text: []u8) -> unit {
+    let p = raw(mut log,at(m,LOGGED),text);
+    if p >= log.len { halt(mut m,2,CAPACITY,0); return; }
+    put(mut m,LOGGED,p);
+}
+
+// A text can be long, so the copy has a pause after each byte.
+fn log_text(mut m: []u64, pool: []u8, mut log: []u8, text: u64) -> unit / {HostIO} {
+    let at_log = at(m,LOGGED);
+    let from = text_start(text);
+    let size = text_size(text);
+    if at_log +% size >= log.len or from +% size > pool.len { halt(mut m,2,CAPACITY,0); return; }
+    for j in 0..size {
+        pause();
+        let p = at_log +% j;
+        let q = from +% j;
+        if q < pool.len { let c = pool[q]; if p < log.len { log[p] = c; } }
+    }
+    put(mut m,LOGGED,at_log +% size);
+}
+
+fn late_atom(mut buf: []u8, mut g: []u64, t: u64, x: u64) -> unit {
+    emit_atom(mut buf,mut g,if t == LATE_NUMBER or t == LATE_TRUTH { 1 } else if t == NUMERIC { 2 } else { 3 },x);
+}
+
+// The value of a clock or of a generator.
+fn ask_number(tree: []u8, mut buf: []u8, mut g: []u64, mut m: []u64, request: u64, node: u64) -> u64 / {HostIO} {
+    let id = late_value(mut m);
+    if at(m,REPLAY) == 0 {
+        open_request(mut buf,mut g,mut m,request,id,0,node);
+        emit_span(tree,mut buf,mut g,node);
+    }
+    id
+}
+
+fn wait_for(tree: []u8, mut buf: []u8, mut g: []u64, mut m: []u64, delay: u64, node: u64) -> unit / {HostIO} {
+    if at(m,REPLAY) != 0 { return; }
+    let id = grow(mut m,NAMES);
+    open_request(mut buf,mut g,mut m,TIMING,id,1,node);
+    emit_integer(mut buf,mut g,delay,32,0);
+    emit_span(tree,mut buf,mut g,node);
+}
+
+fn emit_integer(mut buf: []u8, mut g: []u64, x: u64, bits: u8, signed: u8) -> unit {
+    emit(mut buf,mut g,1);
+    emit_word(mut buf,mut g,x);
+    emit_word(mut buf,mut g,0);
+    emit(mut buf,mut g,bits);
+    emit(mut buf,mut g,signed);
+}
+
+// Arithmetic and comparisons with a late operand. Return its variable.
+fn late_binary(tree: []u8, mut buf: []u8, mut g: []u64, mut m: []u64, op: u64, ta: u64, a: u64, tb: u64, b: u64, node: u64) -> u64 / {HostIO} {
+    let id = late_value(mut m);
+    let differs = op == DIFFERENT or op == LOOSE_DIFFERENT;
+    let result = if differs { late_value(mut m) } else { id };
+    if at(m,REPLAY) != 0 { return result; }
+    let swap = op == ABOVE or op == AT_LEAST;
+    let code = if op <= DIVIDE { u8(op % 4) } else if op == BELOW or op == ABOVE { 15u8 } else if op == AT_MOST or op == AT_LEAST { 16u8 } else { 14u8 };
+    open_binding(mut buf,mut g,mut m,id,node);
+    emit(mut buf,mut g,3);
+    emit(mut buf,mut g,code);
+    if swap { late_atom(mut buf,mut g,tb,b); late_atom(mut buf,mut g,ta,a); }
+    else { late_atom(mut buf,mut g,ta,a); late_atom(mut buf,mut g,tb,b); }
+    emit_span(tree,mut buf,mut g,node);
+    if differs { late_not(tree,mut buf,mut g,mut m,id,result,node); }
+    result
+}
+
+fn late_not(tree: []u8, mut buf: []u8, mut g: []u64, mut m: []u64, x: u64, result: u64, node: u64) -> unit / {HostIO} {
+    open_binding(mut buf,mut g,mut m,result,node);
+    emit(mut buf,mut g,2);
+    emit_atom(mut buf,mut g,1,x);
+    emit_value(tree,mut buf,mut g,3,0,node);
+    emit_value(tree,mut buf,mut g,3,1,node);
+    emit_span(tree,mut buf,mut g,node);
+}
+
+// Follow one branch of a late condition.
+fn decide(tree: []u8, mut buf: []u8, mut g: []u64, mut m: []u64, log: []u8, x: u64, node: u64) -> bool / {HostIO} {
+    let d = grow(mut m,DECISION);
+    let known = at(m,DECIDED);
+    if d < known {
+        // The output before this place belongs to the repeated part.
+        if d +% 1 == known { put(mut m,LOGGED,0); put(mut m,REPLAY,0); }
+        return at(m,DECISION_AT +% d *% 2) == 0;
+    }
+    if d >= 64 { halt(mut m,2,CAPACITY,node); return false; }
+    flush(tree,mut buf,mut g,mut m,log,node);
+    emit(mut buf,mut g,2);
+    emit_atom(mut buf,mut g,1,x);
+    let open = at(m,LETS);
+    put(mut m,DECISION_AT +% d *% 2,0);
+    put(mut m,DECISION_AT +% d *% 2 +% 1,open);
+    put(mut m,DECIDED,d +% 1);
+    true
+}
+
+// Close the finished path. Return true when another branch remains.
+fn another_branch(tree: []u8, mut buf: []u8, mut g: []u64, mut m: []u64, node: u64) -> bool / {HostIO} {
+    for j in 0..64 {
+        pause();
+        let n = at(m,DECIDED);
+        if n == 0 { close_bindings(tree,mut buf,mut g,mut m,0); return false; }
+        let entry = DECISION_AT +% (n -% 1) *% 2;
+        close_bindings(tree,mut buf,mut g,mut m,at(m,entry +% 1));
+        if at(m,entry) == 0 { put(mut m,entry,1); return true; }
+        emit_span(tree,mut buf,mut g,node);
+        put(mut m,DECIDED,n -% 1);
+    }
+    close_bindings(tree,mut buf,mut g,mut m,0);
+    false
+}
+
+// Print `true` or `false` without a split of the rest of the program.
+fn print_late(tree: []u8, mut buf: []u8, mut g: []u64, mut m: []u64, x: u64, node: u64) -> unit / {HostIO} {
+    if at(m,REPLAY) != 0 { return; }
+    let id = grow(mut m,NAMES);
+    let result = grow(mut m,NAMES);
+    open_binding(mut buf,mut g,mut m,id,node);
+    emit(mut buf,mut g,2);
+    emit_atom(mut buf,mut g,1,x);
+    for j in 0..2 {
+        pause();
+        emit(mut buf,mut g,8);
+        emit_name(mut buf,mut g,if j == 0 { "true" } else { "false" });
+        emit_span(tree,mut buf,mut g,node);
+    }
+    emit_span(tree,mut buf,mut g,node);
+    open_request(mut buf,mut g,mut m,CONSOLE,result,1,node);
+    emit_atom(mut buf,mut g,1,id);
+    emit_span(tree,mut buf,mut g,node);
+}
+
+// An exception that nobody handles is an operation without a handler.
+// Osnova reports A3 when the program can reach it.
+fn raise_late(tree: []u8, mut buf: []u8, mut g: []u64, reason: u64, node: u64) -> unit {
+    emit(mut buf,mut g,31);
+    emit_word(mut buf,mut g,FAULTS +% reason);
+    emit_zeros(mut buf,mut g,24);
+    emit_span(tree,mut buf,mut g,node);
+}
+
+// Effects of the package, in the order of their declarations.
+const CONSOLE:u64 = 0;
+const CLOCK:u64 = 1;
+const CHANCE:u64 = 2;
+const TIMING:u64 = 3;
+const FAULTS:u64 = 4;

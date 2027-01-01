@@ -1,0 +1,653 @@
+use numbers { peek, read_number }
+use syntax { node_end, node_start, spelling, subtree }
+use std/host { HostIO, pause }
+
+fn first_child(g: []u64, i: u64) -> u64 { fact(g,i,FIRST) -% 1 }
+fn next_child(g: []u64, i: u64) -> u64 { fact(g,i,NEXT) -% 1 }
+fn unknown(mut m: []u64) -> unit { put(mut m,BAD,1); }
+
+// A statement uses no value, so `i++` needs no copy of the old number.
+fn unused(s: []u8, tree: []u8, g: []u64, i: u64) -> bool / {HostIO} {
+    let p = fact(g,i,PARENT);
+    let body = next_child(g,i);
+    let last = kind(tree,p) == 48u8 and body < 4096 and next_child(g,body) >= 4096;
+    // The expression of an arrow function is the value of the function.
+    let value = kind(tree,p) == 32u8 and kind(tree,fact(g,p,PARENT)) == 17u8 and peek(s,node_start(tree,fact(g,p,PARENT))) != '{';
+    kind(tree,p) == 32u8 and not value or last and for_parts(s,tree,g,p) & 4 != 0
+}
+
+fn push_constant(mut m: []u64, t: u64, x: u64, node: u64) -> unit { instruction(mut m,CONST,t,x,node); }
+
+// `a.b.c` without a declaration for `a` is a name of the environment.
+fn global_name(s: []u8, tree: []u8, g: []u64, i: u64) -> bool {
+    let first = if kind(tree,i) == 21u8 { first_child(g,i) } else { i };
+    kind(tree,first) == 2u8 and fact(g,first,DECL) == 0
+}
+
+fn dotted(s: []u8, tree: []u8, i: u64) -> []u8 {
+    let a = node_start(tree,i);
+    let b = node_end(tree,i);
+    if a <= b { part(s,a,b -% a) } else { "" }
+}
+
+fn global_value(s: []u8, tree: []u8, mut m: []u64, i: u64) -> unit / {HostIO} {
+    let key = dotted(s,tree,i);
+    if same(key,"undefined") { push_constant(mut m,UNDEFINED,0,i); return; }
+    if same(key,"NaN") { push_constant(mut m,NUMERIC,9221120237041090560,i); return; }
+    if same(key,"Infinity") { push_constant(mut m,NUMERIC,9218868437227405312,i); return; }
+    if same(key,"Math.PI") { push_constant(mut m,NUMERIC,3.141592653589793.bits(),i); return; }
+    let known = language_service(key);
+    let id = if known != 0 { known } else { environment_service(key) };
+    if id == 0 or id >= MAP_TYPE { unknown(mut m); }
+    push_constant(mut m,NATIVE,id,i);
+}
+
+// Find which parts a `for` statement has: bit 0 the start, bit 1 the
+// test and bit 2 the update. The body is the last child.
+fn for_parts(s: []u8, tree: []u8, g: []u64, i: u64) -> u64 / {HostIO} {
+    let mut c = first_child(g,i);
+    let mut from = node_start(tree,i);
+    let mut section = 0;
+    let mut parts = 0;
+    for j in 0..3 {
+        pause();
+        if c < 4096 and next_child(g,c) < 4096 {
+            section = section +% semicolons(s,from,node_start(tree,c));
+            if section < 3 { parts = parts | 1 << section % 64; }
+            from = node_end(tree,c);
+            c = next_child(g,c);
+        }
+    }
+    parts
+}
+
+fn begin_loop(mut m: []u64) -> u64 {
+    let n = grow(mut m,LOOPS);
+    if n >= 64 { unknown(mut m); return LOOP_AT; }
+    let entry = LOOP_AT +% n *% 4;
+    put(mut m,entry,0);
+    put(mut m,entry +% 1,0);
+    let held = at(m,HELD);
+    put(mut m,entry +% 2,held);
+    put(mut m,entry +% 3,1);
+    entry
+}
+
+fn end_loop(mut m: []u64) -> unit { let n = at(m,LOOPS) -% 1; put(mut m,LOOPS,n); }
+
+// `break` leaves the nearest loop or switch, `continue` only a loop.
+fn leave_loop(mut m: []u64, again: bool, node: u64) -> unit / {HostIO} {
+    let mut entry = 0;
+    for j in 0..64 {
+        pause();
+        let e = LOOP_AT +% j *% 4;
+        if j < at(m,LOOPS) and (not again or at(m,e +% 3) == 1) { entry = e; }
+    }
+    if entry == 0 { unknown(mut m); return; }
+    let kept = at(m,entry +% 2);
+    for j in 0..64 { pause(); if j < at(m,HELD) -% kept { instruction(mut m,DROP,0,0,node); } }
+    jump(mut m,JUMP,0,if again { entry +% 1 } else { entry },node);
+}
+
+fn keyword(s: []u8, tree: []u8, i: u64, word: []u8) -> bool { same(part(s,node_start(tree,i),word.len),word) }
+
+// An ordinary function: not async, not a generator, no method.
+fn plain_function(s: []u8, tree: []u8, g: []u64, i: u64) -> bool {
+    if kind(tree,i) == 37u8 { return not keyword(s,tree,i,"async"); }
+    let p = kind(tree,fact(g,i,PARENT));
+    let named = kind(tree,first_child(g,i)) == 8u8;
+    let statement = p == 1u8 or p == 17u8 or p == 18u8;
+    keyword(s,tree,i,"function") and named == statement and
+        between(s,node_start(tree,i) +% 8,node_start(tree,first_child(g,i))) == 0
+}
+
+fn parameters(s: []u8, tree: []u8, g: []u64, mut m: []u64, list: u64) -> unit / {HostIO} {
+    let mut c = first_child(g,list);
+    for j in 0..32 {
+        pause();
+        if c < 4096 {
+            let d = first_child(g,c);
+            if kind(tree,c) != 22u8 or kind(tree,d) != 8u8 { unknown(mut m); return; }
+            c = next_child(g,c);
+        }
+    }
+    if c < 4096 { unknown(mut m); }
+}
+
+fn field_key(s: []u8, tree: []u8, mut m: []u64, mut pool: []u8, key: u64) -> u64 / {HostIO} {
+    let k = kind(tree,key);
+    let a = node_start(tree,key);
+    let b = node_end(tree,key);
+    if k != 3u8 and k != 10u8 or a >= b { unknown(mut m); return 0; }
+    let name = if k == 3u8 { literal_text(s,mut m,mut pool,a,b) } else { literal_text(s,mut m,mut pool,a +% 1,b -% 1) };
+    if same(spelling(s,tree,key),"__proto__") { unknown(mut m); }
+    name
+}
+
+fn store_name(tree: []u8, g: []u64, mut m: []u64, d: u64) -> unit / {HostIO} {
+    if kind(tree,d) != 8u8 { unknown(mut m); return; }
+    variable_access(g,mut m,STORE,STORE_BOX,at(m,CURRENT),d,d);
+}
+
+fn assign_name(s: []u8, tree: []u8, g: []u64, mut m: []u64, name: u64) -> unit / {HostIO} {
+    let d = fact(g,name,DECL) -% 1;
+    if d >= 4096 { unknown(mut m); return; }
+    if constant_name(s,tree,g,d) { instruction(mut m,REFUSE,0,0,name); return; }
+    variable_access(g,mut m,ASSIGN,ASSIGN_BOX,at(m,CURRENT),d,name);
+}
+
+// Optional links of one chain jump to its end when a value is missing.
+fn link(s: []u8, tree: []u8, mut m: []u64, left: u64, extra: u64) -> unit {
+    if same(part(s,node_end(tree,left),2),"?.") { jump(mut m,LEAVE_MISSING,extra,CHAIN,left); }
+}
+
+// Drop the value of a statement. A plain assignment to a variable can
+// drop it at once, because no jump ends between the two instructions.
+fn drop_result(s: []u8, tree: []u8, g: []u64, mut m: []u64, a: u64, node: u64) -> unit {
+    let last = CODE_AT +% (at(m,SIZE) -% 1) *% 4;
+    let code = at(m,last);
+    let left = first_child(g,a);
+    let op = gap(s,tree,left,next_child(g,left));
+    let logical = op == word_code("??=") or op == word_code("||=") or op == word_code("&&=");
+    let plain = kind(tree,a) == 30u8 or kind(tree,a) == 27u8 and not logical;
+    if plain and (code == ASSIGN or code == ASSIGN_BOX) { put(mut m,last +% 2,1); } else { instruction(mut m,DROP,0,0,node); }
+}
+
+fn chain_part(k: u8) -> bool { k == 65u8 or k == 21u8 or k == 13u8 or k == 12u8 }
+
+// Emit the code of a syntax node. An expression leaves one value.
+fn gen(s: []u8, tree: []u8, mut g: []u64, mut m: []u64, mut pool: []u8, i: u64, left: u64) -> unit / {HostIO}
+where left <= 64 decreases left {
+    pause();
+    if left == 0 or i >= 4096 { unknown(mut m); return; }
+    if at(m,BAD) != 0 { return; }
+    let k = kind(tree,i);
+    let a = first_child(g,i);
+    let b = if a < 4096 { next_child(g,a) } else { 4096 };
+    let c = if b < 4096 { next_child(g,b) } else { 4096 };
+    let f = at(m,CURRENT);
+    // A chain ends at its last link, which is not the start of another one.
+    let above = fact(g,i,PARENT);
+    let chain = chain_part(k) and not (chain_part(kind(tree,above)) and first_child(g,above) == i);
+    let outer = at(m,CHAIN);
+    if chain { put(mut m,CHAIN,0); }
+    pause();
+    if k == 1u8 or k == 17u8 or k == 18u8 or k == 23u8 {
+        if k != 23u8 { enter_block(s,tree,g,mut m,f,i); }
+        else if keyword(s,tree,i,"var") or keyword(s,tree,i,"using") { unknown(mut m); }
+        let mut next = a;
+        for j in 0..512 {
+            pause();
+            let item = next;
+            if item < 4096 {
+                next = next_child(g,item);
+                if kind(tree,item) != 33u8 { gen(s,tree,mut g,mut m,mut pool,item,left - 1); pause(); }
+            }
+            pause();
+        }
+        if next < 4096 { unknown(mut m); }
+    } else if k == 24u8 {
+        if b < 4096 {
+            if gap(s,tree,a,b) != word_code("=") { unknown(mut m); }
+            gen(s,tree,mut g,mut m,mut pool,b,left - 1);
+            pause();
+        } else { push_constant(mut m,UNDEFINED,0,i); }
+        store_name(tree,g,mut m,a);
+    } else if k == 32u8 or k == 11u8 {
+        if b < 4096 { unknown(mut m); }
+        gen(s,tree,mut g,mut m,mut pool,a,left - 1);
+        pause();
+        if k == 32u8 { drop_result(s,tree,g,mut m,a,i); }
+    } else if k == 2u8 {
+        let d = fact(g,i,DECL) -% 1;
+        if d < 4096 { variable_access(g,mut m,LOAD,LOAD_BOX,f,d,i); } else { global_value(s,tree,mut m,i); }
+    } else if k == 9u8 {
+        let x = read_number(spelling(s,tree,i));
+        if x != x { unknown(mut m); }
+        push_constant(mut m,NUMERIC,x.bits(),i);
+    } else if k == 10u8 or k == 56u8 {
+        let edge = if k == 10u8 { 1 } else { 0 };
+        let text = literal_text(s,mut m,mut pool,node_start(tree,i) +% edge,node_end(tree,i) -% edge);
+        push_constant(mut m,STRING,text,i);
+    } else if k == 5u8 { push_constant(mut m,TRUTH,if peek_true(s,tree,i) { 1 } else { 0 },i); }
+    else if k == 6u8 { push_constant(mut m,NULL,0,i); }
+    else if k == 26u8 {
+        let op = binary_code(gap(s,tree,a,b));
+        if op >= 64 { unknown(mut m); }
+        gen(s,tree,mut g,mut m,mut pool,a,left - 1);
+        pause();
+        gen(s,tree,mut g,mut m,mut pool,b,left - 1);
+        pause();
+        instruction(mut m,BINARY,op,0,i);
+    } else if k == 28u8 {
+        let op = gap(s,tree,a,b);
+        gen(s,tree,mut g,mut m,mut pool,a,left - 1);
+        pause();
+        let code = if op == word_code("&&") { KEEP_FALSE } else if op == word_code("||") { KEEP_TRUE } else { KEEP_PRESENT };
+        if code == KEEP_PRESENT and op != word_code("??") { unknown(mut m); }
+        let skip = instruction(mut m,code,0,0,a);
+        instruction(mut m,DROP,0,0,i);
+        gen(s,tree,mut g,mut m,mut pool,b,left - 1);
+        pause();
+        land_one(mut m,skip);
+    } else if k == 29u8 {
+        let op = between(s,node_start(tree,i),node_start(tree,a));
+        gen(s,tree,mut g,mut m,mut pool,a,left - 1);
+        pause();
+        if op == word_code("!") { instruction(mut m,NOT,0,0,i); }
+        else if op == word_code("-") { instruction(mut m,NEGATE,0,0,i); }
+        else if op == word_code("void") { instruction(mut m,DROP,0,0,i); push_constant(mut m,UNDEFINED,0,i); }
+        else if keyword(s,tree,i,"typeof") { instruction(mut m,TYPE_NAME,0,0,i); }
+        else { unknown(mut m); }
+    } else if k == 30u8 {
+        // The old value of `x++` is used only when somebody reads it.
+        let after = node_start(tree,i) == node_start(tree,a);
+        let up = peek(s,if after { node_end(tree,i) -% 1 } else { node_start(tree,i) }) == '+';
+        let old = after and not unused(s,tree,g,i);
+        if kind(tree,a) == 2u8 {
+            gen(s,tree,mut g,mut m,mut pool,a,left - 1);
+            pause();
+            if old { instruction(mut m,COPY,0,0,i); }
+        } else if kind(tree,a) == 21u8 and not old {
+            let object = first_child(g,a);
+            gen(s,tree,mut g,mut m,mut pool,object,left - 1);
+            pause();
+            instruction(mut m,COPY,0,0,i);
+            let key = field_key(s,tree,mut m,mut pool,next_child(g,object));
+            instruction(mut m,FIELD,key,0,next_child(g,object));
+        } else { unknown(mut m); }
+        push_constant(mut m,NUMERIC,1.0.bits(),i);
+        instruction(mut m,BINARY,if up { ADD } else { SUBTRACT },1,i);
+        if kind(tree,a) == 2u8 {
+            assign_name(s,tree,g,mut m,a);
+            if old { instruction(mut m,DROP,0,0,i); }
+        } else {
+            let key = field_key(s,tree,mut m,mut pool,next_child(g,first_child(g,a)));
+            instruction(mut m,SET_FIELD,key,0,i);
+        }
+    } else if k == 31u8 or k == 47u8 {
+        gen(s,tree,mut g,mut m,mut pool,a,left - 1);
+        pause();
+        let no = instruction(mut m,UNLESS,0,0,a);
+        gen(s,tree,mut g,mut m,mut pool,b,left - 1);
+        pause();
+        if c < 4096 {
+            let end = instruction(mut m,JUMP,0,0,i);
+            land_one(mut m,no);
+            gen(s,tree,mut g,mut m,mut pool,c,left - 1);
+            pause();
+            land_one(mut m,end);
+        } else { land_one(mut m,no); }
+    } else if k == 27u8 {
+        let op = gap(s,tree,a,b);
+        let plain = op == word_code("=");
+        let target = kind(tree,a);
+        let logical = if op == word_code("??=") { KEEP_PRESENT } else if op == word_code("||=") { KEEP_TRUE } else if op == word_code("&&=") { KEEP_FALSE } else { 0 };
+        let code = if op == word_code(">>>=") { SHIFT_ZERO } else { binary_code(op / 256) };
+        if not plain and logical == 0 and (op % 256 != 61 or code >= 64 or code >= SAME and code <= LOOSE_DIFFERENT) { unknown(mut m); }
+        if logical != 0 and target != 2u8 { unknown(mut m); }
+        let mut key = 0;
+        if target == 21u8 {
+            let object = first_child(g,a);
+            if global_name(s,tree,g,a) or gap(s,tree,object,next_child(g,object)) != word_code(".") { unknown(mut m); }
+            gen(s,tree,mut g,mut m,mut pool,object,left - 1);
+            pause();
+            key = field_key(s,tree,mut m,mut pool,next_child(g,object));
+            if not plain { instruction(mut m,COPY,0,0,i); instruction(mut m,FIELD,key,0,next_child(g,object)); }
+        } else if target == 13u8 {
+            let object = first_child(g,a);
+            gen(s,tree,mut g,mut m,mut pool,object,left - 1);
+            pause();
+            gen(s,tree,mut g,mut m,mut pool,next_child(g,object),left - 1);
+            pause();
+            if not plain { instruction(mut m,COPY_TWO,0,0,i); instruction(mut m,ELEMENT,0,0,a); }
+        } else if target == 2u8 {
+            if not plain { gen(s,tree,mut g,mut m,mut pool,a,left - 1); pause(); }
+        } else { unknown(mut m); }
+        let mut skip = 0;
+        if logical != 0 { skip = instruction(mut m,logical,0,0,a); instruction(mut m,DROP,0,0,i); }
+        pause();
+        gen(s,tree,mut g,mut m,mut pool,b,left - 1);
+        pause();
+        if not plain and logical == 0 { instruction(mut m,BINARY,code,0,i); }
+        if target == 21u8 { instruction(mut m,SET_FIELD,key,0,a); }
+        else if target == 13u8 { instruction(mut m,SET_ELEMENT,0,0,a); }
+        else { assign_name(s,tree,g,mut m,a); }
+        if logical != 0 { land_one(mut m,skip); }
+    } else if k == 65u8 {
+        gen(s,tree,mut g,mut m,mut pool,a,left - 1);
+        pause();
+    } else if k == 21u8 and global_name(s,tree,g,i) { global_value(s,tree,mut m,i); }
+    else if k == 21u8 or k == 13u8 {
+        gen(s,tree,mut g,mut m,mut pool,a,left - 1);
+        pause();
+        link(s,tree,mut m,a,0);
+        if k == 21u8 {
+            let key = field_key(s,tree,mut m,mut pool,b);
+            instruction(mut m,FIELD,key,0,b);
+        } else {
+            gen(s,tree,mut g,mut m,mut pool,b,left - 1);
+            pause();
+            instruction(mut m,ELEMENT,0,0,i);
+        }
+    } else if k == 12u8 {
+        let head = inner(tree,a);
+        if kind(tree,head) == 65u8 { unknown(mut m); }
+        if kind(tree,head) == 21u8 and not global_name(s,tree,g,head) {
+            let object = first_child(g,head);
+            gen(s,tree,mut g,mut m,mut pool,object,left - 1);
+            pause();
+            link(s,tree,mut m,object,0);
+            let key = field_key(s,tree,mut m,mut pool,next_child(g,object));
+            instruction(mut m,METHOD,key,0,next_child(g,object));
+        } else {
+            let links = at(m,CHAIN);
+            push_constant(mut m,UNDEFINED,0,i);
+            gen(s,tree,mut g,mut m,mut pool,head,left - 1);
+            pause();
+            if links != at(m,CHAIN) { unknown(mut m); }
+        }
+        link(s,tree,mut m,a,1);
+        let mut next = b;
+        let mut count = 0;
+        for j in 0..32 {
+            pause();
+            let item = next;
+            if item < 4096 {
+                next = next_child(g,item);
+                count = count +% 1;
+                gen(s,tree,mut g,mut m,mut pool,item,left - 1);
+                pause();
+            }
+            pause();
+        }
+        if next < 4096 { unknown(mut m); }
+        instruction(mut m,CALL,count,0,i);
+    } else if k == 15u8 {
+        let id = if global_name(s,tree,g,a) { language_service(dotted(s,tree,a)) } else { 0 };
+        if id < MAP_TYPE or c < 4096 { unknown(mut m); }
+        if b < 4096 { gen(s,tree,mut g,mut m,mut pool,b,left - 1); pause(); } else { push_constant(mut m,UNDEFINED,0,i); }
+        instruction(mut m,CONSTRUCT,id,0,i);
+    } else if k == 16u8 or k == 14u8 {
+        let record = k == 16u8;
+        instruction(mut m,if record { NEW_RECORD } else { NEW_ARRAY },0,0,i);
+        let mut next = a;
+        let mut before = 4096;
+        for j in 0..256 {
+            pause();
+            let item = next;
+            if item < 4096 {
+                next = next_child(g,item);
+                let from = if before < 4096 { node_end(tree,before) } else { node_start(tree,i) +% 1 };
+                let space = between(s,from,node_start(tree,item));
+                if space != (if before < 4096 { word_code(",") } else { 0 }) { unknown(mut m); }
+                before = item;
+                let spread = kind(tree,item) == 63u8;
+                let mut value = if spread { first_child(g,item) } else { item };
+                let mut key = 0;
+                if record and not spread {
+                    let name = property_key(tree,item);
+                    let short = kind(tree,first_child(g,item)) == 2u8 and name != first_child(g,item);
+                    let quoted = kind(tree,first_child(g,item)) == 10u8;
+                    let word = if quoted { first_child(g,item) } else { name };
+                    value = if quoted { next_child(g,word) } else { property_value(tree,item) };
+                    if kind(tree,item) != 38u8 or peek(s,node_start(tree,item)) == '[' { unknown(mut m); }
+                    if not short and (node_start(tree,value) <= node_start(tree,word) or gap(s,tree,word,value) != word_code(":")) { unknown(mut m); }
+                    key = field_key(s,tree,mut m,mut pool,word);
+                }
+                pause();
+                gen(s,tree,mut g,mut m,mut pool,value,left - 1);
+                pause();
+                instruction(mut m,if record { if spread { ADD_FIELDS } else { ADD_FIELD } } else if spread { ADD_ELEMENTS } else { ADD_ELEMENT },key,0,item);
+            }
+            pause();
+        }
+        // A last comma is not an element, two commas are a hole.
+        let end = between(s,if before < 4096 { node_end(tree,before) } else { node_start(tree,i) +% 1 },node_end(tree,i) -% 1);
+        if next < 4096 or end != 0 and (before == 4096 or end != word_code(",")) { unknown(mut m); }
+    } else if k == 57u8 {
+        let empty = text_value(at(m,TOP),0);
+        push_constant(mut m,STRING,empty,i);
+        let mut next = a;
+        for j in 0..64 {
+            pause();
+            let item = next;
+            if item < 4096 {
+                next = next_child(g,item);
+                if node_start(tree,item) < node_end(tree,item) {
+                    gen(s,tree,mut g,mut m,mut pool,item,left - 1);
+                    pause();
+                    instruction(mut m,AS_TEXT,0,0,item);
+                    instruction(mut m,BINARY,ADD,0,i);
+                }
+            }
+            pause();
+        }
+        if next < 4096 { unknown(mut m); }
+    } else if is_function(k) {
+        if not plain_function(s,tree,g,i) { unknown(mut m); }
+        make_function(g,mut m,f,i);
+    } else if k == 25u8 {
+        if f == 0 { unknown(mut m); }
+        if a < 4096 { gen(s,tree,mut g,mut m,mut pool,a,left - 1); pause(); } else { push_constant(mut m,UNDEFINED,0,i); }
+        instruction(mut m,RETURN,0,0,i);
+    } else if k == 54u8 {
+        gen(s,tree,mut g,mut m,mut pool,a,left - 1);
+        pause();
+        instruction(mut m,THROW,0,0,i);
+    } else if k == 52u8 or k == 53u8 {
+        if a < 4096 { unknown(mut m); }
+        leave_loop(mut m,k == 53u8,i);
+    } else if k == 48u8 {
+        let parts = for_parts(s,tree,g,i);
+        enter_block(s,tree,g,mut m,f,i);
+        let mut next = a;
+        if parts & 1 != 0 {
+            let start = next;
+            next = next_child(g,start);
+            gen(s,tree,mut g,mut m,mut pool,start,left - 1);
+            pause();
+            if kind(tree,start) != 23u8 and kind(tree,start) != 32u8 { instruction(mut m,DROP,0,0,start); }
+        }
+        pause();
+        let loop_at = begin_loop(mut m);
+        let again = at(m,SIZE);
+        if parts & 2 != 0 {
+            let test = next;
+            next = next_child(g,test);
+            gen(s,tree,mut g,mut m,mut pool,test,left - 1);
+            pause();
+            jump(mut m,UNLESS,0,loop_at,test);
+        }
+        pause();
+        let update = if parts & 4 != 0 { next } else { 4096 };
+        let body = if parts & 4 != 0 { next_child(g,next) } else { next };
+        if next_child(g,body) < 4096 { unknown(mut m); }
+        gen(s,tree,mut g,mut m,mut pool,body,left - 1);
+        pause();
+        let first = at(m,loop_at +% 1);
+        land(mut m,first);
+        // Each turn has its own copy of the variables of the loop.
+        for d in subtree(tree,i)..i {
+            pause();
+            if kind(tree,d) == 8u8 and fact(g,d,SHARED) != 0 and scope(tree,g,d) == i { instruction(mut m,COPY_BOX,fact(g,d,SLOT),0,d); }
+        }
+        if update < 4096 { gen(s,tree,mut g,mut m,mut pool,update,left - 1); pause(); drop_result(s,tree,g,mut m,update,update); }
+        pause();
+        instruction(mut m,JUMP,again,0,i);
+        let last = at(m,loop_at);
+        land(mut m,last);
+        end_loop(mut m);
+    } else if k == 51u8 or k == 62u8 {
+        let loop_at = begin_loop(mut m);
+        let again = at(m,SIZE);
+        if k == 51u8 {
+            gen(s,tree,mut g,mut m,mut pool,a,left - 1);
+            pause();
+            jump(mut m,UNLESS,0,loop_at,a);
+            gen(s,tree,mut g,mut m,mut pool,b,left - 1);
+            pause();
+            let first = at(m,loop_at +% 1);
+            land(mut m,first);
+            instruction(mut m,JUMP,again,0,i);
+        } else {
+            gen(s,tree,mut g,mut m,mut pool,a,left - 1);
+            pause();
+            let first = at(m,loop_at +% 1);
+            land(mut m,first);
+            gen(s,tree,mut g,mut m,mut pool,b,left - 1);
+            pause();
+            instruction(mut m,WHEN,again,0,b);
+        }
+        pause();
+        let last = at(m,loop_at);
+        land(mut m,last);
+        end_loop(mut m);
+    } else if k == 50u8 {
+        let d = first_child(g,first_child(g,a));
+        if kind(tree,a) != 23u8 or keyword(s,tree,a,"var") or next_child(g,c) < 4096 or keyword(s,tree,i,"for await") { unknown(mut m); }
+        gen(s,tree,mut g,mut m,mut pool,b,left - 1);
+        pause();
+        push_constant(mut m,NUMERIC,0,i);
+        grow(mut m,HELD);
+        grow(mut m,HELD);
+        let loop_at = begin_loop(mut m);
+        let again = at(m,SIZE);
+        jump(mut m,NEXT_ITEM,0,loop_at,b);
+        enter_block(s,tree,g,mut m,f,i);
+        store_name(tree,g,mut m,d);
+        gen(s,tree,mut g,mut m,mut pool,c,left - 1);
+        pause();
+        let first = at(m,loop_at +% 1);
+        land(mut m,first);
+        instruction(mut m,JUMP,again,0,i);
+        let last = at(m,loop_at);
+        land(mut m,last);
+        end_loop(mut m);
+        let held = at(m,HELD) -% 2;
+        put(mut m,HELD,held);
+        instruction(mut m,DROP,0,0,i);
+        instruction(mut m,DROP,0,0,i);
+    } else if k == 58u8 {
+        gen(s,tree,mut g,mut m,mut pool,a,left - 1);
+        pause();
+        grow(mut m,HELD);
+        let loop_at = begin_loop(mut m);
+        put(mut m,loop_at +% 3,2);
+        let mut other = 4096;
+        let mut next = b;
+        for j in 0..64 {
+            pause();
+            let item = next;
+            if item < 4096 {
+                next = next_child(g,item);
+                if keyword(s,tree,item,"default") { other = item; } else {
+                    instruction(mut m,COPY,0,0,item);
+                    gen(s,tree,mut g,mut m,mut pool,first_child(g,item),left - 1);
+                    pause();
+                    instruction(mut m,BINARY,SAME,0,item);
+                    let found = instruction(mut m,WHEN,0,0,item);
+                    note(mut g,item,SHARED,found);
+                }
+            }
+            pause();
+        }
+        if next < 4096 { unknown(mut m); }
+        let default_jump = instruction(mut m,JUMP,0,0,i);
+        next = b;
+        for j in 0..64 {
+            pause();
+            let item = next;
+            if item < 4096 {
+                next = next_child(g,item);
+                land_one(mut m,if item == other { default_jump } else { fact(g,item,SHARED) });
+                let mut statement = if item == other { first_child(g,item) } else { next_child(g,first_child(g,item)) };
+                for q in 0..64 {
+                    pause();
+                    let work = statement;
+                    if work < 4096 {
+                        // Names of one case are visible in the others.
+                        if kind(tree,work) == 23u8 or kind(tree,work) == 33u8 { unknown(mut m); }
+                        statement = next_child(g,work);
+                        gen(s,tree,mut g,mut m,mut pool,work,left - 1);
+                        pause();
+                    }
+                    pause();
+                }
+                if statement < 4096 { unknown(mut m); }
+            }
+            pause();
+        }
+        if other == 4096 { land_one(mut m,default_jump); }
+        let last = at(m,loop_at);
+        land(mut m,last);
+        end_loop(mut m);
+        let held = at(m,HELD) -% 1;
+        put(mut m,HELD,held);
+        instruction(mut m,DROP,0,0,i);
+    } else { unknown(mut m); }
+    if chain {
+        let first = at(m,CHAIN);
+        land(mut m,first);
+        put(mut m,CHAIN,outer);
+    }
+    pause();
+}
+
+// Default values run before the body, in the order of the parameters.
+fn gen_function(s: []u8, tree: []u8, mut g: []u64, mut m: []u64, mut pool: []u8, f: u64) -> unit / {HostIO} {
+    let node = at(m,function_entry(m,f));
+    put(mut m,CURRENT,f);
+    put(mut m,LOOPS,0);
+    put(mut m,HELD,0);
+    let start = at(m,SIZE);
+    put(mut m,function_entry(m,f) +% 1,start);
+    let first = first_child(g,node);
+    let list = if kind(tree,first) == 8u8 { next_child(g,first) } else { first };
+    let body = next_child(g,list);
+    if not plain_function(s,tree,g,node) or kind(tree,list) != 19u8 or kind(tree,body) != 17u8 { unknown(mut m); return; }
+    parameters(s,tree,g,mut m,list);
+    let mut c = first_child(g,list);
+    for j in 0..32 {
+        pause();
+        if c < 4096 {
+            let d = first_child(g,c);
+            let value = next_child(g,d);
+            if value < 4096 {
+                let skip = instruction(mut m,DEFAULT,0,fact(g,d,SLOT),d);
+                gen(s,tree,mut g,mut m,mut pool,value,64);
+                pause();
+                instruction(mut m,STORE,fact(g,d,SLOT),0,d);
+                land_one(mut m,skip);
+            }
+            pause();
+            if fact(g,d,SHARED) != 0 { instruction(mut m,WRAP,fact(g,d,SLOT),0,d); }
+            c = next_child(g,c);
+        }
+        pause();
+    }
+    pause();
+    if peek(s,node_start(tree,body)) == '{' {
+        gen(s,tree,mut g,mut m,mut pool,body,64);
+        pause();
+        push_constant(mut m,UNDEFINED,0,body);
+    } else {
+        gen(s,tree,mut g,mut m,mut pool,first_child(g,first_child(g,body)),64);
+        pause();
+    }
+    instruction(mut m,RETURN,0,0,body);
+}
+
+fn gen_program(s: []u8, tree: []u8, mut g: []u64, mut m: []u64, mut pool: []u8) -> unit / {HostIO} {
+    instruction(mut m,END,0,0,0);
+    instruction(mut m,EACH,0,0,0);
+    instruction(mut m,EACH_RESULT,0,0,0);
+    gen(s,tree,mut g,mut m,mut pool,tree.len / 16 -% 1,64);
+    pause();
+    instruction(mut m,END,0,0,0);
+    for f in 1..256 {
+        pause();
+        if f < at(m,FUNCTIONS) and at(m,BAD) == 0 { gen_function(s,tree,mut g,mut m,mut pool,f); pause(); }
+        pause();
+    }
+}

@@ -1,0 +1,310 @@
+use std/host { HostIO, pause }
+
+// A call has its receiver, its function and its arguments on the stack.
+// The frame starts at the first argument.
+fn enter_function(mut m: []u64, count: u64, back: u64, node: u64) -> unit / {HostIO} {
+    let sp = at(m,SP);
+    let first = sp -% count;
+    let closure = top(m,count);
+    let entry = function_entry(m,cell(m,closure));
+    let wanted = at(m,entry +% 2);
+    let slots = at(m,entry +% 3);
+    let depth = at(m,CALLS);
+    if depth >= 6144 { halt(mut m,2,CAPACITY,node); return; }
+    put(mut m,CALL_AT +% depth *% 2,back);
+    let old = at(m,FP);
+    put(mut m,CALL_AT +% depth *% 2 +% 1,old);
+    put(mut m,CALLS,depth +% 1);
+    if count > wanted { put(mut m,SP,first +% wanted); }
+    for j in 0..4096 { pause(); if j >= count and j < slots or j >= wanted and j < slots { push_value(mut m,UNDEFINED,0); } }
+    for j in 0..512 {
+        pause();
+        if j < at(m,entry +% 4) { let box = cell(m,closure +% 1 +% j); push_value(mut m,BOX,box); }
+    }
+    put(mut m,FP,first);
+    let start = at(m,entry +% 1);
+    put(mut m,PC,start);
+}
+
+fn leave_function(mut m: []u64, t: u64, x: u64) -> unit {
+    let depth = at(m,CALLS) -% 1;
+    let first = at(m,FP);
+    let back = at(m,CALL_AT +% depth *% 2);
+    let old = at(m,CALL_AT +% depth *% 2 +% 1);
+    put(mut m,CALLS,depth);
+    put(mut m,SP,first -% 2);
+    put(mut m,FP,old);
+    put(mut m,PC,back);
+    push_value(mut m,t,x);
+}
+
+fn iterates(id: u64) -> bool { id >= FIND and id <= EVERY }
+
+// The state of a method that calls a function for each element: array,
+// method, function, length and position, result, place to continue.
+fn begin_each(mut m: []u64, count: u64, node: u64) -> unit / {HostIO} {
+    let array = top(m,count +% 1);
+    let id = top(m,count);
+    if top_kind(m,count +% 1) != ARRAY or count == 0 or top_kind(m,count -% 1) != CLOSURE { halt(mut m,2,UNFIT,node); return; }
+    drop_values(mut m,count -% 1);
+    push_value(mut m,cell(m,array +% 1),0);
+    let builds = id == FILTER or id == MAP_EACH;
+    let result = if builds { new_array(mut m) } else { 0 };
+    push_value(mut m,if builds { ARRAY } else { UNDEFINED },result);
+    push_value(mut m,node,at(m,PC));
+    put(mut m,PC,EACH);
+}
+
+fn next_each(mut m: []u64) -> unit / {HostIO} {
+    let node = top_kind(m,0);
+    let length = top_kind(m,2);
+    let i = top(m,2);
+    let id = top(m,4);
+    let array = top(m,5);
+    if i >= length {
+        let back = top(m,0);
+        let t = if id == FILTER or id == MAP_EACH { ARRAY } else if id == FIND_INDEX { NUMERIC } else if id == SOME or id == EVERY { TRUTH } else { UNDEFINED };
+        let x = if t == ARRAY { top(m,1) } else if id == FIND_INDEX { (-1.0).bits() } else if id == EVERY { 1 } else { 0 };
+        replace_top(mut m,6,t,x);
+        put(mut m,PC,back);
+        return;
+    }
+    if i >= cell(m,array +% 1) { halt(mut m,2,UNFIT,node); return; }
+    let p = element(m,array,i);
+    let t = cell(m,p);
+    let x = cell(m,p +% 1);
+    if id == FIND {
+        let sp = at(m,SP);
+        put(mut m,STACK_AT +% (sp -% 2) *% 2,t);
+        put(mut m,STACK_AT +% (sp -% 2) *% 2 +% 1,x);
+    }
+    // The function can change the array, so the new array gets the element
+    // before the call and loses it after an untrue result.
+    if id == FILTER { let list = top(m,1); push_element(mut m,list,t,x); }
+    let call = top(m,3);
+    push_value(mut m,UNDEFINED,0);
+    push_value(mut m,CLOSURE,call);
+    push_value(mut m,t,x);
+    push_value(mut m,NUMERIC,f64(i).bits());
+    push_value(mut m,ARRAY,array);
+    enter_function(mut m,3,EACH_RESULT,node);
+}
+
+fn end_each(tree: []u8, mut buf: []u8, mut g: []u64, mut m: []u64, log: []u8) -> unit / {HostIO} {
+    let node = top_kind(m,1);
+    let t = top_kind(m,0);
+    let x = top(m,0);
+    let id = top(m,5);
+    let i = top(m,3);
+    let asks = id != MAP_EACH and id != FOR_EACH;
+    let yes = asks and test_value(tree,mut buf,mut g,mut m,log,t,x,node);
+    let back = top(m,1);
+    if yes and (id == FIND or id == FIND_INDEX or id == SOME) or asks and not yes and id == EVERY {
+        let rt = if id == FIND { top_kind(m,2) } else if id == FIND_INDEX { NUMERIC } else { TRUTH };
+        let rx = if id == FIND { top(m,2) } else if id == FIND_INDEX { f64(i).bits() } else if id == SOME { 1 } else { 0 };
+        replace_top(mut m,7,rt,rx);
+        put(mut m,PC,back);
+        return;
+    }
+    if id == MAP_EACH { let list = top(m,2); push_element(mut m,list,t,x); }
+    if id == FILTER and not yes {
+        let list = top(m,2);
+        set_cell(mut m,list +% 1,cell(m,list +% 1) -% 1);
+    }
+    drop_values(mut m,1);
+    let sp = at(m,SP);
+    put(mut m,STACK_AT +% (sp -% 3) *% 2 +% 1,i +% 1);
+    put(mut m,PC,EACH);
+}
+
+// The truth of a value. A late condition chooses one branch.
+fn test_value(tree: []u8, mut buf: []u8, mut g: []u64, mut m: []u64, log: []u8, t: u64, x: u64, node: u64) -> bool / {HostIO} {
+    if t == LATE_TRUTH { return decide(tree,mut buf,mut g,mut m,log,x,node); }
+    if t == LATE_NUMBER { halt(mut m,2,LATE,node); return false; }
+    truthy(t,x)
+}
+
+fn log_call(tree: []u8, mut buf: []u8, mut g: []u64, mut m: []u64, mut pool: []u8, mut log: []u8, count: u64, node: u64) -> unit / {HostIO} {
+    for j in 0..count {
+        pause();
+        let t = top_kind(m,count -% 1 -% j);
+        let x = top(m,count -% 1 -% j);
+        if j > 0 { log_bytes(mut m,mut log," "); }
+        if t == LATE_TRUTH {
+            flush(tree,mut buf,mut g,mut m,log,node);
+            print_late(tree,mut buf,mut g,mut m,x,node);
+        } else {
+            let mark = at(m,TOP);
+            let text = text_of(mut m,mut pool,t,x,true,node);
+            if at(m,STATE) != 0 { return; }
+            if j == 0 and count > 1 and t == STRING and has_percent(pool,text) { halt(mut m,2,UNFIT,node); return; }
+            log_text(mut m,pool,mut log,text);
+            put(mut m,TOP,mark);
+        }
+    }
+    log_bytes(mut m,mut log,"\n");
+    replace_top(mut m,count +% 2,UNDEFINED,0);
+}
+
+fn has_percent(pool: []u8, x: u64) -> bool / {HostIO} {
+    for j in 0..text_size(x) { pause(); if part(pool,text_start(x) +% j,1).len == 1 and same(part(pool,text_start(x) +% j,1),"%") { return true; } }
+    false
+}
+
+// Join the elements of an array. Missing elements give an empty text.
+fn joined(mut m: []u64, mut pool: []u8, array: u64, separator: u64, node: u64) -> u64 / {HostIO} {
+    let mut text = text_value(at(m,TOP),0);
+    for j in 0..cell(m,array +% 1) {
+        pause();
+        if at(m,STATE) == 0 {
+            pause();
+            if j > 0 { text = join_text(mut m,mut pool,text,separator); }
+            let p = element(m,array,j);
+            let t = cell(m,p);
+            if t > NULL {
+                let item = text_of(mut m,mut pool,t,cell(m,p +% 1),false,node);
+                text = join_text(mut m,mut pool,text,item);
+            }
+        }
+    }
+    text
+}
+
+fn native_call(tree: []u8, mut buf: []u8, mut g: []u64, mut m: []u64, mut pool: []u8, mut log: []u8, count: u64, node: u64) -> unit / {HostIO} {
+    let id = top(m,count);
+    let owner = top_kind(m,count +% 1);
+    let object = top(m,count +% 1);
+    // The first two arguments. A missing one is undefined.
+    let ta = if count > 0 { top_kind(m,count -% 1) } else { UNDEFINED };
+    let a = if count > 0 { top(m,count -% 1) } else { 0 };
+    let tb = if count > 1 { top_kind(m,count -% 2) } else { UNDEFINED };
+    let b = if count > 1 { top(m,count -% 2) } else { 0 };
+    let all = count +% 2;
+    if id == LOG { log_call(tree,mut buf,mut g,mut m,mut pool,mut log,count,node); return; }
+    if id >= FLOOR and id <= MOST { math_value(mut m,id,count,node); return; }
+    if id == TEXT_OF { let text = text_of(mut m,mut pool,ta,a,false,node); replace_top(mut m,all,STRING,text); return; }
+    if id == TRUTH_OF {
+        if ta == LATE_TRUTH { replace_top(mut m,all,ta,a); return; }
+        if ta == LATE_NUMBER { halt(mut m,2,LATE,node); return; }
+        replace_top(mut m,all,TRUTH,if truthy(ta,a) { 1 } else { 0 });
+        return;
+    }
+    if id == NOW or id == RANDOM {
+        flush(tree,mut buf,mut g,mut m,log,node);
+        let x = ask_number(tree,mut buf,mut g,mut m,if id == NOW { CLOCK } else { CHANCE },node);
+        replace_top(mut m,all,LATE_NUMBER,x);
+        return;
+    }
+    if id == SCHEDULE {
+        if ta != CLOSURE or count > 2 or tb != NUMERIC and tb != UNDEFINED { halt(mut m,2,if tb == LATE_NUMBER { LATE } else { UNFIT },node); return; }
+        let n = grow(mut m,TIMERS);
+        if n >= 256 { halt(mut m,2,CAPACITY,node); return; }
+        let asked = if tb == NUMERIC { f64::from_bits(b) } else { 1.0 };
+        let delay = if asked >= 1.0 and asked <= 2147483647.0 { u64(asked) } else { 1 };
+        let due = at(m,TIME) +% delay;
+        put(mut m,TIMER_AT +% n *% 3,due);
+        put(mut m,TIMER_AT +% n *% 3 +% 1,a);
+        put(mut m,TIMER_AT +% n *% 3 +% 2,1);
+        replace_top(mut m,all,TIMER,n);
+        return;
+    }
+    if id == CANCEL {
+        if ta == TIMER { put(mut m,TIMER_AT +% a *% 3 +% 2,0); } else if ta != UNDEFINED { halt(mut m,2,UNFIT,node); return; }
+        replace_top(mut m,all,UNDEFINED,0);
+        return;
+    }
+    if id >= PUSH and id <= INDEX_OF and owner == ARRAY {
+        let size = cell(m,object +% 1);
+        if id == PUSH {
+            for j in 0..count {
+                pause();
+                let t = top_kind(m,count -% 1 -% j);
+                let x = top(m,count -% 1 -% j);
+                push_element(mut m,object,t,x);
+            }
+            replace_top(mut m,all,NUMERIC,f64(size +% count).bits());
+            return;
+        }
+        if id == POP_LAST {
+            if size == 0 { replace_top(mut m,all,UNDEFINED,0); return; }
+            let p = element(m,object,size -% 1);
+            set_cell(mut m,object +% 1,size -% 1);
+            let t = cell(m,p);
+            let x = cell(m,p +% 1);
+            replace_top(mut m,all,t,x);
+            return;
+        }
+        if id == JOIN {
+            let comma = if ta == STRING { a } else { word_value(mut m,mut pool,",") };
+            if ta != STRING and ta != UNDEFINED { halt(mut m,2,UNFIT,node); return; }
+            let text = joined(mut m,mut pool,object,comma,node);
+            replace_top(mut m,all,STRING,text);
+            return;
+        }
+        if count != 1 or ta == LATE_NUMBER or ta == LATE_TRUTH { halt(mut m,2,if count == 1 { LATE } else { UNFIT },node); return; }
+        let mut found = size;
+        for j in 0..size {
+            pause();
+            let p = element(m,object,j);
+            let t = cell(m,p);
+            if t == LATE_NUMBER or t == LATE_TRUTH { halt(mut m,2,LATE,node); return; }
+            if found == size and same_value(pool,t,cell(m,p +% 1),ta,a,id == INCLUDES) { found = j; }
+        }
+        if id == INCLUDES { replace_top(mut m,all,TRUTH,if found < size { 1 } else { 0 }); }
+        else { replace_top(mut m,all,NUMERIC,(if found < size { f64(found) } else { -1.0 }).bits()); }
+        return;
+    }
+    if id >= MAP_GET and id <= KEYED_DELETE and (owner == MAP or owner == SET) {
+        if ta == LATE_NUMBER or ta == LATE_TRUTH { halt(mut m,2,LATE,node); return; }
+        if id == MAP_GET {
+            let e = find_entry(m,pool,object,ta,a);
+            let t = if e == 0 { UNDEFINED } else { cell(m,e +% 2) };
+            let x = if e == 0 { 0 } else { cell(m,e +% 3) };
+            replace_top(mut m,all,t,x);
+        } else if id == MAP_PUT or id == SET_ADD {
+            set_entry(mut m,pool,object,ta,a,tb,b);
+            replace_top(mut m,all,owner,object);
+        } else if id == KEYED_HAS {
+            let e = find_entry(m,pool,object,ta,a);
+            replace_top(mut m,all,TRUTH,if e != 0 { 1 } else { 0 });
+        } else {
+            let gone = remove_entry(mut m,pool,object,ta,a);
+            replace_top(mut m,all,TRUTH,if gone { 1 } else { 0 });
+        }
+        return;
+    }
+    halt(mut m,2,UNFIT,node);
+}
+
+fn construct(mut m: []u64, mut pool: []u8, id: u64, node: u64) -> unit / {HostIO} {
+    let t = top_kind(m,0);
+    let x = top(m,0);
+    let list = new_list(mut m);
+    if id == ERROR_TYPE {
+        let text = if t == UNDEFINED { text_value(at(m,TOP),0) } else { text_of(mut m,mut pool,t,x,false,node) };
+        let key = word_value(mut m,mut pool,"message");
+        set_entry(mut m,pool,list,STRING,key,STRING,text);
+        replace_top(mut m,1,OBJECT,list);
+        return;
+    }
+    if t > NULL and t != ARRAY { halt(mut m,2,UNFIT,node); return; }
+    for j in 0..if t == ARRAY { cell(m,x +% 1) } else { 0 } {
+        pause();
+        let p = element(m,x,j);
+        let it = cell(m,p);
+        let ix = cell(m,p +% 1);
+        if it == LATE_NUMBER or it == LATE_TRUTH { halt(mut m,2,LATE,node); return; }
+        if id == SET_TYPE { set_entry(mut m,pool,list,it,ix,UNDEFINED,0); }
+        else {
+            if it != ARRAY or cell(m,ix +% 1) != 2 { halt(mut m,2,UNFIT,node); return; }
+            let pair = element(m,ix,0);
+            let kt = cell(m,pair);
+            let kx = cell(m,pair +% 1);
+            let vt = cell(m,pair +% 2);
+            let vx = cell(m,pair +% 3);
+            if kt == LATE_NUMBER or kt == LATE_TRUTH { halt(mut m,2,LATE,node); return; }
+            set_entry(mut m,pool,list,kt,kx,vt,vx);
+        }
+    }
+    replace_top(mut m,1,if id == SET_TYPE { SET } else { MAP },list);
+}

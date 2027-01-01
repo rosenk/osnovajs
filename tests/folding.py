@@ -49,6 +49,9 @@ with tempfile.TemporaryDirectory() as directory:
         ("console.log(9007199254740991 * 1)", 9007199254740991),
         ("console.log(0 * 9007199254740991)", 0),
         ("function f(x) { return x /* ok */ * 2; } console.log(f(0))", 0),
+        # A line break after `return` ends the statement.
+        ("function f(x){return\nx} console.log(f(1))", "undefined"),
+        ("function f(x){return /*\n*/x} console.log(f(1))", "undefined"),
     ]
     for code, result in exact:
         src.write_text(code)
@@ -124,8 +127,6 @@ with tempfile.TemporaryDirectory() as directory:
             "function f(x){return x+y} console.log(f(1))",
             "function f(x){return x} console.log(g(1))",
             "function f(x){return x} console.log(f(1,2))",
-            "function f(x){return\nx} console.log(f(1))",
-            "function f(x){return /*\n*/x} console.log(f(1))",
             "function f(x){log(x); return x} console.log(f(1))",
             "function console(x){return x} console.log(console(1))",
             "function f(x){return x} console.log(f(1)); alert(1)",

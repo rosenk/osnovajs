@@ -1,0 +1,156 @@
+use std/host { HostIO, pause }
+
+const NOT_A_NUMBER:u64 = 9221120237041090560;
+const SIGN:u64 = 9223372036854775808;
+
+fn magnitude(x: f64) -> f64 { f64::from_bits(x.bits() & 9223372036854775807) }
+
+fn truncate(x: f64) -> f64 {
+    let a = magnitude(x);
+    if a != a or a >= 4503599627370496.0 { return x; }
+    f64::from_bits(f64(u64(a)).bits() | x.bits() & SIGN)
+}
+
+fn floor_of(x: f64) -> f64 { let t = truncate(x); if x < t { t - 1.0 } else { t } }
+
+fn round_of(x: f64) -> f64 {
+    let low = floor_of(x);
+    let r = if x - low >= 0.5 { low + 1.0 } else { low };
+    if r == 0.0 and x < 0.0 { -0.0 } else { r }
+}
+
+// The low 32 bits of an integer, or 2^32 when they are not known here.
+fn low_word(x: f64) -> u64 {
+    let a = magnitude(x);
+    if a != a or a > 9007199254740992.0 and a + a == a { return 0; }
+    if a >= 9007199254740992.0 { return 4294967296; }
+    let w = u64(a) % 4294967296;
+    if x < 0.0 { (4294967296 -% w) % 4294967296 } else { w }
+}
+
+fn signed_word(v: u64) -> f64 { if v >= 2147483648 { -f64(4294967296 -% v) } else { f64(v) } }
+
+// Operators on two known numbers. A result that this code cannot
+// compute exactly stops the evaluator.
+fn number_binary(mut m: []u64, op: u64, p: u64, q: u64, node: u64) -> u64 {
+    let x = f64::from_bits(p);
+    let y = f64::from_bits(q);
+    if op == ADD { return (x + y).bits(); }
+    if op == SUBTRACT { return (x - y).bits(); }
+    if op == MULTIPLY { return (x * y).bits(); }
+    if op == DIVIDE { return (x / y).bits(); }
+    if op == REMAINDER {
+        if x != x or y != y or y == 0.0 or x - x != 0.0 { return NOT_A_NUMBER; }
+        if y - y != 0.0 { return p; }
+        if not whole(x) or not whole(y) { halt(mut m,2,FRACTION,node); return 0; }
+        let b = u64(magnitude(y));
+        let r = if b == 0 { 0 } else { u64(magnitude(x)) % b };
+        return f64(r).bits() | p & SIGN;
+    }
+    let a = low_word(x);
+    let b = low_word(y);
+    if a > 4294967295 or b > 4294967295 { halt(mut m,2,FRACTION,node); return 0; }
+    if op == BIT_OR { return signed_word(a | b).bits(); }
+    if op == BIT_AND { return signed_word(a & b).bits(); }
+    if op == BIT_XOR { return signed_word(a ^ b).bits(); }
+    let shift = b % 32;
+    if op == SHIFT_LEFT { return signed_word(a << shift & 4294967295).bits(); }
+    if op == SHIFT_ZERO { return f64(a >> shift).bits(); }
+    let wide = if a >= 2147483648 { a | 18446744069414584320 } else { a };
+    let filled = if a >= 2147483648 and shift != 0 { wide >> shift | 18446744073709551615 << (64 -% shift) % 64 } else { wide >> shift };
+    signed_word(filled & 4294967295).bits()
+}
+
+fn compares(op: u64, x: f64, y: f64) -> bool {
+    if op == BELOW { return x < y; }
+    if op == AT_MOST { return x <= y; }
+    if op == ABOVE { return x > y; }
+    x >= y
+}
+
+fn binary_value(tree: []u8, mut buf: []u8, mut g: []u64, mut m: []u64, mut pool: []u8, op: u64, update: bool, node: u64) -> unit / {HostIO} {
+    let ta = top_kind(m,1);
+    let a = top(m,1);
+    let tb = top_kind(m,0);
+    let b = top(m,0);
+    drop_values(mut m,2);
+    let late_a = ta == LATE_NUMBER or ta == LATE_TRUTH;
+    let late_b = tb == LATE_NUMBER or tb == LATE_TRUTH;
+    let equality = op == SAME or op == DIFFERENT or op == LOOSE_SAME or op == LOOSE_DIFFERENT;
+    let negative = op == DIFFERENT or op == LOOSE_DIFFERENT;
+    if late_a or late_b {
+        let numbers = (ta == NUMERIC or ta == LATE_NUMBER) and (tb == NUMERIC or tb == LATE_NUMBER);
+        if numbers and op != REMAINDER and op < BIT_OR {
+            let id = late_binary(tree,mut buf,mut g,mut m,op,ta,a,tb,b,node);
+            push_value(mut m,if op <= DIVIDE { LATE_NUMBER } else { LATE_TRUTH },id);
+            return;
+        }
+        let truth = (ta == TRUTH or ta == LATE_TRUTH) and (tb == TRUTH or tb == LATE_TRUTH);
+        if equality and not truth and (op == SAME or op == DIFFERENT or ta <= NULL or tb <= NULL) {
+            push_value(mut m,TRUTH,if negative { 1 } else { 0 });
+            return;
+        }
+        halt(mut m,2,LATE,node);
+        return;
+    }
+    if equality {
+        let missing = ta <= NULL and tb <= NULL;
+        if ta != tb and op >= LOOSE_SAME and ta > NULL and tb > NULL { halt(mut m,2,UNFIT,node); return; }
+        let equal = if op >= LOOSE_SAME and missing { true } else { same_value(pool,ta,a,tb,b,false) };
+        push_value(mut m,TRUTH,if equal != negative { 1 } else { 0 });
+        return;
+    }
+    if ta == UNDEFINED or tb == UNDEFINED { halt(mut m,2,ABSENT,node); return; }
+    if ta == NUMERIC and tb == NUMERIC {
+        if op >= BELOW and op <= AT_LEAST {
+            push_value(mut m,TRUTH,if compares(op,f64::from_bits(a),f64::from_bits(b)) { 1 } else { 0 });
+        } else { let r = number_binary(mut m,op,a,b,node); push_value(mut m,NUMERIC,r); }
+        return;
+    }
+    if op == ADD and not update and (ta == STRING or tb == STRING) {
+        let x = text_of(mut m,mut pool,ta,a,false,node);
+        let y = text_of(mut m,mut pool,tb,b,false,node);
+        let joined = join_text(mut m,mut pool,x,y);
+        push_value(mut m,STRING,joined);
+        return;
+    }
+    if op >= BELOW and op <= AT_LEAST and ta == STRING and tb == STRING {
+        let order = order_text(pool,a,b);
+        if order == 3 { halt(mut m,2,UNFIT,node); return; }
+        push_value(mut m,TRUTH,if compares(op,f64(order),1.0) { 1 } else { 0 });
+        return;
+    }
+    halt(mut m,2,UNFIT,node);
+}
+
+fn negate_value(tree: []u8, mut buf: []u8, mut g: []u64, mut m: []u64, node: u64) -> unit / {HostIO} {
+    let t = top_kind(m,0);
+    let x = top(m,0);
+    if t == NUMERIC { replace_top(mut m,1,NUMERIC,x ^ SIGN); return; }
+    if t == LATE_NUMBER {
+        let id = late_binary(tree,mut buf,mut g,mut m,SUBTRACT,NUMERIC,SIGN,t,x,node);
+        replace_top(mut m,1,LATE_NUMBER,id);
+        return;
+    }
+    halt(mut m,2,if t == UNDEFINED { ABSENT } else { UNFIT },node);
+}
+
+// `Math` functions. `min` and `max` know that -0 is less than 0.
+fn math_value(mut m: []u64, id: u64, count: u64, node: u64) -> unit / {HostIO} {
+    let mut r = f64::from_bits(if id == LEAST { 9218868437227405312 } else if id == MOST { 18442240474082181120 } else { NOT_A_NUMBER });
+    for j in 0..count {
+        pause();
+        let t = top_kind(m,count -% 1 -% j);
+        let x = f64::from_bits(top(m,count -% 1 -% j));
+        if t != NUMERIC { halt(mut m,2,if t == UNDEFINED { ABSENT } else if t == LATE_NUMBER { LATE } else { UNFIT },node); return; }
+        if id == LEAST or id == MOST {
+            if x != x or r != r { r = f64::from_bits(NOT_A_NUMBER); }
+            else if x == r { r = f64::from_bits(if id == LEAST { x.bits() | r.bits() } else { x.bits() & r.bits() }); }
+            else if x < r and id == LEAST or x > r and id == MOST { r = x; }
+        } else if j == 0 {
+            r = if id == FLOOR { floor_of(x) } else if id == CEIL { f64::from_bits(floor_of(f64::from_bits(x.bits() ^ SIGN)).bits() ^ SIGN) } else if id == TRUNC { truncate(x) }
+                else if id == ROUND { round_of(x) } else if id == ABS { magnitude(x) } else { x.sqrt() };
+        }
+    }
+    replace_top(mut m,count +% 2,NUMERIC,r.bits());
+}

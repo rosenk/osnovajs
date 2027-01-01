@@ -1,0 +1,149 @@
+use numbers { byte, decimal, number_text, peek, raw }
+use std/host { HostIO, pause }
+
+// A text value holds its start and length in one pool.
+fn text_start(x: u64) -> u64 { x >> 32 }
+fn text_size(x: u64) -> u64 { x & 4294967295 }
+fn text_value(start: u64, size: u64) -> u64 { start *% 4294967296 +% size }
+
+fn add_byte(mut m: []u64, mut pool: []u8, c: u8) -> unit {
+    let p = at(m,TOP);
+    if p >= pool.len { halt(mut m,2,CAPACITY,0); return; }
+    pool[p] = c;
+    put(mut m,TOP,p +% 1);
+}
+
+fn hex_digit(c: u8) -> u64 {
+    if c >= '0' and c <= '9' { u64(c -% '0') } else if c >= 'a' and c <= 'f' { u64(c -% 'a') +% 10 }
+    else if c >= 'A' and c <= 'F' { u64(c -% 'A') +% 10 } else { 16 }
+}
+
+// Copy a literal into the pool. Set BAD for an escape that is not known.
+fn literal_text(s: []u8, mut m: []u64, mut pool: []u8, from: u64, to: u64) -> u64 / {HostIO} {
+    let start = at(m,TOP);
+    let mut skip = from;
+    for p in from..to {
+        pause();
+        if p == skip {
+            let c = peek(s,p);
+            skip = p +% 1;
+            if c != 92u8 { add_byte(mut m,mut pool,c); }
+            else {
+                let e = peek(s,p +% 1);
+                skip = p +% 2;
+                if e == 'n' { add_byte(mut m,mut pool,10u8); }
+                else if e == 't' { add_byte(mut m,mut pool,9u8); }
+                else if e == 'r' { add_byte(mut m,mut pool,13u8); }
+                else if e == 92u8 or e == 39u8 or e == 34u8 or e == 96u8 or e == '$' { add_byte(mut m,mut pool,e); }
+                else if e == 'x' {
+                    let code = hex_digit(peek(s,p +% 2)) *% 16 +% hex_digit(peek(s,p +% 3));
+                    if code < 128 { add_byte(mut m,mut pool,u8(code)); } else { put(mut m,BAD,1); }
+                    skip = p +% 4;
+                } else { put(mut m,BAD,1); }
+            }
+        }
+    }
+    text_value(start,at(m,TOP) -% start)
+}
+
+fn same_text(pool: []u8, a: u64, b: u64) -> bool / {HostIO} {
+    if a == b { return true; }
+    let size = text_size(a);
+    if size != text_size(b) { return false; }
+    for j in 0..size {
+        pause();
+        if peek(pool,text_start(a) +% j) != peek(pool,text_start(b) +% j) { return false; }
+    }
+    true
+}
+
+// Order of two ASCII texts: 0 before, 1 equal, 2 after, 3 not ASCII.
+fn order_text(pool: []u8, a: u64, b: u64) -> u64 / {HostIO} {
+    let mut order = 1;
+    for j in 0..pool.len {
+        pause();
+        if j >= text_size(a) or j >= text_size(b) {
+            if order != 1 or text_size(a) == text_size(b) { return order; }
+            return if text_size(a) < text_size(b) { 0 } else { 2 };
+        }
+        let x = peek(pool,text_start(a) +% j);
+        let y = peek(pool,text_start(b) +% j);
+        if x >= 128u8 or y >= 128u8 { return 3; }
+        if order == 1 and x != y { order = if x < y { 0 } else { 2 }; }
+    }
+    order
+}
+
+fn ascii(pool: []u8, a: u64) -> bool / {HostIO} {
+    for j in 0..text_size(a) { pause(); if peek(pool,text_start(a) +% j) >= 128u8 { return false; } }
+    true
+}
+
+fn whole(x: f64) -> bool {
+    let a = f64::from_bits(x.bits() & 9223372036854775807);
+    a < 9007199254740992.0 and f64(u64(a)) == a
+}
+
+fn number_value(mut m: []u64, mut pool: []u8, x: f64, signed: bool) -> u64 / {HostIO} {
+    let start = at(m,TOP);
+    if start >= pool.len { halt(mut m,2,CAPACITY,0); return 0; }
+    let mut end = start;
+    if whole(x) and x >= 0.0 and x.bits() != 9223372036854775808 {
+        let mut digits = [20]0u8;
+        let first = decimal(mut digits,u64(x));
+        end = raw(mut pool,start,digits[first..20]);
+    } else { end = number_text(mut pool,start,x,signed); }
+    if end >= pool.len { halt(mut m,2,CAPACITY,0); return 0; }
+    put(mut m,TOP,end);
+    text_value(start,end -% start)
+}
+
+fn word_value(mut m: []u64, mut pool: []u8, word: []u8) -> u64 {
+    let start = at(m,TOP);
+    let end = raw(mut pool,start,word);
+    if end >= pool.len { halt(mut m,2,CAPACITY,0); return 0; }
+    put(mut m,TOP,end);
+    text_value(start,end -% start)
+}
+
+// The text of a simple value. Objects and late values stop the evaluator.
+fn text_of(mut m: []u64, mut pool: []u8, t: u64, x: u64, log: bool, node: u64) -> u64 / {HostIO} {
+    if t == STRING { return x; }
+    if t == NUMERIC { return number_value(mut m,mut pool,f64::from_bits(x),log); }
+    if t == TRUTH { return word_value(mut m,mut pool,if x != 0 { "true" } else { "false" }); }
+    if t == NULL { return word_value(mut m,mut pool,"null"); }
+    if t == UNDEFINED and log { return word_value(mut m,mut pool,"undefined"); }
+    halt(mut m,2,if t == UNDEFINED { ABSENT } else if t == LATE_NUMBER or t == LATE_TRUTH { LATE } else { PRINTED },node);
+    0
+}
+
+// Join two texts. A text at the end of the pool grows in its place.
+fn join_text(mut m: []u64, mut pool: []u8, a: u64, b: u64) -> u64 / {HostIO} {
+    let top = at(m,TOP);
+    let in_place = text_start(a) +% text_size(a) == top;
+    let start = if in_place { text_start(a) } else { top };
+    let total = text_size(a) +% text_size(b);
+    if start +% total >= pool.len { halt(mut m,2,CAPACITY,0); return 0; }
+    if not in_place { for j in 0..text_size(a) { pause(); let c = peek(pool,text_start(a) +% j); add_byte(mut m,mut pool,c); } }
+    for j in 0..text_size(b) { pause(); let c = peek(pool,text_start(b) +% j); add_byte(mut m,mut pool,c); }
+    text_value(start,total)
+}
+
+// Reasons why the evaluator stops.
+const CAPACITY:u64 = 1;
+const ABSENT:u64 = 2;
+const LATE:u64 = 3;
+const PRINTED:u64 = 4;
+const MISSING:u64 = 5;
+const OUTSIDE:u64 = 6;
+const UNFIT:u64 = 7;
+const CALLED:u64 = 8;
+const ENDLESS:u64 = 9;
+const FRACTION:u64 = 10;
+
+fn halt(mut m: []u64, state: u64, reason: u64, node: u64) -> unit {
+    if at(m,STATE) != 0 { return; }
+    put(mut m,STATE,state);
+    put(mut m,REASON,reason);
+    if node != 0 { put(mut m,PLACE,node); }
+}

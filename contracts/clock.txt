@@ -1,0 +1,3 @@
+right clock
+op Date.now number milliseconds
+host wall_clock

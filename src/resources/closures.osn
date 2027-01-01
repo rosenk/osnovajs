@@ -1,0 +1,157 @@
+use numbers { peek }
+use syntax { node_start, subtree }
+use std/host { HostIO, pause }
+
+// The evaluator uses free words of each syntax node. A node holds its
+// first child and the next sibling, both plus one. A declaration holds
+// its slot and whether another function captures it. A function holds
+// its index plus one.
+const FIRST:u64 = 1;
+const NEXT:u64 = 6;
+const SLOT:u64 = 4;
+const SHARED:u64 = 5;
+const INDEX:u64 = 7;
+
+fn is_function(k: u8) -> bool { k == 33u8 or k == 37u8 }
+
+fn function_entry(m: []u64, f: u64) -> u64 { FUNCTION_AT +% f % 256 *% 5 }
+
+// The program itself is function zero. Parameters get the first slots.
+fn function_slots(tree: []u8, mut g: []u64, mut m: []u64) -> unit / {HostIO} {
+    let n = tree.len / 16;
+    for step in 0..4096 {
+        pause();
+        let i = n -% 1 -% step;
+        if i < n {
+            let p = fact(g,i,PARENT);
+            if p > i {
+                let before = fact(g,p,FIRST);
+                note(mut g,i,NEXT,before);
+                note(mut g,p,FIRST,i +% 1);
+                let k = kind(tree,p);
+                let name = k == 33u8 and kind(tree,i) == 8u8;
+                note(mut g,i,OWNER,if is_function(k) and not name { p } else { fact(g,p,OWNER) });
+            } else { note(mut g,i,OWNER,i); }
+        }
+    }
+    put(mut m,FUNCTIONS,1);
+    put(mut m,FUNCTION_AT,n -% 1);
+    note(mut g,n -% 1,INDEX,1);
+    for i in 0..4096 {
+        pause();
+        if i < n and is_function(kind(tree,i)) {
+            let f = grow(mut m,FUNCTIONS);
+            if f >= 256 { put(mut m,BAD,1); return; }
+            put(mut m,function_entry(m,f),i);
+            note(mut g,i,INDEX,f +% 1);
+        }
+    }
+    for i in 0..4096 {
+        pause();
+        if i < n and kind(tree,i) == 8u8 {
+            let f = owner_index(g,i);
+            let slot = grow(mut m,function_entry(m,f) +% 3);
+            note(mut g,i,SLOT,slot);
+            if kind(tree,fact(g,i,PARENT)) == 22u8 { grow(mut m,function_entry(m,f) +% 2); }
+        }
+    }
+}
+
+fn owner_index(g: []u64, node: u64) -> u64 { fact(g,fact(g,node,OWNER),INDEX) -% 1 }
+
+fn capture_slot(m: []u64, f: u64, d: u64) -> u64 / {HostIO} {
+    let mut found = 4096;
+    for j in 0..512 {
+        pause();
+        if j >= at(m,CAPTURES) { return found; }
+        let entry = CAPTURE_AT +% j *% 3;
+        if at(m,entry) == f and at(m,entry +% 1) == d { found = at(m,entry +% 2); }
+    }
+    found
+}
+
+// Every function between a declaration and its use keeps the variable.
+fn captures(tree: []u8, mut g: []u64, mut m: []u64) -> unit / {HostIO} {
+    let n = tree.len / 16;
+    for i in 0..4096 {
+        pause();
+        let d = fact(g,i,DECL) -% 1;
+        if i < n and kind(tree,i) == 2u8 and d < 4096 {
+            let home = fact(g,d,OWNER);
+            let mut f = fact(g,i,OWNER);
+            for level in 0..32 {
+                pause();
+                if f != home {
+                    pause();
+                    note(mut g,d,SHARED,1);
+                    let index = fact(g,f,INDEX) -% 1;
+                    if capture_slot(m,index,d) == 4096 {
+                        let c = grow(mut m,CAPTURES);
+                        if c >= 512 { put(mut m,BAD,1); return; }
+                        let entry = CAPTURE_AT +% c *% 3;
+                        let taken = grow(mut m,function_entry(m,index) +% 4);
+                        put(mut m,entry,index);
+                        put(mut m,entry +% 1,d);
+                        put(mut m,entry +% 2,at(m,function_entry(m,index) +% 3) +% taken);
+                    }
+                    f = fact(g,f,OWNER);
+                }
+            }
+            if f != home { put(mut m,BAD,1); }
+        }
+    }
+}
+
+fn slot_of(g: []u64, m: []u64, f: u64, d: u64) -> u64 / {HostIO} {
+    if owner_index(g,d) == f { fact(g,d,SLOT) } else { capture_slot(m,f,d) }
+}
+
+fn constant_name(s: []u8, tree: []u8, g: []u64, d: u64) -> bool {
+    let p = fact(g,d,PARENT);
+    kind(tree,p) == 24u8 and peek(s,node_start(tree,fact(g,p,PARENT))) == 'c'
+}
+
+// Load or assign the variable behind a name in the function `f`.
+fn variable_access(g: []u64, mut m: []u64, direct: u64, boxed: u64, f: u64, d: u64, node: u64) -> unit / {HostIO} {
+    let slot = slot_of(g,m,f,d);
+    if slot >= 4096 { put(mut m,BAD,1); }
+    instruction(mut m,if fact(g,d,SHARED) != 0 { boxed } else { direct },slot,0,node);
+}
+
+// The current function copies its variables into the new function.
+fn make_function(g: []u64, mut m: []u64, f: u64, node: u64) -> unit / {HostIO} {
+    let index = fact(g,node,INDEX) -% 1;
+    for j in 0..512 {
+        pause();
+        if j < at(m,CAPTURES) {
+            pause();
+            let entry = CAPTURE_AT +% j *% 3;
+            if at(m,entry) == index {
+                let slot = slot_of(g,m,f,at(m,entry +% 1));
+                instruction(mut m,PASS,slot,0,node);
+            }
+        }
+    }
+    instruction(mut m,MAKE,index,0,node);
+}
+
+// Start a block. Its names exist and have no value, and its function
+// declarations are ready before the first statement.
+fn enter_block(s: []u8, tree: []u8, g: []u64, mut m: []u64, f: u64, block: u64) -> unit / {HostIO} {
+    let first = subtree(tree,block);
+    for i in first..block {
+        pause();
+        if kind(tree,i) == 8u8 and fact(g,i,PARENT) < 4096 and kind(tree,fact(g,i,PARENT)) != 22u8 and scope(tree,g,i) == block {
+            let shared = fact(g,i,SHARED) != 0;
+            instruction(mut m,if shared { NEW_BOX } else { CLEAR },fact(g,i,SLOT),0,i);
+        }
+    }
+    for i in first..block {
+        pause();
+        let p = fact(g,i,PARENT);
+        if kind(tree,i) == 8u8 and kind(tree,p) == 33u8 and scope(tree,g,i) == block {
+            make_function(g,mut m,f,p);
+            variable_access(g,mut m,STORE,STORE_BOX,f,i,i);
+        }
+    }
+}

@@ -1,0 +1,244 @@
+use std/host { HostIO, pause }
+
+// One table of words holds the state of the evaluator. The first words
+// are registers. The other regions start at the offsets below.
+const PC:u64 = 0;
+const SP:u64 = 1;
+const FP:u64 = 2;
+const CALLS:u64 = 3;
+const HEAP:u64 = 4;
+const TOP:u64 = 5;
+// 0 runs, 1 ends, 2 stops with a diagnostic, 3 raises an exception.
+const STATE:u64 = 6;
+const REASON:u64 = 7;
+const PLACE:u64 = 8;
+const SIZE:u64 = 9;
+const FUNCTIONS:u64 = 10;
+const CAPTURES:u64 = 11;
+const LOOPS:u64 = 12;
+const HELD:u64 = 13;
+const CHAIN:u64 = 14;
+const LOGGED:u64 = 15;
+const REPLAY:u64 = 16;
+const DECIDED:u64 = 17;
+const DECISION:u64 = 18;
+const KNOWN:u64 = 19;
+const NAMES:u64 = 20;
+const LETS:u64 = 21;
+const USED:u64 = 22;
+const TIMERS:u64 = 23;
+const TIME:u64 = 24;
+const RAISED:u64 = 25;
+const BAD:u64 = 26;
+const CURRENT:u64 = 27;
+const FUEL:u64 = 28;
+const LITERALS:u64 = 29;
+const LENGTH:u64 = 30;
+const WANTED:u64 = 31;
+
+// A function: node, entry, parameters, local slots, captured variables.
+const FUNCTION_AT:u64 = 64;
+// A captured variable: function, declaration, slot.
+const CAPTURE_AT:u64 = 1344;
+// A loop: first jump of `break`, first jump of `continue`, held values, kind.
+const LOOP_AT:u64 = 2880;
+// A decision: chosen branch and open bindings before it.
+const DECISION_AT:u64 = 3136;
+// Timers: due time, closure, alive.
+const TIMER_AT:u64 = 3392;
+const KNOWN_AT:u64 = 4160;
+const LET_AT:u64 = 8256;
+const CODE_AT:u64 = 12352;
+const CALL_AT:u64 = 45120;
+const STACK_AT:u64 = 57408;
+const HEAP_AT:u64 = 188480;
+const MACHINE:u64 = 900000;
+
+// Kinds of values. A value is two words: its kind and its content.
+const UNDEFINED:u64 = 0;
+const NULL:u64 = 1;
+const TRUTH:u64 = 2;
+const NUMERIC:u64 = 3;
+const STRING:u64 = 4;
+const OBJECT:u64 = 5;
+const ARRAY:u64 = 6;
+const MAP:u64 = 7;
+const SET:u64 = 8;
+const CLOSURE:u64 = 9;
+const NATIVE:u64 = 10;
+// Values that exist only when the program runs: variables of Core.
+const LATE_NUMBER:u64 = 11;
+const LATE_TRUTH:u64 = 12;
+// A declaration that was not reached yet.
+const HOLE:u64 = 13;
+const TIMER:u64 = 14;
+const BOX:u64 = 15;
+
+const LOG:u64 = 1;
+const FLOOR:u64 = 2;
+const CEIL:u64 = 3;
+const TRUNC:u64 = 4;
+const ROUND:u64 = 5;
+const ABS:u64 = 6;
+const SQRT:u64 = 7;
+const LEAST:u64 = 8;
+const MOST:u64 = 9;
+const TEXT_OF:u64 = 10;
+const TRUTH_OF:u64 = 11;
+const NOW:u64 = 20;
+const RANDOM:u64 = 21;
+const SCHEDULE:u64 = 22;
+const CANCEL:u64 = 23;
+const PUSH:u64 = 30;
+const POP_LAST:u64 = 31;
+const JOIN:u64 = 32;
+const INCLUDES:u64 = 33;
+const INDEX_OF:u64 = 34;
+const MAP_GET:u64 = 40;
+const MAP_PUT:u64 = 41;
+const SET_ADD:u64 = 42;
+const KEYED_HAS:u64 = 43;
+const KEYED_DELETE:u64 = 44;
+// Methods that call a function for each element.
+const FIND:u64 = 50;
+const FIND_INDEX:u64 = 51;
+const FILTER:u64 = 52;
+const MAP_EACH:u64 = 53;
+const FOR_EACH:u64 = 54;
+const SOME:u64 = 55;
+const EVERY:u64 = 56;
+const MAP_TYPE:u64 = 70;
+const SET_TYPE:u64 = 71;
+const ERROR_TYPE:u64 = 72;
+
+// Instructions. Each one has four words: code, two operands and the
+// syntax node for diagnostics. The first three entries are fixed.
+const END:u64 = 0;
+const EACH:u64 = 1;
+const EACH_RESULT:u64 = 2;
+const CONST:u64 = 3;
+const LOAD:u64 = 4;
+const LOAD_BOX:u64 = 5;
+const STORE:u64 = 6;
+const STORE_BOX:u64 = 7;
+const ASSIGN:u64 = 8;
+const ASSIGN_BOX:u64 = 9;
+const CLEAR:u64 = 10;
+const NEW_BOX:u64 = 11;
+const COPY_BOX:u64 = 12;
+const WRAP:u64 = 13;
+const DROP:u64 = 14;
+const COPY:u64 = 15;
+const COPY_TWO:u64 = 16;
+const JUMP:u64 = 17;
+const UNLESS:u64 = 18;
+const WHEN:u64 = 19;
+const KEEP_TRUE:u64 = 20;
+const KEEP_FALSE:u64 = 21;
+const KEEP_PRESENT:u64 = 22;
+const LEAVE_MISSING:u64 = 23;
+const BINARY:u64 = 24;
+const NOT:u64 = 25;
+const NEGATE:u64 = 26;
+const TYPE_NAME:u64 = 27;
+const FIELD:u64 = 28;
+const SET_FIELD:u64 = 29;
+const ELEMENT:u64 = 30;
+const SET_ELEMENT:u64 = 31;
+const METHOD:u64 = 32;
+const NEW_RECORD:u64 = 33;
+const ADD_FIELD:u64 = 34;
+const ADD_FIELDS:u64 = 35;
+const NEW_ARRAY:u64 = 36;
+const ADD_ELEMENT:u64 = 37;
+const ADD_ELEMENTS:u64 = 38;
+const MAKE:u64 = 39;
+const CALL:u64 = 40;
+const RETURN:u64 = 41;
+const THROW:u64 = 42;
+const AS_TEXT:u64 = 43;
+const NEXT_ITEM:u64 = 44;
+const CONSTRUCT:u64 = 45;
+const PASS:u64 = 46;
+const REFUSE:u64 = 47;
+const DEFAULT:u64 = 48;
+
+// Operators of BINARY.
+const ADD:u64 = 0;
+const SUBTRACT:u64 = 1;
+const MULTIPLY:u64 = 2;
+const DIVIDE:u64 = 3;
+const REMAINDER:u64 = 4;
+const SAME:u64 = 5;
+const DIFFERENT:u64 = 6;
+const BELOW:u64 = 7;
+const AT_MOST:u64 = 8;
+const ABOVE:u64 = 9;
+const AT_LEAST:u64 = 10;
+const LOOSE_SAME:u64 = 11;
+const LOOSE_DIFFERENT:u64 = 12;
+const BIT_OR:u64 = 13;
+const BIT_AND:u64 = 14;
+const BIT_XOR:u64 = 15;
+const SHIFT_LEFT:u64 = 16;
+const SHIFT_RIGHT:u64 = 17;
+const SHIFT_ZERO:u64 = 18;
+
+fn instruction(mut m: []u64, code: u64, a: u64, b: u64, node: u64) -> u64 {
+    let n = at(m,SIZE);
+    if n >= 8192 { put(mut m,BAD,1); return 0; }
+    let entry = CODE_AT +% n *% 4;
+    put(mut m,entry,code);
+    put(mut m,entry +% 1,a);
+    put(mut m,entry +% 2,b);
+    put(mut m,entry +% 3,node);
+    put(mut m,SIZE,n +% 1);
+    n
+}
+
+// A jump to a later place waits in a list. The operand holds the next one.
+fn jump(mut m: []u64, code: u64, b: u64, list: u64, node: u64) -> unit {
+    let before = at(m,list);
+    let n = instruction(mut m,code,before,b,node);
+    put(mut m,list,n +% 1);
+}
+
+fn land(mut m: []u64, first: u64) -> unit / {HostIO} {
+    let target = at(m,SIZE);
+    let mut next = first;
+    for j in 0..1024 {
+        pause();
+        if next == 0 { return; }
+        let entry = CODE_AT +% (next -% 1) *% 4 +% 1;
+        next = at(m,entry);
+        put(mut m,entry,target);
+    }
+    put(mut m,BAD,1);
+}
+
+fn land_one(mut m: []u64, n: u64) -> unit { let target = at(m,SIZE); put(mut m,CODE_AT +% n *% 4 +% 1,target); }
+
+fn word_code(t: []u8) -> u64 { for i in 0..8 with n = 0 { if i < t.len { n *% 256 +% u64(t[i]) } else { n } } }
+
+fn binary_code(op: u64) -> u64 {
+    if op == word_code("+") { return ADD; }
+    if op == word_code("-") { return SUBTRACT; }
+    if op == word_code("*") { return MULTIPLY; }
+    if op == word_code("/") { return DIVIDE; }
+    if op == word_code("%") { return REMAINDER; }
+    if op == word_code("===") { return SAME; }
+    if op == word_code("!==") { return DIFFERENT; }
+    if op == word_code("<") { return BELOW; }
+    if op == word_code("<=") { return AT_MOST; }
+    if op == word_code(">") { return ABOVE; }
+    if op == word_code(">=") { return AT_LEAST; }
+    if op == word_code("==") { return LOOSE_SAME; }
+    if op == word_code("!=") { return LOOSE_DIFFERENT; }
+    if op == word_code("|") { return BIT_OR; }
+    if op == word_code("&") { return BIT_AND; }
+    if op == word_code("^") { return BIT_XOR; }
+    if op == word_code("<<") { return SHIFT_LEFT; }
+    if op == word_code(">>") { return SHIFT_RIGHT; }
+    if op == word_code(">>>") { return SHIFT_ZERO; }
+    64
+}
