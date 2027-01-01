@@ -1,0 +1,258 @@
+use diagnostics { CompileError, reject }
+use lexer { equal, has_break, letter }
+use numbers { peek }
+use std/bytes { little_u32 }
+use std/fail { Fail }
+use std/host { HostIO, pause }
+
+// Import and export clauses occur only at the top level of a module.
+// This pass records them and replaces them with blanks of the same
+// length. The remaining text is an ordinary script with the same offsets.
+//
+// Names are an offset and a length in the shared text pool. The pool
+// starts with the two names that no module has to spell.
+fn default_name() -> u64 { 0 }
+fn default_local() -> u64 { 7 }
+
+fn token_start(tokens: []u8, i: u64) -> u64 {
+    let at = i *% 8;
+    if i < 8192 and at <= tokens.len and 8 <= tokens.len - at { little_u32(tokens,at) } else { 65536 }
+}
+
+fn token_stop(tokens: []u8, i: u64) -> u64 {
+    let at = i *% 8;
+    if i < 8192 and at <= tokens.len and 8 <= tokens.len - at { little_u32(tokens,at + 4) } else { 65536 }
+}
+
+pub fn view(pool: []u8, at: u64, size: u64) -> []u8 {
+    if at <= pool.len and size <= pool.len - at { pool[at..at + size] } else { "" }
+}
+
+fn token(s: []u8, tokens: []u8, i: u64) -> []u8 {
+    let a = token_start(tokens,i);
+    let b = token_stop(tokens,i);
+    if a < b and b <= s.len { s[a..b] } else { "" }
+}
+
+fn at_word(s: []u8, tokens: []u8, i: u64, word: []u8) -> bool {
+    let t = token(s,tokens,i);
+    t.len == word.len and t.len <= 64 and equal(t,word)
+}
+
+fn named(s: []u8, tokens: []u8, i: u64) -> bool {
+    let t = token(s,tokens,i);
+    t.len > 0 and t.len <= 64 and letter(t[0])
+}
+
+fn quoted(s: []u8, tokens: []u8, i: u64) -> bool {
+    let c = peek(token(s,tokens,i),0);
+    c == 34u8 or c == 39u8
+}
+
+fn refuse(file: []u8, s: []u8, at: u64, message: []u8) -> unit / {HostIO, Fail[CompileError]}
+where s.len <= 65536 {
+    reject(file,s,if at <= s.len { at } else { s.len },message)
+}
+
+fn erase(mut text: []u8, from: u64, to: u64) -> unit / {HostIO} {
+    for i in from..to {
+        pause();
+        if i < text.len and text[i] != 10u8 { text[i] = ' '; }
+    }
+}
+
+fn overwrite(mut text: []u8, at: u64, data: []u8) -> unit where data.len <= 16 {
+    for i in 0..data.len {
+        let p = at +% i;
+        if p < text.len { text[p] = data[i]; }
+    }
+}
+
+// The clause ends at a semicolon or a line break. Return the next token.
+fn finish(file: []u8, s: []u8, tokens: []u8, last: u64) -> u64 / {HostIO, Fail[CompileError]}
+where s.len <= 65536 {
+    let next = last +% 1;
+    let a = token_stop(tokens,last);
+    let b = token_start(tokens,next);
+    if at_word(s,tokens,next,";") { return next +% 1; }
+    if at_word(s,tokens,next,"with") { refuse(file,s,b,"[unsupported]: import attributes"); }
+    if a <= b and b <= s.len and not has_break(s[a..b]) { refuse(file,s,b,"[syntax]: expected the end of the module declaration"); }
+    next
+}
+
+// Each record of `imports` holds module, local name (offset, length),
+// imported name (offset, length), dependency and site. A record of
+// `exports` holds module, public name, local or source name, dependency
+// plus one (zero for a local name) and site. A record of `deps` holds
+// module, specifier (offset, length), site and the resolved module.
+// `declared` lists the offsets of exported declarations.
+// `counts` holds the four lengths in this order.
+fn add(mut table: []u64, mut counts: []u64, which: u64, width: u64,
+    a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64) -> bool
+where counts.len == 4, which < 4, width <= 7 {
+    let n = counts[which];
+    let at = n *% width;
+    if n >= 256 or at > table.len or width > table.len - at { return false; }
+    for j in 0..width {
+        table[at + j] = if j == 0 { a } else if j == 1 { b } else if j == 2 { c } else if j == 3 { d }
+            else if j == 4 { e } else if j == 5 { f } else { g };
+    }
+    counts[which] = n + 1;
+    true
+}
+
+pub fn module_items(file: []u8, pool: []u8, base: u64, size: u64, tokens: []u8, module: u64, mut text: []u8,
+    mut imports: []u64, mut exports: []u64, mut deps: []u64, mut declared: []u64, mut counts: []u64)
+    -> unit / {HostIO, Fail[CompileError]}
+where counts.len == 4, imports.len == 1792, exports.len == 1792, deps.len == 1280, declared.len == 512 {
+    let s = view(pool,base,size);
+    if s.len > 65536 { return (); }
+    let n = tokens.len / 8;
+    let mut depth = 0;
+    let mut next = 0;
+    for i in 0..n {
+        pause();
+        if i >= next {
+            let t = token(s,tokens,i);
+            let c = peek(t,0);
+            if t.len == 1 and (c == '(' or c == '[' or c == '{') { depth = depth +% 1; }
+            else if t.len == 1 and (c == ')' or c == ']' or c == '}') { depth = depth -% 1; }
+            else if depth == 0 and at_word(s,tokens,i,"import") and not at_word(s,tokens,i +% 1,"(") and
+                not at_word(s,tokens,i +% 1,".") and (i == 0 or not at_word(s,tokens,i -% 1,".")) {
+                next = import_clause(file,s,tokens,i,module,base,mut imports,mut deps,mut counts);
+                if token_start(tokens,i) <= 65536 and base <= 65536 {
+                    erase(mut text,base +% token_start(tokens,i),base +% token_stop(tokens,next -% 1));
+                }
+            } else if depth == 0 and at_word(s,tokens,i,"export") and (i == 0 or not at_word(s,tokens,i -% 1,".")) {
+                next = export_clause(file,s,tokens,i,module,base,mut text,mut exports,mut deps,mut declared,mut counts);
+            }
+        }
+    }
+}
+
+fn import_clause(file: []u8, s: []u8, tokens: []u8, i: u64, module: u64, base: u64,
+    mut imports: []u64, mut deps: []u64, mut counts: []u64) -> u64 / {HostIO, Fail[CompileError]}
+where counts.len == 4, imports.len == 1792, deps.len == 1280, s.len <= 65536 {
+    let site = token_start(tokens,i);
+    let target = counts[2];
+    let mut p = i +% 1;
+    let mut full = false;
+    if not quoted(s,tokens,p) {
+        let mut more = true;
+        if named(s,tokens,p) {
+            let a = token_start(tokens,p);
+            if not add(mut imports,mut counts,0,7,module,base +% a,token_stop(tokens,p) -% a,default_name(),7,target,a) { full = true; }
+            p = p +% 1;
+            more = at_word(s,tokens,p,",");
+            if more { p = p +% 1; }
+        }
+        if more {
+            if at_word(s,tokens,p,"*") { refuse(file,s,token_start(tokens,p),"[unsupported]: namespace import"); }
+            if not at_word(s,tokens,p,"{") { refuse(file,s,token_start(tokens,p),"[syntax]: expected an import clause"); }
+            p = p +% 1;
+            for j in 0..256 {
+                if not at_word(s,tokens,p,"}") and not full {
+                    pause();
+                    let a = token_start(tokens,p);
+                    if quoted(s,tokens,p) { refuse(file,s,a,"[unsupported]: string name in a module declaration"); }
+                    let alias = at_word(s,tokens,p +% 1,"as");
+                    let local = if alias { p +% 2 } else { p };
+                    if not named(s,tokens,p) or not named(s,tokens,local) { refuse(file,s,a,"[syntax]: expected an imported name"); }
+                    let b = token_start(tokens,local);
+                    if not add(mut imports,mut counts,0,7,module,base +% b,token_stop(tokens,local) -% b,base +% a,token_stop(tokens,p) -% a,target,a) { full = true; }
+                    p = local +% 1;
+                    if at_word(s,tokens,p,",") { p = p +% 1; }
+                    else if not at_word(s,tokens,p,"}") { refuse(file,s,token_start(tokens,p),"[syntax]: expected , or }"); }
+                }
+            }
+            if not at_word(s,tokens,p,"}") { full = true; }
+            p = p +% 1;
+        }
+        if not full and not at_word(s,tokens,p,"from") { refuse(file,s,token_start(tokens,p),"[syntax]: expected from"); }
+        p = p +% 1;
+    }
+    if not full { full = not dependency(file,s,tokens,p,module,base,site,mut deps,mut counts); }
+    if full { refuse(file,s,site,"[capacity]: at most 256 module names are supported"); }
+    finish(file,s,tokens,p)
+}
+
+fn dependency(file: []u8, s: []u8, tokens: []u8, p: u64, module: u64, base: u64, site: u64,
+    mut deps: []u64, mut counts: []u64) -> bool / {HostIO, Fail[CompileError]}
+where counts.len == 4, deps.len == 1280, s.len <= 65536 {
+    if not quoted(s,tokens,p) { refuse(file,s,token_start(tokens,p),"[syntax]: expected a module specifier"); }
+    let a = token_start(tokens,p);
+    add(mut deps,mut counts,2,5,module,base +% a +% 1,token_stop(tokens,p) -% a -% 2,site,0,0,0)
+}
+
+fn export_clause(file: []u8, s: []u8, tokens: []u8, i: u64, module: u64, base: u64, mut text: []u8,
+    mut exports: []u64, mut deps: []u64, mut declared: []u64, mut counts: []u64) -> u64 / {HostIO, Fail[CompileError]}
+where counts.len == 4, exports.len == 1792, deps.len == 1280, declared.len == 512, s.len <= 65536 {
+    let site = token_start(tokens,i);
+    if site > 65536 { return i +% 1; }
+    let mut p = i +% 1;
+    let mut full = false;
+    if at_word(s,tokens,p,"*") { refuse(file,s,site,"[unsupported]: export of a whole module"); }
+    if at_word(s,tokens,p,"{") {
+        let first = counts[1];
+        p = p +% 1;
+        for j in 0..256 {
+            if not at_word(s,tokens,p,"}") and not full {
+                pause();
+                let a = token_start(tokens,p);
+                if quoted(s,tokens,p) { refuse(file,s,a,"[unsupported]: string name in a module declaration"); }
+                let alias = at_word(s,tokens,p +% 1,"as");
+                let public_name = if alias { p +% 2 } else { p };
+                if quoted(s,tokens,public_name) { refuse(file,s,a,"[unsupported]: string name in a module declaration"); }
+                if not named(s,tokens,p) or not named(s,tokens,public_name) { refuse(file,s,a,"[syntax]: expected an exported name"); }
+                let b = token_start(tokens,public_name);
+                if not add(mut exports,mut counts,1,7,module,base +% b,token_stop(tokens,public_name) -% b,base +% a,token_stop(tokens,p) -% a,0,a) { full = true; }
+                p = public_name +% 1;
+                if at_word(s,tokens,p,",") { p = p +% 1; }
+                else if not at_word(s,tokens,p,"}") { refuse(file,s,token_start(tokens,p),"[syntax]: expected , or }"); }
+            }
+        }
+        if not at_word(s,tokens,p,"}") { full = true; }
+        if at_word(s,tokens,p +% 1,"from") {
+            p = p +% 2;
+            let target = counts[2];
+            if not full { full = not dependency(file,s,tokens,p,module,base,site,mut deps,mut counts); }
+            for e in first..counts[1] {
+                pause();
+                let at = e *% 7 +% 5;
+                if at < exports.len { exports[at] = target +% 1; }
+            }
+        }
+        if full { refuse(file,s,site,"[capacity]: at most 256 module names are supported"); }
+        let next = finish(file,s,tokens,p);
+        erase(mut text,base +% site,base +% token_stop(tokens,next -% 1));
+        return next;
+    }
+    if at_word(s,tokens,p,"default") {
+        let value = p +% 1;
+        let function = at_word(s,tokens,value,"function");
+        let class = at_word(s,tokens,value,"class");
+        let after = value +% 1;
+        if at_word(s,tokens,value,"async") and at_word(s,tokens,after,"function") or function and at_word(s,tokens,after,"*") {
+            refuse(file,s,site,"[unsupported]: async or generator function");
+        }
+        let unnamed = function and at_word(s,tokens,after,"(") or class and (at_word(s,tokens,after,"{") or at_word(s,tokens,after,"extends"));
+        let stop = token_stop(tokens,if unnamed { value } else { p });
+        erase(mut text,base +% site,base +% stop);
+        let mut local = base +% token_start(tokens,after);
+        let mut length = token_stop(tokens,after) -% token_start(tokens,after);
+        if unnamed or not function and not class { local = default_local(); length = 5; }
+        else if not named(s,tokens,after) { refuse(file,s,token_start(tokens,after),"[syntax]: expected a declaration name"); }
+        // Every replacement fits into the keywords that it replaces.
+        if unnamed and function { overwrite(mut text,base +% stop -% 14,"function $dflt"); }
+        else if unnamed { overwrite(mut text,base +% stop -% 11,"class $dflt"); }
+        else if not function and not class { overwrite(mut text,base +% site,"const $dflt ="); }
+        if not add(mut exports,mut counts,1,7,module,default_name(),7,local,length,0,site) { refuse(file,s,site,"[capacity]: at most 256 module names are supported"); }
+        return value;
+    }
+    let word = at_word(s,tokens,p,"const") or at_word(s,tokens,p,"let") or at_word(s,tokens,p,"var") or at_word(s,tokens,p,"function") or
+        at_word(s,tokens,p,"class") or at_word(s,tokens,p,"async");
+    if not word { refuse(file,s,site,"[syntax]: expected an exported declaration"); }
+    erase(mut text,base +% site,base +% token_stop(tokens,i));
+    if not add(mut declared,mut counts,3,2,module,base +% token_start(tokens,p),0,0,0,0,0) { refuse(file,s,site,"[capacity]: at most 256 module names are supported"); }
+    p
+}

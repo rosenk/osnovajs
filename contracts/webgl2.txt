@@ -1,0 +1,49 @@
+context WebGL2RenderingContext GL
+
+resource Buffer
+resource Texture
+resource VertexArray
+
+op createBuffer Buffer
+op bindBuffer unit number Buffer
+op bufferData unit number Float32Array number
+op deleteBuffer unit move Buffer
+
+op createTexture Texture
+op bindTexture unit number Texture
+op activeTexture unit number
+op texParameteri unit number number number
+op deleteTexture unit move Texture
+
+op createVertexArray VertexArray
+op bindVertexArray unit VertexArray
+op enableVertexAttribArray unit number
+op vertexAttribPointer unit number number number boolean number number
+op deleteVertexArray unit move VertexArray
+
+op viewport unit number number number number
+op clearColor unit number number number number
+op clear unit number
+op enable unit number
+op disable unit number
+op drawArrays unit number number number
+
+constant DEPTH_BUFFER_BIT 256
+constant COLOR_BUFFER_BIT 16384
+constant POINTS 0
+constant LINES 1
+constant TRIANGLES 4
+constant TRIANGLE_STRIP 5
+constant CULL_FACE 2884
+constant DEPTH_TEST 2929
+constant BLEND 3042
+constant TEXTURE_2D 3553
+constant FLOAT 5126
+constant LINEAR 9729
+constant NEAREST 9728
+constant TEXTURE_MAG_FILTER 10240
+constant TEXTURE_MIN_FILTER 10241
+constant TEXTURE0 33984
+constant ARRAY_BUFFER 34962
+constant STATIC_DRAW 35044
+constant DYNAMIC_DRAW 35048

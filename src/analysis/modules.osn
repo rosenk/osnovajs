@@ -1,6 +1,6 @@
 use diagnostics { CompileError, reject }
-use lexer { digit, equal, letter, lex }
-use numbers { peek, raw }
+use lexer { equal, lex }
+use numbers { peek }
 use syntax { nodes, same_key, spelling, subtree }
 use std/env { arg }
 use std/fail { Fail }
@@ -265,46 +265,4 @@ pub fn project_types(expressions: bool) -> unit / {HostIO, HostWait, Fail[DiskEr
             }
         }
     }
-}
-
-// A missing name is a link error only when every top-level declaration
-// in the provider has a known export form. Re-exports stay unresolved.
-pub fn missing_function(file: []u8, spec: []u8, key: []u8) -> bool / {HostIO, HostWait, Fail[DiskError | CompileError]} {
-    if spec.len < 7 or spec.len > 64 or file.len > 255 or key.len == 0 or key.len > 64 or
-        spec[1] != '.' or spec[2] != '/' { return false; }
-    let tail = spec[3..spec.len - 1];
-    let plain = for j in 0..tail.len with ok = true {
-        ok and (letter(tail[j]) or digit(tail[j]) or tail[j] == '-' or tail[j] == '.')
-    };
-    if not plain or tail.len < 4 or tail.len > 64 { return false; }
-    if not equal(tail[tail.len - 3..tail.len],".js") and not equal(tail[tail.len - 4..tail.len],".mjs") { return false; }
-    let prefix = for j in 0..file.len with p = 0 where p <= file.len { if file[j] == '/' { j + 1 } else { p } };
-    let mut path = [256]0u8;
-    let a = raw(mut path,0,file[0..prefix]);
-    let b = raw(mut path,a,tail);
-    if b >= 256 { return false; }
-    let sibling_file = path[0..b];
-    let mut data = [4097]0u8;
-    let bytes = read_all(sibling_file,mut data);
-    if bytes > 4096 { return false; }
-    let src = data[0..bytes];
-    let mut tokens = [32768]0u8;
-    let count = lex(sibling_file,src,mut tokens);
-    let mut storage = [65536]0u8;
-    pause();
-    let size = nodes(sibling_file,src,tokens[0..count],mut storage);
-    let tree = storage[0..size];
-    let mut end = size / 16 -% 1;
-    let mut absent = true;
-    for step in 0..64 {
-        pause();
-        if end > 0 and end <= 4096 {
-            let item = end - 1;
-            let name = subtree(tree,item);
-            if item < 1 or peek(tree,item * 16) != 40u8 or peek(tree,item * 16 - 16) != 33u8 or
-                peek(tree,name *% 16) != 8u8 or equal(spelling(src,tree,name),key) { absent = false; }
-            end = name;
-        }
-    }
-    end == 0 and absent
 }

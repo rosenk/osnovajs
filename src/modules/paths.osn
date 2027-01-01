@@ -1,0 +1,47 @@
+use lexer { digit, equal, letter }
+use numbers { byte, peek, raw }
+
+// A module has one identity for each normalized path. The specifier is
+// relative to the importing file. Names outside this alphabet would need
+// the URL decoding rules. Return zero when the path is not supported.
+pub fn module_path(mut out: []u8, parent: []u8, spec: []u8) -> u64
+where out.len == 256 {
+    if parent.len > 255 or spec.len < 6 or spec.len > 255 { return 0; }
+    if peek(spec,0) != '.' or peek(spec,1) != '/' and (peek(spec,1) != '.' or peek(spec,2) != '/') { return 0; }
+    for i in 0..spec.len {
+        let c = spec[i];
+        if not (letter(c) and c != 92u8 and c < 128u8 or digit(c) or c == '.' or c == '-' or c == '/') { return 0; }
+    }
+    if not equal(spec[spec.len - 3..spec.len],".js") and not equal(spec[spec.len - 4..spec.len],".mjs") { return 0; }
+    let prefix = for i in 0..parent.len with n = 0 where n <= parent.len { if parent[i] == '/' { i + 1 } else { n } };
+    let mut used = raw(mut out,0,parent[0..prefix]);
+    let mut from = 0;
+    for i in 0..spec.len {
+        if spec[i] == '/' {
+            let start = from;
+            if start >= i { return 0; }
+            let part = view(spec,start,i -% start);
+            if part.len == 2 and part[0] == '.' and part[1] == '.' { used = enter_parent(mut out,used); }
+            else if part.len != 1 or part[0] != '.' {
+                used = raw(mut out,used,part);
+                used = byte(mut out,used,'/');
+            }
+            from = i + 1;
+        }
+    }
+    let start = from;
+    if start >= spec.len { return 0; }
+    used = raw(mut out,used,spec[start..spec.len]);
+    if used <= 255 { used } else { 0 }
+}
+
+// Remove the last directory. Keep `..` when nothing can be removed.
+fn enter_parent(mut out: []u8, used: u64) -> u64 where out.len == 256 {
+    if used == 0 { return raw(mut out,0,"../"); }
+    if used > 255 { return 256; }
+    let end = used - 1;
+    let start = for i in 0..end with n = 0 where n <= end { if out[i] == '/' { i + 1 } else { n } };
+    let fixed = end == start or end == start + 1 and out[start] == '.' or
+        end == start + 2 and out[start] == '.' and out[start + 1] == '.';
+    if fixed { raw(mut out,used,"../") } else { start }
+}

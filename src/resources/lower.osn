@@ -1,0 +1,457 @@
+use numbers { read_number }
+use syntax { node_start, spelling, subtree }
+use std/host { HostIO, pause }
+
+// Find the variable that holds a place. STEPS keeps the field reads that
+// remain, with the last read first, and PATH is their number.
+fn locate(s: []u8, tree: []u8, mut g: []u64, node: u64) -> u64 / {HostIO} {
+    pause();
+    let mut e = node;
+    let mut steps = 0;
+    let mut v = 4096;
+    for j in 0..64 {
+        pause();
+        if v == 4096 {
+            let k = kind(tree,e);
+            if k == 11u8 { e = e -% 1; }
+            else if k == 21u8 {
+                if steps < 40 { put(mut g,STEPS +% steps,field_index(s,tree,g,e)); } else { stop(mut g,e,11); }
+                steps = steps +% 1;
+                e = child(tree,e,0);
+            } else if k == 2u8 {
+                let d = fact(g,e,DECL) -% 1;
+                let next = alias(tree,g,d);
+                if next == 0 { v = fact(g,d,VALUE); } else { e = next; }
+            } else { v = fact(g,e,VALUE); }
+        }
+    }
+    for j in 0..40 {
+        pause();
+        let parts = state(g,v,PARTS);
+        if steps > 0 and parts != 0 {
+            steps = steps -% 1;
+            v = parts -% 1 +% at(g,STEPS +% steps);
+        }
+    }
+    put(mut g,PATH,steps);
+    v
+}
+
+// A later use of a consumed owner must reach the check of owners in Osnova.
+fn touch(tree: []u8, mut buf: []u8, mut g: []u64, v: u64, node: u64) -> unit / {HostIO} {
+    pause();
+    if state(g,v,MOVED) != 0 {
+        let again = variable(mut g,0,0,node,state(g,v,KIND));
+        let_open(mut buf,mut g,again,node);
+        emit_value(tree,mut buf,mut g,1,v,node);
+    }
+}
+
+fn lend(s: []u8, tree: []u8, mut buf: []u8, mut g: []u64, node: u64) -> u64 / {HostIO} {
+    pause();
+    let v = locate(s,tree,mut g,node);
+    let steps = at(g,PATH);
+    let mut current = v;
+    let mut t = state(g,v,KIND);
+    if state(g,v,BORROWED) == 0 {
+        current = variable(mut g,0,0,node,t);
+        emit(mut buf,mut g,21);
+        emit_int(mut buf,mut g,v);
+        emit(mut buf,mut g,0);
+        emit_int(mut buf,mut g,current);
+        close_later(mut g,1,node,0,0);
+    }
+    for j in 0..40 {
+        pause();
+        if j < steps {
+            let index = at(g,STEPS +% (steps -% 1 -% j));
+            let next = at(g,record_entry(g,t) +% 3 +% index *% 2);
+            let part = variable(mut g,0,0,node,next);
+            let_open(mut buf,mut g,part,node);
+            emit(mut buf,mut g,15);
+            emit_int(mut buf,mut g,current);
+            emit(mut buf,mut g,1);
+            emit_word(mut buf,mut g,t -% LINEAR);
+            emit_word(mut buf,mut g,index);
+            emit_span(tree,mut buf,mut g,node);
+            current = part;
+            t = next;
+        }
+    }
+    current
+}
+
+// Move an owner. To move one field, take the record apart first. The
+// other fields stay available in the new variables.
+fn take(s: []u8, tree: []u8, mut buf: []u8, mut g: []u64, node: u64) -> u64 / {HostIO} {
+    pause();
+    let mut v = locate(s,tree,mut g,node);
+    let steps = at(g,PATH);
+    if state(g,v,MOVED) != 0 and steps != 0 { touch(tree,mut buf,mut g,v,node); return v; }
+    for j in 0..40 {
+        pause();
+        if j < steps {
+            let t = state(g,v,KIND);
+            let entry = record_entry(g,t);
+            let count = at(g,entry);
+            emit(mut buf,mut g,29);
+            emit_atom(mut buf,mut g,1,v);
+            emit_word(mut buf,mut g,1);
+            emit_word(mut buf,mut g,t -% LINEAR);
+            emit_word(mut buf,mut g,0);
+            emit_word(mut buf,mut g,count);
+            let base = at(g,VARS);
+            for f in 0..8 {
+                pause();
+                if f < count {
+                    let part = named_variable(s,tree,mut g,at(g,entry +% 2 +% f *% 2),state(g,v,ORIGIN),at(g,entry +% 3 +% f *% 2));
+                    emit_int(mut buf,mut g,part);
+                }
+            }
+            close_later(mut g,2,node,0,0);
+            change(mut g,v,MOVED,at(g,SERIAL));
+            change(mut g,v,PARTS,base +% 1);
+            v = base +% at(g,STEPS +% (steps -% 1 -% j));
+        }
+    }
+    change(mut g,v,MOVED,at(g,SERIAL));
+    v
+}
+
+fn value(mut g: []u64, i: u64, tag: u64, x: u64) -> unit { note(mut g,i,TAG,tag); note(mut g,i,VALUE,x); }
+
+fn lower_call(s: []u8, tree: []u8, mut buf: []u8, mut g: []u64, i: u64) -> unit / {HostIO} {
+    pause();
+    let count = children(tree,i) -% 1;
+    let what = fact(g,i,RESULT);
+    let mut used = 0;
+    // Consume owners before the borrows of the same call.
+    for j in 0..16 {
+        pause();
+        let a = child(tree,i,j +% 1);
+        if j < count and fact(g,a,TYPE) >= LINEAR and consumed_argument(tree,g,i,j) {
+            let v = take(s,tree,mut buf,mut g,a);
+            put(mut g,ARGUMENTS +% j *% 2,1);
+            put(mut g,ARGUMENTS +% j *% 2 +% 1,v);
+        }
+    }
+    for j in 0..16 {
+        pause();
+        let a = child(tree,i,j +% 1);
+        if j < count and fact(g,a,TYPE) >= LINEAR and not consumed_argument(tree,g,i,j) {
+            let v = locate(s,tree,mut g,a);
+            touch(tree,mut buf,mut g,v,i);
+        }
+    }
+    let r = result_variable(s,tree,mut g,i);
+    let_open(mut buf,mut g,r,i);
+    let mark = at(g,CLOSERS);
+    for j in 0..16 {
+        pause();
+        let a = child(tree,i,j +% 1);
+        let t = fact(g,a,TYPE);
+        if j < count and t != CONTEXT {
+            used = used +% 1;
+            if t < LINEAR {
+                put(mut g,ARGUMENTS +% j *% 2,fact(g,a,TAG));
+                put(mut g,ARGUMENTS +% j *% 2 +% 1,fact(g,a,VALUE));
+            } else if not consumed_argument(tree,g,i,j) {
+                let v = lend(s,tree,mut buf,mut g,a);
+                put(mut g,ARGUMENTS +% j *% 2,1);
+                put(mut g,ARGUMENTS +% j *% 2 +% 1,v);
+            }
+        }
+    }
+    emit(mut buf,mut g,if what == 2 { 30u8 } else { 31u8 });
+    let head = child(tree,i,0);
+    let target = if what == 2 { fact(g,callee(tree,g,i),DECL) }
+        else if what == 1 { fact(g,fact(g,child(tree,head,0),DECL) -% 1,VALUE) } else { 0 };
+    emit_word(mut buf,mut g,target);
+    emit_word(mut buf,mut g,0);
+    if what != 2 { emit_word(mut buf,mut g,if what == 1 { 0 } else { (what -% OP) / 16 }); }
+    emit_word(mut buf,mut g,used);
+    for j in 0..16 {
+        pause();
+        if j < count and fact(g,child(tree,i,j +% 1),TYPE) != CONTEXT {
+            emit_atom(mut buf,mut g,at(g,ARGUMENTS +% j *% 2),at(g,ARGUMENTS +% j *% 2 +% 1));
+        }
+    }
+    emit_span(tree,mut buf,mut g,i);
+    close_to(tree,mut buf,mut g,mark);
+    value(mut g,i,if fact(g,i,TYPE) == NOTHING { 4 } else { 1 },r);
+}
+
+fn lower_record(s: []u8, tree: []u8, mut buf: []u8, mut g: []u64, i: u64) -> unit / {HostIO} {
+    pause();
+    let count = children(tree,i);
+    for j in 0..8 {
+        pause();
+        let a = property_value(tree,child(tree,i,j));
+        if j < count {
+            let linear = fact(g,a,TYPE) >= LINEAR;
+            let x = if linear { take(s,tree,mut buf,mut g,a) } else { fact(g,a,VALUE) };
+            put(mut g,ARGUMENTS +% j *% 2,if linear { 1 } else { fact(g,a,TAG) });
+            put(mut g,ARGUMENTS +% j *% 2 +% 1,x);
+        }
+    }
+    let r = result_variable(s,tree,mut g,i);
+    let_open(mut buf,mut g,r,i);
+    emit(mut buf,mut g,28);
+    emit_word(mut buf,mut g,fact(g,i,TYPE) -% LINEAR);
+    emit_word(mut buf,mut g,0);
+    emit_word(mut buf,mut g,0);
+    emit_word(mut buf,mut g,count);
+    for j in 0..8 { if j < count { emit_atom(mut buf,mut g,at(g,ARGUMENTS +% j *% 2),at(g,ARGUMENTS +% j *% 2 +% 1)); } }
+    emit_span(tree,mut buf,mut g,i);
+    value(mut g,i,1,r);
+}
+
+fn negate(tree: []u8, mut buf: []u8, mut g: []u64, r: u64, tag: u64, x: u64, i: u64) -> unit / {HostIO} {
+    pause();
+    let_open(mut buf,mut g,r,i);
+    emit(mut buf,mut g,2);
+    emit_atom(mut buf,mut g,tag,x);
+    emit_value(tree,mut buf,mut g,3,0,i);
+    emit_value(tree,mut buf,mut g,3,1,i);
+    emit_span(tree,mut buf,mut g,i);
+}
+
+fn lower_operator(s: []u8, tree: []u8, mut buf: []u8, mut g: []u64, i: u64) -> unit / {HostIO} {
+    pause();
+    let left = child(tree,i,0);
+    if kind(tree,i) == 29u8 and fact(g,i,TYPE) == BOOLEAN {
+        let r = result_variable(s,tree,mut g,i);
+        negate(tree,mut buf,mut g,r,fact(g,left,TAG),fact(g,left,VALUE),i);
+        value(mut g,i,1,r);
+        return;
+    }
+    let unary = kind(tree,i) == 29u8;
+    let right = child(tree,i,1);
+    let op = if unary { u64('*') } else { gap(s,tree,left,right) };
+    let test = comparison(op);
+    let code = if op == u64('+') { 0u8 } else if op == u64('-') { 1u8 } else if op == u64('*') { 2u8 } else if op == u64('/') { 3u8 }
+        else if test < 3 { 14u8 } else if test % 2 == 1 { 15u8 } else { 16u8 };
+    let a = if test > 4 { right } else { left };
+    let b = if test > 4 { left } else { right };
+    let t = variable(mut g,0,0,i,fact(g,i,TYPE));
+    let_open(mut buf,mut g,t,i);
+    emit(mut buf,mut g,3);
+    emit(mut buf,mut g,code);
+    emit_atom(mut buf,mut g,fact(g,a,TAG),fact(g,a,VALUE));
+    // Multiplication by -1 keeps the sign of zero.
+    if unary { emit_atom(mut buf,mut g,2,(0.0 - 1.0).bits()); } else { emit_atom(mut buf,mut g,fact(g,b,TAG),fact(g,b,VALUE)); }
+    emit_span(tree,mut buf,mut g,i);
+    value(mut g,i,1,t);
+    if test == 2 {
+        let r = result_variable(s,tree,mut g,i);
+        negate(tree,mut buf,mut g,r,1,t,i);
+        value(mut g,i,1,r);
+    }
+}
+
+fn lower_member(s: []u8, tree: []u8, mut buf: []u8, mut g: []u64, i: u64) -> unit / {HostIO} {
+    pause();
+    let object = child(tree,i,0);
+    let t = fact(g,object,TYPE);
+    let entry = fact(g,i,RESULT);
+    if t == CONTEXT {
+        if entry != 0 { value(mut g,i,2,f64(at(g,entry +% 2)).bits()); }
+    } else if t == FLOATS {
+        let n = variable(mut g,0,0,i,NUMBER);
+        let_open(mut buf,mut g,n,i);
+        emit(mut buf,mut g,14);
+        emit_int(mut buf,mut g,fact(g,object,VALUE));
+        emit_span(tree,mut buf,mut g,i);
+        let r = result_variable(s,tree,mut g,i);
+        let_open(mut buf,mut g,r,i);
+        emit(mut buf,mut g,5);
+        emit(mut buf,mut g,0);
+        emit(mut buf,mut g,1);
+        emit_atom(mut buf,mut g,1,n);
+        emit_span(tree,mut buf,mut g,i);
+        value(mut g,i,1,r);
+    } else if t >= LINEAR and fact(g,i,TYPE) < LINEAR {
+        let v = locate(s,tree,mut g,i);
+        if at(g,PATH) == 0 { value(mut g,i,1,v); return; }
+        touch(tree,mut buf,mut g,v,i);
+        let r = result_variable(s,tree,mut g,i);
+        let_open(mut buf,mut g,r,i);
+        let mark = at(g,CLOSERS);
+        let part = lend(s,tree,mut buf,mut g,i);
+        emit_value(tree,mut buf,mut g,1,part,i);
+        close_to(tree,mut buf,mut g,mark);
+        value(mut g,i,1,r);
+    }
+}
+
+// A frame has six words: number of closers, variables, serial number of
+// the branch, and the mark of a conditional that holds the whole rest.
+fn open_branch(s: []u8, tree: []u8, mut buf: []u8, mut g: []u64, p: u64, test: u64) -> unit / {HostIO} {
+    pause();
+    let statement = kind(tree,p) == 47u8;
+    let rest = statement and ends(g,child(tree,p,1));
+    if statement and not rest {
+        if ends(g,child(tree,p,2)) { stop(mut g,p,22); return; }
+        if returns(tree,p) { stop(mut g,p,7); return; }
+    }
+    if at(g,FRAMES) >= 24 or at(g,DEPTH) >= 60 { stop(mut g,p,11); return; }
+    let count = at(g,VARS);
+    if not rest {
+        let r = if statement { variable(mut g,0,0,p,NOTHING) } else { result_variable(s,tree,mut g,p) };
+        let_open(mut buf,mut g,r,p);
+        if not statement { value(mut g,p,1,r); }
+    }
+    emit(mut buf,mut g,2);
+    emit_atom(mut buf,mut g,fact(g,test,TAG),fact(g,test,VALUE));
+    if rest { close_later(mut g,3,p,count,0); }
+    let frame = FRAME +% grow(mut g,FRAMES) *% 6;
+    put(mut g,DEPTH,at(g,DEPTH) +% 1);
+    put(mut g,frame,at(g,CLOSERS));
+    put(mut g,frame +% 1,count);
+    put(mut g,frame +% 2,next_branch(mut g));
+}
+
+fn first_branch(tree: []u8, mut buf: []u8, mut g: []u64, p: u64, tag: u64, x: u64, ended: bool) -> unit / {HostIO} {
+    pause();
+    let frame = FRAME +% (at(g,FRAMES) -% 1) *% 6;
+    if not ended { emit_value(tree,mut buf,mut g,tag,x,p); }
+    let mark = at(g,frame);
+    close_to(tree,mut buf,mut g,mark);
+    restore(mut g,at(g,frame +% 1),at(g,frame +% 2));
+    let serial = next_branch(mut g);
+    put(mut g,frame +% 2,serial);
+    if ended {
+        // The second branch holds the rest of the function.
+        put(mut g,CLOSER +% (mark -% 1) *% 4 +% 3,serial);
+        put(mut g,FRAMES,at(g,FRAMES) -% 1);
+    }
+}
+
+fn second_branch(tree: []u8, mut buf: []u8, mut g: []u64, p: u64, tag: u64, x: u64) -> unit / {HostIO} {
+    pause();
+    let frame = FRAME +% (at(g,FRAMES) -% 1) *% 6;
+    emit_value(tree,mut buf,mut g,tag,x,p);
+    close_to(tree,mut buf,mut g,at(g,frame));
+    settle(tree,mut buf,mut g,p,at(g,frame +% 1),at(g,frame +% 2));
+    put(mut g,FRAMES,at(g,FRAMES) -% 1);
+}
+
+// Open and close the branches around the nodes that they contain.
+fn around(s: []u8, tree: []u8, mut buf: []u8, mut g: []u64, i: u64) -> unit / {HostIO} {
+    pause();
+    let p = fact(g,i,PARENT);
+    let k = kind(tree,p);
+    if k != 47u8 and k != 31u8 and k != 28u8 { return; }
+    let first = child(tree,p,0) == i;
+    let second = child(tree,p,1) == i;
+    let tag = fact(g,i,TAG);
+    let x = fact(g,i,VALUE);
+    if first { open_branch(s,tree,mut buf,mut g,p,i); }
+    if at(g,ERROR) != 0 { return; }
+    if k == 28u8 {
+        let either = gap(s,tree,child(tree,p,0),child(tree,p,1)) == 31868;
+        if first and either { first_branch(tree,mut buf,mut g,p,3,1,false); }
+        if second {
+            if either { second_branch(tree,mut buf,mut g,p,tag,x); }
+            else { first_branch(tree,mut buf,mut g,p,tag,x,false); second_branch(tree,mut buf,mut g,p,3,0); }
+        }
+    } else if k == 31u8 {
+        if second { first_branch(tree,mut buf,mut g,p,tag,x,false); }
+        else if not first { second_branch(tree,mut buf,mut g,p,tag,x); }
+    } else {
+        let ended = ends(g,child(tree,p,1));
+        if second {
+            first_branch(tree,mut buf,mut g,p,4,0,ended);
+            if not ended and children(tree,p) == 2 { second_branch(tree,mut buf,mut g,p,4,0); }
+        } else if not first and not ended { second_branch(tree,mut buf,mut g,p,4,0); }
+    }
+}
+
+fn lower_node(s: []u8, tree: []u8, mut buf: []u8, mut g: []u64, i: u64) -> unit / {HostIO} {
+    pause();
+    let k = kind(tree,i);
+    let t = fact(g,i,TYPE);
+    if k == 9u8 { value(mut g,i,2,read_number(spelling(s,tree,i)).bits()); }
+    else if k == 5u8 { value(mut g,i,3,if peek_true(s,tree,i) { 1 } else { 0 }); }
+    else if k == 2u8 and t <= FLOATS {
+        let d = fact(g,i,DECL) -% 1;
+        let literal = fact(g,d,PARENT) -% 1;
+        if fact(g,d,OWNER) != 0 { value(mut g,i,fact(g,d,TAG),fact(g,d,VALUE)); }
+        else if kind(tree,literal) == 9u8 { value(mut g,i,2,read_number(spelling(s,tree,literal)).bits()); }
+        else { value(mut g,i,3,if peek_true(s,tree,literal) { 1 } else { 0 }); }
+    } else if k == 11u8 { value(mut g,i,fact(g,i -% 1,TAG),fact(g,i -% 1,VALUE)); }
+    else if k == 12u8 { lower_call(s,tree,mut buf,mut g,i); }
+    else if k == 16u8 { lower_record(s,tree,mut buf,mut g,i); }
+    else if k == 21u8 { lower_member(s,tree,mut buf,mut g,i); }
+    else if k == 24u8 { value(mut g,child(tree,i,0),fact(g,i -% 1,TAG),fact(g,i -% 1,VALUE)); }
+    else if k == 25u8 {
+        let a = i -% 1;
+        if children(tree,i) == 0 or fact(g,a,TYPE) == NOTHING { emit_value(tree,mut buf,mut g,4,0,i); }
+        else if fact(g,a,TYPE) >= LINEAR {
+            let v = take(s,tree,mut buf,mut g,a);
+            emit_value(tree,mut buf,mut g,1,v,i);
+        } else { emit_value(tree,mut buf,mut g,fact(g,a,TAG),fact(g,a,VALUE),i); }
+    } else if k == 26u8 or k == 29u8 { lower_operator(s,tree,mut buf,mut g,i); }
+    around(s,tree,mut buf,mut g,i);
+}
+
+fn peek_true(s: []u8, tree: []u8, i: u64) -> bool { same(spelling(s,tree,i),"true") }
+
+fn lower_function(s: []u8, tree: []u8, mut buf: []u8, mut g: []u64, f: u64) -> unit / {HostIO} {
+    pause();
+    emit_word(mut buf,mut g,0);
+    emit_name(mut buf,mut g,spelling(s,tree,child(tree,f,0)));
+    let params = child(tree,f,1);
+    let count = children(tree,params);
+    let mut regions = 0;
+    let mut used = 0;
+    for j in 0..16 {
+        pause();
+        let d = parameter(tree,f,j);
+        let t = fact(g,d,TYPE);
+        if j < count and t != CONTEXT {
+            used = used +% 1;
+            if t == FLOATS { regions = regions +% 2; }
+            if t >= LINEAR and fact(g,d,MODE) == 0 { regions = regions +% 1; }
+        }
+    }
+    pause();
+    emit_regions(mut buf,mut g,regions);
+    emit_word(mut buf,mut g,used);
+    let mut area = 0;
+    for j in 0..16 {
+        pause();
+        let d = parameter(tree,f,j);
+        let t = fact(g,d,TYPE);
+        if j < count and t != CONTEXT {
+            let v = named_variable(s,tree,mut g,d,d,t);
+            let borrowed = t >= LINEAR and fact(g,d,MODE) == 0;
+            if borrowed { change(mut g,v,BORROWED,1); }
+            value(mut g,d,1,v);
+            emit_int(mut buf,mut g,v);
+            area = emit_type(mut buf,mut g,t,borrowed,area);
+        }
+    }
+    pause();
+    emit_type(mut buf,mut g,fact(g,f,RESULT),false,0);
+    let mask = fact(g,f,MODE);
+    let labels = for j in 0..64 with n = 0 { if mask >> j & 1 == 1 { n +% 1 } else { n } };
+    emit_word(mut buf,mut g,labels);
+    for j in 0..64 { if mask >> j & 1 == 1 { emit_word(mut buf,mut g,j); emit_word(mut buf,mut g,0); } }
+    pause();
+    emit_zeros(mut buf,mut g,67);
+    pause();
+    let body = child(tree,f,2);
+    put(mut g,CLOSERS,0);
+    put(mut g,FRAMES,0);
+    put(mut g,DEPTH,0);
+    for i in subtree(tree,body)..body {
+        pause();
+        if at(g,ERROR) == 0 { lower_node(s,tree,mut buf,mut g,i); }
+    }
+    pause();
+    if not ends(g,body) { emit_value(tree,mut buf,mut g,4,0,body); }
+    close_to(tree,mut buf,mut g,0);
+    pause();
+    emit_span(tree,mut buf,mut g,f);
+}

@@ -1,0 +1,41 @@
+use numbers { peek, raw }
+use std/host { HostIO, pause }
+
+// A linked program holds several modules. Each one starts with a line
+// comment whose first byte is 1, followed by the path. No other source
+// can contain this byte in the first comment.
+pub fn linked(s: []u8) -> bool { marker(s,0) }
+
+fn marker(s: []u8, at: u64) -> bool {
+    peek(s,at) == '/' and peek(s,at +% 1) == '/' and peek(s,at +% 2) == 1u8
+}
+
+// A row number of a linked program also holds the index of its module.
+// Ordinary sources stay below this limit and have index zero.
+pub fn first_row(s: []u8) -> u64 { if linked(s) { 0 } else { 1 } }
+
+pub fn next_row(s: []u8, newline: u64, row: u64) -> u64 {
+    if linked(s) and marker(s,newline +% 1) { (row / 1048576 +% 1) *% 1048576 } else { row +% 1 }
+}
+
+pub fn row_file(row: u64) -> u64 { row / 1048576 }
+
+pub fn row_line(row: u64) -> u64 { row % 1048576 }
+
+// Return the offset of the marker before this position.
+pub fn module_marker(s: []u8, at: u64) -> u64 / {HostIO} {
+    let mut found = 0;
+    for i in 0..at {
+        pause();
+        if i < s.len and s[i] == 10u8 and marker(s,i +% 1) { found = i +% 1; }
+    }
+    found
+}
+
+// Copy the path after a marker. Return zero when there is no marker.
+pub fn marker_path(mut out: []u8, s: []u8, at: u64) -> u64 {
+    if not marker(s,at) { return 0; }
+    let begin = at +% 3;
+    let size = for i in 0..256 with n = 0 where n <= 256 { if n == i and peek(s,begin +% i) >= 32u8 { i + 1 } else { n } };
+    if begin <= s.len and size <= s.len - begin { raw(mut out,0,s[begin..begin + size]) } else { 0 }
+}

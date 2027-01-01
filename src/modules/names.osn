@@ -1,0 +1,263 @@
+use analysis { expression_parents }
+use diagnostics { CompileError, reject }
+use lexer { equal, lex }
+use numbers { byte, peek, raw }
+use syntax { node_end, node_start, nodes, subtree }
+use std/fail { Fail }
+use std/host { HostIO, pause }
+
+// An identifier of a module, in source order. `marks` is a set of bits:
+// 1 declares a name, 2 declares it at the top level, 4 is shorthand for
+// a property and 8 writes the variable.
+fn top_level(s: []u8, tree: []u8, parent: []u64, i: u64) -> u64 / {HostIO} {
+    let mut at = i;
+    let mut hoisted = false;
+    let mut nested = false;
+    for depth in 0..64 {
+        let p = if at < parent.len { parent[at] } else { 0 };
+        if p <= at { return 0; }
+        pause();
+        let k = peek(tree,p *% 16);
+        if k == 1u8 { return if nested { 0 } else { at +% 1 }; }
+        if k == 33u8 or k == 34u8 {
+            if at != i or subtree(tree,p) != i or nested { return 0; }
+            // A function expression keeps its name to itself.
+            let outer = if p < parent.len { parent[p] } else { 0 };
+            return if peek(tree,outer *% 16) == 1u8 and outer > p { p +% 1 } else { 0 };
+        }
+        if k == 23u8 {
+            let a = node_start(tree,p);
+            hoisted = peek(s,a) == 'v' and peek(s,a +% 1) == 'a' and peek(s,a +% 2) == 'r';
+        } else if k == 17u8 or k == 19u8 or k == 22u8 or k == 35u8 or k == 36u8 or k == 37u8 or k == 45u8 or k == 61u8 { return 0; }
+        else if k != 24u8 and k != 43u8 and k != 44u8 and k != 46u8 and k != 68u8 and k != 69u8 {
+            if not hoisted { nested = true; }
+        }
+        at = p;
+    }
+    0
+}
+
+fn assigned(tree: []u8, parent: []u64, i: u64) -> bool {
+    let mut at = i;
+    for depth in 0..16 {
+        let p = if at < parent.len { parent[at] } else { 0 };
+        let k = peek(tree,p *% 16);
+        if k != 11u8 {
+            if k == 30u8 or k == 72u8 or k == 73u8 or k == 74u8 { return true; }
+            return (k == 27u8 or k == 68u8 or k == 49u8 or k == 50u8) and subtree(tree,p) == subtree(tree,at);
+        }
+        at = p;
+    }
+    false
+}
+
+fn same_text(pool: []u8, a: u64, n: u64, b: u64, m: u64) -> bool { same_spelling(pool,a,n,pool,b,m) }
+
+fn same_spelling(first: []u8, a: u64, n: u64, second: []u8, b: u64, m: u64) -> bool {
+    if n != m or n > 64 { return false; }
+    let x = view(first,a,n);
+    let y = view(second,b,m);
+    x.len == n and y.len == n and y.len <= 64 and equal(x,y)
+}
+
+// `ids` holds module, offset and length for each identifier. `ends`
+// receives the offset where a missing statement terminator belongs.
+// Its last entry tells whether the main module has statements to run.
+pub fn module_names(file: []u8, text: []u8, base: u64, size: u64, module: u64, mut ids: []u64, mut marks: []u8,
+    mut exports: []u64, declared: []u64, mut counts: []u64, from: u64, mut ends: []u64) -> u64 / {HostIO, Fail[CompileError]}
+where ids.len == 12288, marks.len == 4096, exports.len == 1792, declared.len == 512, counts.len == 4, ends.len == 33, size <= 4096 {
+    let s = view(text,base,size);
+    if s.len > 4096 { return from; }
+    let mut tokens = [32768]0u8;
+    let length = lex(file,s,mut tokens);
+    let mut storage = [65536]0u8;
+    pause();
+    let bytes = nodes(file,s,tokens[0..length],mut storage);
+    let tree = storage[0..bytes];
+    let mut parent = [262144]0;
+    pause();
+    expression_parents(tree,mut parent);
+    let n = tree.len / 16;
+    let mut used = from;
+    for i in 0..n {
+        pause();
+        let k = peek(tree,i * 16);
+        if k == 2u8 or k == 8u8 {
+            let a = node_start(tree,i);
+            let b = node_end(tree,i);
+            let statement = if k == 8u8 { top_level(s,tree,parent,i) } else { 0 };
+            let shorthand = i > 0 and peek(tree,(i - 1) * 16) == 3u8 and node_start(tree,i - 1) == a or
+                peek(tree,(i + 1) * 16) == 3u8 and node_start(tree,i + 1) == a;
+            if used >= 4096 or a >= b {
+                if a <= s.len { reject(file,s,a,"[capacity]: at most 4096 identifiers are supported"); }
+                return used;
+            }
+            let at = used;
+            if at < 4096 {
+                ids[at * 3] = module;
+                ids[at * 3 + 1] = base +% a;
+                ids[at * 3 + 2] = b -% a;
+                let write = k == 2u8 and assigned(tree,parent,i);
+                let mut mark = if k == 8u8 { 1u8 } else { 0u8 };
+                if statement > 0 { mark = mark | 2u8; }
+                if shorthand { mark = mark | 4u8; }
+                if write { mark = mark | 8u8; }
+                marks[at] = mark;
+            }
+            used = used +% 1;
+            // An exported declaration publishes each name that it binds.
+            if statement > 0 {
+                let start = base +% node_start(tree,statement - 1);
+                for d in 0..256 {
+                    if d < counts[3] and declared[d * 2] == module and declared[d * 2 + 1] == start {
+                        if not add(mut exports,mut counts,1,7,module,base +% a,b -% a,base +% a,b -% a,0,a) and a <= s.len {
+                            reject(file,s,a,"[capacity]: at most 256 module names are supported");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // Separate modules never continue a statement of each other.
+    let mut last = n -% 2;
+    for depth in 0..64 {
+        let k = peek(tree,last *% 16);
+        if last < n and last > 0 and (k == 47u8 or k == 48u8 or k == 49u8 or k == 50u8 or k == 51u8 or k == 78u8) { last = last -% 1; }
+    }
+    let k = peek(tree,last *% 16);
+    let stop = node_end(tree,last);
+    if module < 32 and n > 1 and last < n and stop > 0 and stop <= s.len and k != 18u8 and k != 33u8 and k != 34u8 and
+        k != 58u8 and k != 60u8 and peek(s,stop -% 1) != ';' { ends[module] = base +% stop; }
+    let mut child = n -% 1;
+    for step in 0..n {
+        let item = child -% 1;
+        if child > 0 and child < n and item < n and child <= 65536 {
+            pause();
+            let kind = peek(tree,item * 16);
+            if module == 0 and kind != 23u8 and kind != 33u8 and kind != 34u8 { ends[32] = 1; }
+            child = subtree(tree,item);
+        }
+    }
+    used
+}
+
+fn cell(table: []u64, i: u64) -> u64 { if i < table.len { table[i] } else { 0 } }
+
+// Follow re-exports until a declaration. A missing name or a cycle of
+// re-exports gives zero.
+pub fn resolve_export(pool: []u8, text: []u8, imports: []u64, exports: []u64, deps: []u64, counts: []u64, ids: []u64, marks: []u8,
+    used: u64, module: u64, at: u64, size: u64) -> u64 / {HostIO}
+where imports.len == 1792, exports.len == 1792, deps.len == 1280, counts.len == 4, ids.len == 12288, marks.len == 4096 {
+    let mut m = module;
+    let mut name_at = at;
+    let mut name_size = size;
+    for step in 0..64 {
+        let mut entry = 256;
+        for e in 0..counts[1] {
+            pause();
+            if e < 256 and entry == 256 and exports[e * 7] == m and
+                same_text(pool,exports[e * 7 + 1],exports[e * 7 + 2],name_at,name_size) { entry = e; }
+        }
+        if entry >= 256 { return 0; }
+        let local_at = cell(exports,entry *% 7 +% 3);
+        let local_size = cell(exports,entry *% 7 +% 4);
+        let source = cell(exports,entry *% 7 +% 5) -% 1;
+        if source < 256 {
+            m = cell(deps,source *% 5 +% 4);
+            name_at = local_at;
+            name_size = local_size;
+        } else {
+            let mut found = 256;
+            for e in 0..counts[0] {
+                pause();
+                if e < 256 and imports[e * 7] == m and
+                    same_text(pool,imports[e * 7 + 1],imports[e * 7 + 2],local_at,local_size) { found = e; }
+            }
+            if found >= 256 { return declaration(text,pool,ids,marks,used,m,local_at,local_size); }
+            let d = cell(imports,found *% 7 +% 5);
+            if d >= 256 { return 0; }
+            m = cell(deps,d *% 5 +% 4);
+            name_at = cell(imports,found *% 7 +% 3);
+            name_size = cell(imports,found *% 7 +% 4);
+        }
+    }
+    0
+}
+
+// The first top-level declaration of a name represents the variable.
+// `text` holds the identifiers and `pool` the name to find.
+pub fn declaration(text: []u8, pool: []u8, ids: []u64, marks: []u8, used: u64, module: u64, at: u64, size: u64) -> u64 / {HostIO}
+where ids.len == 12288, marks.len == 4096 {
+    for i in 0..used {
+        pause();
+        if i < 4096 and ids[i * 3] == module and marks[i] & 2u8 != 0u8 and
+            same_spelling(text,ids[i * 3 + 1],ids[i * 3 + 2],pool,at,size) { return i +% 1; }
+    }
+    0
+}
+
+// A linked variable keeps its name unless another identifier with the
+// same spelling means something else. `fixed` marks the public names of
+// a library entry module. They keep their spelling.
+pub fn final_names(pool: []u8, ids: []u64, marks: []u8, targets: []u64, used: u64, fixed: []bool,
+    mut names: []u8, mut finals: []u64) -> u64 / {HostIO}
+where ids.len == 12288, marks.len == 4096, targets.len == 4096, fixed.len == 4096, finals.len == 8192, names.len == 8192 {
+    let mut filled = 0;
+    for pass in 0..2 {
+        for i in 0..used {
+            pause();
+            if i < 4096 and targets[i] == i +% 1 and fixed[i] == (pass == 0) {
+                let at = ids[i * 3 + 1];
+                let size = ids[i * 3 + 2];
+                let mut conflict = false;
+                for j in 0..used {
+                    pause();
+                    if j < 4096 and targets[j] != i +% 1 and same_text(pool,at,size,ids[j * 3 + 1],ids[j * 3 + 2]) {
+                        let other = targets[j] -% 1;
+                        if other >= 4096 { conflict = true; }
+                        else if finals[other * 2 + 1] == 1 { conflict = true; }
+                    }
+                }
+                finals[i * 2 + 1] = 1;
+                if conflict {
+                    if fixed[i] { return i +% 1; }
+                    let mut done = false;
+                    for version in 1..100 {
+                        if not done {
+                            pause();
+                            let start = filled;
+                            let mut p = raw(mut names,start,view(pool,at,size));
+                            p = byte(mut names,p,'$');
+                            if version > 9 { p = byte(mut names,p,48u8 +% u8(version / 10)); }
+                            p = byte(mut names,p,48u8 +% u8(version % 10));
+                            if p >= names.len or p <= start or p -% start > 64 { return i +% 1; }
+                            let candidate = view(names,start,p -% start);
+                            let mut free = true;
+                            for j in 0..used {
+                                pause();
+                                if j < 4096 {
+                                    let word = view(pool,ids[j * 3 + 1],ids[j * 3 + 2]);
+                                    if word.len <= 64 and candidate.len <= 64 and equal(word,candidate) { free = false; }
+                                    let a = finals[j * 2];
+                                    let b = finals[j * 2 + 1];
+                                    if b > 1 {
+                                        let word = view(names,a,b);
+                                        if word.len <= 64 and candidate.len <= 64 and equal(word,candidate) { free = false; }
+                                    }
+                                }
+                            }
+                            if free {
+                                finals[i * 2] = start;
+                                finals[i * 2 + 1] = p -% start;
+                                filled = p;
+                                done = true;
+                            }
+                        }
+                    }
+                    if not done { return i +% 1; }
+                }
+            }
+        }
+    }
+    0
+}

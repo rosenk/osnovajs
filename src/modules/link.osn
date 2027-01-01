@@ -1,0 +1,294 @@
+use diagnostics { CompileError, reject }
+use lexer { equal, lex }
+use numbers { peek, raw }
+use std/fail { Fail, Result, catch }
+use std/fs { read_all }
+use std/host { DiskError, HostIO, HostWait, pause }
+
+// Static linking of ES modules. Modules are evaluated once, depth first
+// in the order of their imports. All modules then share one scope, so an
+// import is another name for the exported variable itself. The linked
+// source is an ordinary program. Each module starts with a comment line
+// that holds byte 1 and the path. Diagnostics use it to find the file.
+
+fn mentions(s: []u8, word: []u8) -> bool / {HostIO} where word.len <= 64 {
+    for i in 0..s.len {
+        pause();
+        if s[i] == peek(word,0) and word.len <= s.len - i and equal(s[i..i + word.len],word) { return true; }
+    }
+    false
+}
+
+fn path_of(paths: []u8, sizes: []u64, m: u64) -> []u8 where paths.len == 8192, sizes.len == 32 {
+    if m < 32 { view(paths,m * 256,sizes[m]) } else { "" }
+}
+
+fn load(file: []u8, mut input: []u8) -> n: u64 / {HostIO, HostWait} where input.len == 4097 {
+    match catch { read_all(file,mut input) } {
+        Result::Ok(n) => n,
+        Result::Err(error) => 4098,
+    }
+}
+
+// Return zero when the program has no import and no re-export.
+pub fn link_modules(file: []u8, source: []u8, mut out: []u8) -> u64 / {HostIO, HostWait, Fail[CompileError]}
+where source.len <= 4096, file.len <= 255, out.len == 4097 {
+    if not mentions(source,"import") and not mentions(source,"from") { return 0; }
+    let mut pool = [20480]0u8;
+    let mut text = [20480]0u8;
+    let mut paths = [8192]0u8;
+    let mut sizes = [32]0;
+    let mut first = [33]0;
+    let mut last = [33]0;
+    let mut cursor = [32]0;
+    let mut stop = [32]0;
+    let mut asker = [32]0;
+    let mut stack = [32]0;
+    let mut order = [32]0;
+    let mut loaded = [32]false;
+    let mut entered = [32]false;
+    let mut imports = [1792]0;
+    let mut exports = [1792]0;
+    let mut deps = [1280]0;
+    let mut declared = [512]0;
+    let mut counts = [4]0;
+    let mut tokens = [32768]0u8;
+    let mut input = [4097]0u8;
+    let mut free = raw(mut pool,0,"default$dflt");
+    raw(mut text,0,"default$dflt");
+    raw(mut paths,0,file);
+    sizes[0] = file.len;
+    entered[0] = true;
+    let mut total = 1;
+    let mut ready = 0;
+    let mut depth = 1;
+    for step in 0..512 {
+        let level = depth -% 1;
+        if level < 32 {
+            pause();
+            let m = stack[level];
+            if m < 32 {
+                let path = path_of(paths,sizes,m);
+                if not loaded[m] {
+                    loaded[m] = true;
+                    let n = if m == 0 { raw(mut input,0,source) } else { load(path,mut input) };
+                    if n <= 4096 {
+                        let base = free;
+                        free = raw(mut pool,base,input[0..n]);
+                        raw(mut text,base,input[0..n]);
+                        if free >= pool.len { reject(path,"",0,"[capacity]: the modules exceed 20467 source bytes"); return 0; }
+                        first[m] = base;
+                        last[m] = free;
+                        for i in 0..n {
+                            pause();
+                            if input[i] == 1u8 { reject(path,input[0..n],i,"[syntax]: unsupported source byte"); }
+                        }
+                        if mentions(input[0..n],"$dflt") { reject(path,"",0,"[unsupported]: the name $dflt is reserved for a default export"); }
+                        let length = lex(path,input[0..n],mut tokens);
+                        cursor[m] = counts[2];
+                        module_items(path,pool,base,n,tokens[0..length],m,mut text,mut imports,mut exports,mut deps,mut declared,mut counts);
+                        stop[m] = counts[2];
+                    } else {
+                        let d = asker[m];
+                        if d < 256 { complain(pool,paths,sizes,first,last,deps[d * 5],deps[d * 5 + 3],
+                            if n == 4098 { "[syntax]: cannot read the imported module" } else { "[capacity]: sourceBytes capacity exceeded (4096)" }); }
+                        return 0;
+                    }
+                    if m == 0 and counts[2] == 0 { return 0; }
+                }
+                let d = cursor[m];
+                if d < stop[m] and d < 256 {
+                    cursor[m] = d + 1;
+                    let mut name = [256]0u8;
+                    let size = module_path(mut name,path,view(pool,deps[d * 5 + 1],deps[d * 5 + 2]));
+                    if size == 0 {
+                        complain(pool,paths,sizes,first,last,m,deps[d * 5 + 3],"[unsupported]: no contract describes this module");
+                        return 0;
+                    }
+                    let mut id = total;
+                    let label = view(name,0,size);
+                    for j in 0..32 { if j < total and label.len <= 256 and equal_path(path_of(paths,sizes,j),label) { id = j; } }
+                    if id < 32 {
+                        if id == total {
+                            raw(mut paths,id * 256,label);
+                            sizes[id] = size;
+                            asker[id] = d;
+                            total = id + 1;
+                        }
+                        deps[d * 5 + 4] = id;
+                        if not entered[id] and depth < 32 {
+                            entered[id] = true;
+                            stack[depth] = id;
+                            depth = depth + 1;
+                        }
+                    } else {
+                        complain(pool,paths,sizes,first,last,m,deps[d * 5 + 3],"[capacity]: at most 32 modules");
+                        return 0;
+                    }
+                } else {
+                    if ready < 32 { order[ready] = m; ready = ready + 1; }
+                    depth = level;
+                }
+            }
+        }
+    }
+    if depth != 0 { reject(file,"",0,"[capacity]: too many module dependencies"); return 0; }
+
+    let mut ids = [12288]0;
+    let mut marks = [4096]0u8;
+    let mut ends = [33]0;
+    let mut used = 0;
+    for m in 0..32 {
+        if m < total {
+            pause();
+            let a = first[m];
+            let b = last[m];
+            if a <= b and b - a <= 4096 {
+                used = module_names(path_of(paths,sizes,m),text,a,b - a,m,mut ids,mut marks,mut exports,declared,mut counts,used,mut ends);
+            }
+        }
+    }
+    let mut targets = [4096]0;
+    let mut fixed = [4096]false;
+    let mut resolved = [256]0;
+    for e in 0..counts[1] {
+        pause();
+        if e < 256 {
+            let m = exports[e * 7];
+            let at = exports[e * 7 + 1];
+            let size = exports[e * 7 + 2];
+            for other in 0..e {
+                pause();
+                if exports[other * 7] == m and same_text(pool,exports[other * 7 + 1],exports[other * 7 + 2],at,size) {
+                    let here = exports[e * 7 + 6];
+                    let there = exports[other * 7 + 6];
+                    complain(pool,paths,sizes,first,last,m,if here > there { here } else { there },"[syntax]: duplicate export");
+                }
+            }
+            if resolve_export(pool,text,imports,exports,deps,counts,ids,marks,used,m,at,size) == 0 {
+                complain(pool,paths,sizes,first,last,m,exports[e * 7 + 6],"[syntax]: this export has no declaration");
+            }
+        }
+    }
+    for e in 0..counts[0] {
+        pause();
+        if e < 256 {
+            let m = imports[e * 7];
+            let site = imports[e * 7 + 6];
+            let d = imports[e * 7 + 5];
+            let at = imports[e * 7 + 1];
+            let size = imports[e * 7 + 2];
+            for other in 0..e {
+                pause();
+                if imports[other * 7] == m and same_text(pool,imports[other * 7 + 1],imports[other * 7 + 2],at,size) {
+                    complain(pool,paths,sizes,first,last,m,site,"[syntax]: duplicate declaration of an imported name");
+                }
+            }
+            if declaration(text,pool,ids,marks,used,m,at,size) != 0 {
+                complain(pool,paths,sizes,first,last,m,site,"[syntax]: duplicate declaration of an imported name");
+            }
+            if d < 256 {
+                resolved[e] = resolve_export(pool,text,imports,exports,deps,counts,ids,marks,used,deps[d * 5 + 4],imports[e * 7 + 3],imports[e * 7 + 4]);
+            }
+            if resolved[e] == 0 { complain(pool,paths,sizes,first,last,m,site,"[syntax]: named import is absent from the source module"); }
+            for other in 0..e {
+                pause();
+                if imports[other * 7] == m and resolved[other] == resolved[e] {
+                    complain(pool,paths,sizes,first,last,m,site,"[unsupported]: two local names for one imported variable");
+                }
+            }
+            let owner = resolved[e] -% 1;
+            if owner < 4096 and ids[owner * 3] == m {
+                complain(pool,paths,sizes,first,last,m,site,"[unsupported]: two local names for one imported variable");
+            }
+        }
+    }
+    // Connect every spelling of a module variable to its declaration.
+    // Inner declarations with this spelling change together with it.
+    for i in 0..used {
+        pause();
+        if i < 4096 {
+            let m = ids[i * 3];
+            let at = ids[i * 3 + 1];
+            let size = ids[i * 3 + 2];
+            targets[i] = declaration(text,text,ids,marks,used,m,at,size);
+            for e in 0..counts[0] {
+                pause();
+                if e < 256 and imports[e * 7] == m and same_spelling(text,at,size,pool,imports[e * 7 + 1],imports[e * 7 + 2]) {
+                    targets[i] = resolved[e];
+                    if marks[i] & 8u8 != 0u8 and m < 32 {
+                        complain(pool,paths,sizes,first,last,m,at -% first[m],"[unsupported]: assignment to an imported variable");
+                    }
+                }
+            }
+        }
+    }
+    // Keep the exports of a library. A program has no reader for them.
+    let program = ends[32] == 1;
+    for e in 0..counts[3] {
+        pause();
+        if e < 256 and declared[e * 2] == 0 and not program {
+            let at = declared[e * 2 + 1];
+            let word = export_keyword(pool,at);
+            overwrite(mut text,word,"export");
+        }
+    }
+    if not program {
+        for e in 0..counts[1] {
+            pause();
+            if e < 256 and exports[e * 7] == 0 {
+                let i = declaration(text,pool,ids,marks,used,0,exports[e * 7 + 3],exports[e * 7 + 4]) -% 1;
+                // The clause of an export list is already blank here.
+                let plain = exports[e * 7 + 1] == exports[e * 7 + 3] and peek(text,exports[e * 7 + 1]) != ' ';
+                if i < 4096 and plain { fixed[i] = true; }
+                else { complain(pool,paths,sizes,first,last,0,exports[e * 7 + 6],"[unsupported]: this form of export in the main module"); }
+            }
+        }
+    }
+    let mut names = [8192]0u8;
+    let mut finals = [8192]0;
+    let clash = final_names(text,ids,marks,targets,used,fixed,mut names,mut finals) -% 1;
+    if clash < 4096 {
+        let m = ids[clash * 3];
+        if m < 32 { complain(pool,paths,sizes,first,last,m,ids[clash * 3 + 1] -% first[m],"[unsupported]: this name conflicts with another module"); }
+    }
+    let mut p = 0;
+    for step in 0..32 {
+        if step < ready and p <= 4096 {
+            pause();
+            let m = order[step];
+            if m < 32 {
+                p = raw(mut out,p,"//\x01");
+                p = raw(mut out,p,path_of(paths,sizes,m));
+                p = raw(mut out,p,"\n");
+                p = module_text(mut out,p,m,pool,text,first[m],last[m],ends[m],ids,marks,targets,used,names,finals);
+            }
+        }
+    }
+    if p > 4096 { reject(file,"",0,"[capacity]: linked source exceeds 4096 bytes"); }
+    p
+}
+
+fn equal_path(a: []u8, b: []u8) -> bool where b.len <= 256 {
+    if a.len != b.len { return false; }
+    for i in 0..b.len with same = true { same and peek(a,i) == b[i] }
+}
+
+fn complain(pool: []u8, paths: []u8, sizes: []u64, first: []u64, last: []u64, m: u64, site: u64, message: []u8)
+    -> unit / {HostIO, Fail[CompileError]}
+where paths.len == 8192, sizes.len == 32, first.len == 33, last.len == 33, pool.len == 20480 {
+    if m < 32 {
+        let s = view(pool,first[m],last[m] -% first[m]);
+        if s.len <= 65536 { refuse(path_of(paths,sizes,m),s,site,message); }
+    }
+}
+
+// The blank before a declaration held the keyword `export`.
+fn export_keyword(pool: []u8, at: u64) -> u64 / {HostIO} {
+    for j in 0..4096 {
+        pause();
+        let p = at -% j;
+        if p < at and p < pool.len and 6 <= pool.len - p and equal(pool[p..p + 6],"export") { return p; }
+    }
+    pool.len
+}

@@ -1,3 +1,4 @@
+use diagnostics { first_row, next_row, row_file, row_line }
 use lexer { equal }
 use fold { binding_name, closed_callee, scalar_op, simple_class, trunc_number }
 use numbers { byte, peek, raw, read_number }
@@ -30,8 +31,9 @@ fn io_call(mut buf: []u8, at: u64, id: u64, count: u64) -> u64 {
 }
 
 fn io_span(mut buf: []u8, at: u64, file: u64, row: u64, col: u64) -> u64 {
-    let p = location(mut buf,at,row,col);
-    if p < buf.len and p >= 12 and file <= 4294967295 { put_little_u32(mut buf,p - 12,file); }
+    let p = location(mut buf,at,row_line(row),col);
+    let index = file +% row_file(row);
+    if p < buf.len and p >= 12 and index <= 4294967295 { put_little_u32(mut buf,p - 12,index); }
     p
 }
 
@@ -150,7 +152,8 @@ where failure.len == 1, tree.len <= 65536, s.len <= 4096, buf.len == 917504 {
         if patched > p { return 0; }
     } else { return 0; }
     pause();
-    p = name(mut buf,p,file);
+    pause();
+    p = source_names(mut buf,p,file,s,patched_lib[start..end],ids[10]);
     pause();
     raw(mut buf,p,patched_lib[end..patched_lib.len])
 }
@@ -555,10 +558,12 @@ where table.len == 4, functions.len == 262144, ids.len == 35, tree.len <= 65536,
             let a = node_start(tree,i);
             let b = node_end(tree,i);
             let key = spelling(s,tree,i);
-            let mut row = 1;
+            let mut row = first_row(s);
             let mut line = 0;
             if a <= s.len {
-                for j in 0..a { if s[j] == 10u8 { row = row +% 1; line = j + 1; } }
+                pause();
+                for j in 0..a { if s[j] == 10u8 { row = next_row(s,j,row); line = j + 1; } }
+                pause();
             }
             let col = a -% line +% 1;
             let id = if frame == 0 and walking == 0 { base +% i } else { base +% fresh };

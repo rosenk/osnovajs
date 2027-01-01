@@ -1,0 +1,62 @@
+use numbers { byte, raw }
+use std/host { HostIO, pause }
+
+// Copy one module without its import and export clauses. Lines keep
+// their numbers. Identifiers of linked variables get the final name.
+fn module_text(mut out: []u8, start: u64, module: u64, pool: []u8, text: []u8, from: u64, to: u64, stop: u64, ids: []u64,
+    marks: []u8, targets: []u64, used: u64, names: []u8, finals: []u64) -> u64 / {HostIO}
+where ids.len == 12288, marks.len == 4096, targets.len == 4096, finals.len == 8192 {
+    let mut p = start;
+    let mut next = used;
+    for j in 0..used {
+        pause();
+        let i = used -% 1 -% j;
+        if i < 4096 and ids[i * 3] == module { next = i; }
+    }
+    let mut skip = from;
+    let mut line = start;
+    let mut erased = false;
+    for at in from..to {
+        pause();
+        if at == stop and stop > from { p = byte(mut out,p,';'); }
+        let prior = next;
+        if prior < 4096 and prior < used and ids[prior * 3 + 1] < at { next = prior + 1; }
+        let i = next;
+        if at < text.len and at < pool.len and at >= skip {
+            let c = text[at];
+            if c != pool[at] { erased = true; }
+            let target = if i < 4096 and i < used and ids[i * 3 + 1] == at { targets[i] -% 1 } else { 4096 };
+            if i < 4096 and target < 4096 {
+                let size = ids[i * 3 + 2];
+                let word_at = ids[target * 3 + 1];
+                let word_size = ids[target * 3 + 2];
+                let new_at = finals[target * 2];
+                let new_size = finals[target * 2 + 1];
+                let old = view(text,at,size);
+                let same = new_size <= 1 and same_spelling(text,at,size,text,word_at,word_size);
+                if marks[i] & 4u8 != 0u8 and not same {
+                    p = raw(mut out,p,old);
+                    p = raw(mut out,p,": ");
+                }
+                if new_size > 1 { p = raw(mut out,p,view(names,new_at,new_size)); }
+                else { p = raw(mut out,p,view(text,word_at,word_size)); }
+                skip = at +% size;
+            } else {
+                if c == 10u8 {
+                    // Do not keep the blanks of an erased clause.
+                    if erased {
+                        for j in 0..256 {
+                            let q = p -% 1;
+                            if p > line and q < out.len and out[q] == ' ' { p = q; }
+                        }
+                    }
+                    erased = false;
+                }
+                p = byte(mut out,p,c);
+                if c == 10u8 { line = p; }
+            }
+        }
+    }
+    if stop == to and stop > from { p = byte(mut out,p,';'); }
+    byte(mut out,p,10u8)
+}

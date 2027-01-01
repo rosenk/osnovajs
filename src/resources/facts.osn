@@ -1,0 +1,128 @@
+use numbers { peek }
+use syntax { node_end, node_start, subtree }
+
+// One table of words holds all facts about a module. Each syntax node
+// has eight words. The other regions start at the offsets below.
+const PARENT:u64 = 0;
+const TYPE:u64 = 1;
+const DECL:u64 = 2;
+const OWNER:u64 = 3;
+const TAG:u64 = 4;
+const VALUE:u64 = 5;
+const MODE:u64 = 6;
+const RESULT:u64 = 7;
+
+const COUNTS:u64 = 32768;
+const ERROR:u64 = 32768;
+const ERROR_AT:u64 = 32769;
+const CHANGED:u64 = 32770;
+const OPS:u64 = 32771;
+const CONSTANTS:u64 = 32772;
+const RESOURCES:u64 = 32773;
+const RECORDS:u64 = 32774;
+const VARS:u64 = 32775;
+const CLOSERS:u64 = 32776;
+const FRAMES:u64 = 32777;
+const ARRAYS:u64 = 32778;
+const POSITION:u64 = 32779;
+const SERIAL:u64 = 32780;
+const PATH:u64 = 32781;
+const DEPTH:u64 = 32782;
+const STEPS:u64 = 32784;
+const CONTRACT:u64 = 32826;
+const ARGUMENTS:u64 = 32832;
+const OP:u64 = 32896;
+const CONSTANT:u64 = 34000;
+const RESOURCE:u64 = 34400;
+const RECORD:u64 = 34432;
+const FRAME:u64 = 35200;
+const LINE:u64 = 35600;
+const VAR:u64 = 43800;
+const CLOSER:u64 = 60200;
+const FACTS:u64 = 68400;
+
+// Types of values. Enumerations of Core start at 16: first the resources
+// of the contract, then the records of the module.
+const NUMBER:u64 = 1;
+const BOOLEAN:u64 = 2;
+const FLOATS:u64 = 3;
+const CONTEXT:u64 = 4;
+const NOTHING:u64 = 5;
+const FUNCTION:u64 = 6;
+const LIST:u64 = 7;
+const LINEAR:u64 = 16;
+
+fn at(g: []u64, i: u64) -> u64 { if i < g.len { g[i] } else { 0 } }
+
+fn put(mut g: []u64, i: u64, x: u64) -> unit { if i < g.len { g[i] = x; } }
+
+fn fact(g: []u64, node: u64, field: u64) -> u64 { if node < 4096 { at(g,node *% 8 +% field) } else { 0 } }
+
+fn note(mut g: []u64, node: u64, field: u64, x: u64) -> unit { if node < 4096 { put(mut g,node *% 8 +% field,x); } }
+
+fn grow(mut g: []u64, counter: u64) -> u64 {
+    let n = at(g,counter);
+    put(mut g,counter,n +% 1);
+    n
+}
+
+// Keep the first error. The caller reports it at its syntax node.
+fn stop(mut g: []u64, node: u64, code: u64) -> unit {
+    if at(g,ERROR) == 0 { put(mut g,ERROR,code); put(mut g,ERROR_AT,node); }
+}
+
+// A later fact can confirm a type and cannot change it.
+fn learn(mut g: []u64, node: u64, field: u64, t: u64) -> unit {
+    let old = fact(g,node,field);
+    if t != 0 and old == 0 { note(mut g,node,field,t); put(mut g,CHANGED,1); }
+    else if t != 0 and old != t { stop(mut g,node,2); }
+}
+
+fn kind(tree: []u8, i: u64) -> u8 { if i < 4096 { peek(tree,i *% 16) } else { 0u8 } }
+
+fn children(tree: []u8, i: u64) -> u64 {
+    let first = subtree(tree,i);
+    let mut cursor = i;
+    let mut n = 0;
+    for j in 0..20 {
+        if cursor > first and cursor <= i { n = n +% 1; cursor = subtree(tree,cursor -% 1); }
+    }
+    n
+}
+
+fn child(tree: []u8, i: u64, k: u64) -> u64 {
+    let n = children(tree,i);
+    let mut cursor = i;
+    for j in 0..20 { if j +% k +% 1 < n { cursor = subtree(tree,cursor -% 1); } }
+    if k < n { cursor -% 1 } else { 4096 }
+}
+
+// Remove parentheses.
+fn inner(tree: []u8, i: u64) -> u64 {
+    let mut node = i;
+    for j in 0..16 { if kind(tree,node) == 11u8 { node = node -% 1; } }
+    node
+}
+
+// Pack the characters between two nodes without blanks and comments.
+// More than four characters give a number that is not an operator.
+fn between(s: []u8, a: u64, b: u64) -> u64 {
+    let mut word = 0;
+    let mut comment = 0u8;
+    for j in 0..4096 {
+        let p = a +% j;
+        if p >= a and p < b {
+            let c = peek(s,p);
+            let d = peek(s,p +% 1);
+            if comment == 1u8 { if c == 10u8 { comment = 0u8; } }
+            else if comment == 2u8 { if c == '*' and d == '/' { comment = 3u8; } }
+            else if comment == 3u8 { comment = 0u8; }
+            else if c == '/' and d == '/' { comment = 1u8; }
+            else if c == '/' and d == '*' { comment = 2u8; }
+            else if c > 32u8 { word = if word < 16777216 { word *% 256 +% u64(c) } else { 1099511627776 }; }
+        }
+    }
+    word
+}
+
+fn gap(s: []u8, tree: []u8, a: u64, b: u64) -> u64 { between(s,node_end(tree,a),node_start(tree,b)) }

@@ -9,9 +9,9 @@ aspect examples passed failed unsupported
 08-typed-arrays 6 4 1 1
 09-missing-values 7 2 2 3
 10-folding 5 1 1 3
-11-modules 6 1 0 5
-12-environment 6 2 1 3
-13-ownership 9 0 5 4
+11-modules 6 6 0 0
+12-environment 6 3 0 3
+13-ownership 9 9 0 0
 14-budget 2 0 0 2
 15-dynamic 8 5 1 2
 16-input 20 16 0 4
@@ -21,22 +21,20 @@ aspect examples passed failed unsupported
 20-collections 15 6 0 9
 21-simulation 8 8 0 0
 22-patterns 10 2 1 7
-total 204 122 21 61
-runtime 98 61 2 35
+total 204 137 15 52
+runtime 98 65 2 31
 open 0 0 0 0
-decided 204 122 21 61
+decided 204 137 15 52
 failures by first mismatch
 0 wrong output
-14 wrong tool
+9 wrong tool
 5 wrong code
-2 wrong location
+1 wrong location
 unsupported by diagnostic
 6 indexed read
 5 cannot compile call to `push()`
-5 function call
-4 import declaration
+4 function call
 3 binary expression
-3 cannot compile call to `createBuffer()`
 3 cannot compile call to `isInteger()`
 2 array literal
 2 cannot compile call to `find()`
@@ -46,7 +44,6 @@ unsupported by diagnostic
 2 try statement
 1 arrow function
 1 assignment
-1 cannot compile call to `createTexture()`
 1 cannot compile call to `filter()`
 1 cannot compile call to `join()`
 1 cannot compile call to `log()`
@@ -66,7 +63,6 @@ unsupported by diagnostic
 1 while statement
 runtime unsupported by diagnostic
 5 indexed read
-3 cannot compile call to `createBuffer()`
 3 cannot compile call to `isInteger()`
 3 cannot compile call to `push()`
 2 array literal
@@ -75,7 +71,6 @@ runtime unsupported by diagnostic
 2 cannot compile call to `slice()`
 2 constructor call
 1 assignment
-1 cannot compile call to `createTexture()`
 1 cannot compile call to `filter()`
 1 cannot compile call to `join()`
 1 cannot compile call to `sort()`
@@ -120,24 +115,9 @@ failed 10-folding/loop-that-never-ends.mjs — wrong code (expected A4): osnovaj
 unsupported 10-folding/sine-table.mjs — osnovajs unsupported at tests/conformance/10-folding/sine-table.mjs:8 — cannot compile call to `sin()`
 unsupported 10-folding/table-then-unknown-input.mjs — osnovajs unsupported at tests/conformance/10-folding/table-then-unknown-input.mjs:4 — constructor call
 unsupported 10-folding/text-built-in-a-loop.mjs — osnovajs unsupported at tests/conformance/10-folding/text-built-in-a-loop.mjs:5 — template literal
-unsupported 11-modules/cycle/main.mjs — osnovajs unsupported at tests/conformance/11-modules/cycle/main.mjs:5 — import declaration
-unsupported 11-modules/default-export/main.mjs — osnovajs unsupported at tests/conformance/11-modules/default-export/main.mjs:5 — function call
-unsupported 11-modules/live-binding/main.mjs — osnovajs unsupported at tests/conformance/11-modules/live-binding/main.mjs:6 — import declaration
-unsupported 11-modules/named-import/main.mjs — osnovajs unsupported at tests/conformance/11-modules/named-import/main.mjs:4 — import declaration
-unsupported 11-modules/same-name-in-two-modules/main.mjs — osnovajs unsupported at tests/conformance/11-modules/same-name-in-two-modules/main.mjs:5 — import declaration
 unsupported 12-environment/clock.mjs — osnovajs unsupported at tests/conformance/12-environment/clock.mjs:7 — cannot compile call to `now()`
-failed 12-environment/module-without-contract.mjs — wrong location (expected tests/conformance/12-environment/module-without-contract.mjs:[4]): osnovajs unsupported at tests/conformance/12-environment/module-without-contract.mjs:5 — cannot compile call to `existsSync()`
 unsupported 12-environment/random.mjs — osnovajs unsupported at tests/conformance/12-environment/random.mjs:7 — cannot compile call to `random()`
 unsupported 12-environment/timer-runs-after-the-loop.mjs — osnovajs unsupported at tests/conformance/12-environment/timer-runs-after-the-loop.mjs:9 — cannot compile call to `push()`
-unsupported 13-ownership/borrowed-twice.mjs — osnovajs unsupported at tests/conformance/13-ownership/borrowed-twice.mjs:6 — cannot compile call to `createBuffer()`
-failed 13-ownership/buffer-not-released.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/13-ownership/buffer-not-released.mjs:6 — cannot compile call to `createBuffer()`
-unsupported 13-ownership/buffer-released.mjs — osnovajs unsupported at tests/conformance/13-ownership/buffer-released.mjs:5 — cannot compile call to `createBuffer()`
-unsupported 13-ownership/other-names.mjs — osnovajs unsupported at tests/conformance/13-ownership/other-names.mjs:6 — cannot compile call to `createBuffer()`
-failed 13-ownership/released-on-one-path.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/13-ownership/released-on-one-path.mjs:6 — cannot compile call to `createBuffer()`
-failed 13-ownership/released-twice.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/13-ownership/released-twice.mjs:5 — cannot compile call to `createBuffer()`
-failed 13-ownership/stored-and-still-used.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/13-ownership/stored-and-still-used.mjs:6 — cannot compile call to `createBuffer()`
-unsupported 13-ownership/texture-released.mjs — osnovajs unsupported at tests/conformance/13-ownership/texture-released.mjs:7 — cannot compile call to `createTexture()`
-failed 13-ownership/used-after-release.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/13-ownership/used-after-release.mjs:6 — cannot compile call to `createBuffer()`
 unsupported 14-budget/long-closed-loop.mjs — osnovajs unsupported at tests/conformance/14-budget/long-closed-loop.mjs:6 — binary expression
 unsupported 14-budget/work-follows-the-input.mjs — osnovajs unsupported at tests/conformance/14-budget/work-follows-the-input.mjs:7 — indexed read
 failed 15-dynamic/delete-field.mjs — wrong location (expected tests/conformance/15-dynamic/delete-field.mjs:[5]): osnovajs unsupported at tests/conformance/15-dynamic/delete-field.mjs:4 — record literal

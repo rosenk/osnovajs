@@ -1,0 +1,203 @@
+use numbers { byte }
+use std/host { HostIO, pause }
+use syntax { node_start, spelling }
+
+// Append parts of a Core package. POSITION is the next free byte.
+fn emit(mut buf: []u8, mut g: []u64, x: u8) -> unit {
+    let p = byte(mut buf,at(g,POSITION),x);
+    put(mut g,POSITION,p);
+}
+
+fn emit_int(mut buf: []u8, mut g: []u64, x: u64) -> unit {
+    for j in 0..4 { emit(mut buf,mut g,u8(x >> j * 8 & 255)); }
+}
+
+fn emit_word(mut buf: []u8, mut g: []u64, x: u64) -> unit {
+    for j in 0..8 { emit(mut buf,mut g,u8(x >> j * 8 & 255)); }
+}
+
+fn emit_zeros(mut buf: []u8, mut g: []u64, n: u64) -> unit where n <= 256 {
+    for j in 0..n { emit(mut buf,mut g,0); }
+}
+
+fn emit_name(mut buf: []u8, mut g: []u64, text: []u8) -> unit {
+    if text.len > 256 { put(mut g,POSITION,buf.len); return; }
+    emit_word(mut buf,mut g,text.len);
+    for i in 0..text.len { emit(mut buf,mut g,text[i]); }
+}
+
+// A location in a linked program also holds the index of its module.
+fn emit_place(mut buf: []u8, mut g: []u64, start: u64) -> unit {
+    let row = at(g,LINE +% start *% 2);
+    emit_int(mut buf,mut g,row / 1048576);
+    emit_int(mut buf,mut g,row % 1048576);
+    emit_int(mut buf,mut g,at(g,LINE +% start *% 2 +% 1));
+}
+
+fn emit_span(tree: []u8, mut buf: []u8, mut g: []u64, node: u64) -> unit { emit_place(mut buf,mut g,node_start(tree,node)); }
+
+// Borrowed arguments have a region parameter for each level of memory.
+fn emit_type(mut buf: []u8, mut g: []u64, t: u64, borrowed: bool, area: u64) -> u64 {
+    if t == NUMBER { emit(mut buf,mut g,3); emit(mut buf,mut g,1); return area; }
+    if t == BOOLEAN { emit(mut buf,mut g,1); return area; }
+    if t != FLOATS and t < LINEAR { emit(mut buf,mut g,0); return area; }
+    let mut next = area;
+    if t == FLOATS or borrowed {
+        emit(mut buf,mut g,7);
+        emit(mut buf,mut g,3);
+        emit(mut buf,mut g,3);
+        emit_word(mut buf,mut g,next);
+        next = next +% 1;
+    }
+    if t == FLOATS {
+        emit(mut buf,mut g,7);
+        emit(mut buf,mut g,2);
+        emit(mut buf,mut g,3);
+        emit_word(mut buf,mut g,next);
+        emit(mut buf,mut g,3);
+        emit(mut buf,mut g,0);
+        return next +% 1;
+    }
+    emit(mut buf,mut g,8);
+    emit_word(mut buf,mut g,t -% LINEAR);
+    emit_word(mut buf,mut g,0);
+    next
+}
+
+fn emit_regions(mut buf: []u8, mut g: []u64, n: u64) -> unit / {HostIO} {
+    emit_word(mut buf,mut g,n);
+    for j in 0..32 { if j < n { emit_name(mut buf,mut g,"r"); emit(mut buf,mut g,1); } }
+}
+
+// A variable has eight words: start and length of its name, state words
+// for its owner, the node that creates it, and its type.
+const MOVED:u64 = 2;
+const PARTS:u64 = 3;
+const ORIGIN:u64 = 4;
+const BORROWED:u64 = 5;
+const THEN:u64 = 6;
+const KIND:u64 = 7;
+
+fn variable(mut g: []u64, start: u64, length: u64, origin: u64, t: u64) -> u64 {
+    let v = at(g,VARS);
+    if v >= 2048 { stop(mut g,origin,11); return 0; }
+    put(mut g,VARS,v +% 1);
+    let entry = VAR +% v *% 8;
+    for j in 0..8 { put(mut g,entry +% j,0); }
+    put(mut g,entry,start);
+    put(mut g,entry +% 1,length);
+    put(mut g,entry +% ORIGIN,origin);
+    put(mut g,entry +% KIND,t);
+    v
+}
+
+fn state(g: []u64, v: u64, field: u64) -> u64 { if v < 2048 { at(g,VAR +% v *% 8 +% field) } else { 0 } }
+
+fn change(mut g: []u64, v: u64, field: u64, x: u64) -> unit { if v < 2048 { put(mut g,VAR +% v *% 8 +% field,x); } }
+
+fn named_variable(s: []u8, tree: []u8, mut g: []u64, name: u64, origin: u64, t: u64) -> u64 {
+    variable(mut g,node_start(tree,name),spelling(s,tree,name).len,origin,t)
+}
+
+// The result of an initializer takes the name of its binding.
+fn result_variable(s: []u8, tree: []u8, mut g: []u64, i: u64) -> u64 {
+    let p = fact(g,i,PARENT);
+    let t = fact(g,i,TYPE);
+    if kind(tree,p) == 24u8 { named_variable(s,tree,mut g,child(tree,p,0),i,t) } else { variable(mut g,0,0,i,t) }
+}
+
+// Atoms: 1 a variable, 2 the bits of a number, 3 a boolean, 4 undefined.
+fn emit_atom(mut buf: []u8, mut g: []u64, tag: u64, x: u64) -> unit {
+    if tag == 1 { emit(mut buf,mut g,0); emit_int(mut buf,mut g,x); }
+    else if tag == 2 { emit(mut buf,mut g,3); emit_word(mut buf,mut g,x); emit(mut buf,mut g,1); }
+    else if tag == 3 { emit(mut buf,mut g,4); emit(mut buf,mut g,u8(x & 1)); }
+    else { emit(mut buf,mut g,5); }
+}
+
+fn emit_value(tree: []u8, mut buf: []u8, mut g: []u64, tag: u64, x: u64, node: u64) -> unit {
+    emit(mut buf,mut g,0);
+    emit_atom(mut buf,mut g,tag,x);
+    emit_span(tree,mut buf,mut g,node);
+}
+
+// Nested Core expressions close in reverse order. A closer holds its
+// form: 1 a location, 2 an arm with its match, 3 an open conditional.
+fn close_later(mut g: []u64, form: u64, node: u64, a: u64, b: u64) -> unit {
+    let n = at(g,CLOSERS);
+    if n >= 2048 { stop(mut g,node,11); return; }
+    put(mut g,CLOSERS,n +% 1);
+    let entry = CLOSER +% n *% 4;
+    put(mut g,entry,form);
+    put(mut g,entry +% 1,node);
+    put(mut g,entry +% 2,a);
+    put(mut g,entry +% 3,b);
+}
+
+fn close_to(tree: []u8, mut buf: []u8, mut g: []u64, mark: u64) -> unit / {HostIO} {
+    for j in 0..2048 {
+        pause();
+        let n = at(g,CLOSERS);
+        if n > mark {
+            pause();
+            put(mut g,CLOSERS,n -% 1);
+            let entry = CLOSER +% (n -% 1) *% 4;
+            let form = at(g,entry);
+            let node = at(g,entry +% 1);
+            if form == 3 { settle(tree,mut buf,mut g,node,at(g,entry +% 2),at(g,entry +% 3)); }
+            else {
+                emit_span(tree,mut buf,mut g,node);
+                if form == 2 { emit_span(tree,mut buf,mut g,node); }
+            }
+        }
+    }
+}
+
+fn let_open(mut buf: []u8, mut g: []u64, v: u64, node: u64) -> unit {
+    emit(mut buf,mut g,1);
+    emit_int(mut buf,mut g,v);
+    close_later(mut g,1,node,0,0);
+}
+
+// Close a conditional. When only one branch consumes an owner, Osnova
+// reports the location of the conditional. Use the location where the
+// owner begins, because the missing release belongs to this owner.
+fn settle(tree: []u8, mut buf: []u8, mut g: []u64, node: u64, count: u64, serial: u64) -> unit / {HostIO} {
+    let depth = at(g,DEPTH) -% 1;
+    put(mut g,DEPTH,depth);
+    let mut site = node;
+    for v in 0..2048 {
+        pause();
+        if v < count {
+            pause();
+            let first = state(g,v,THEN) >> depth % 64 & 1 == 1;
+            let second = state(g,v,MOVED) >= serial;
+            if first != second and site == node { site = state(g,v,ORIGIN); }
+            if first and not second { change(mut g,v,MOVED,at(g,SERIAL)); }
+            if first or second { change(mut g,v,PARTS,0); }
+        }
+    }
+    emit_span(tree,mut buf,mut g,site);
+}
+
+fn next_branch(mut g: []u64) -> u64 {
+    let n = at(g,SERIAL) +% 1;
+    put(mut g,SERIAL,n);
+    n
+}
+
+// The second branch starts with the owners that existed before the first.
+fn restore(mut g: []u64, count: u64, serial: u64) -> unit / {HostIO} {
+    let bit = 1 << (at(g,DEPTH) -% 1) % 64;
+    for v in 0..2048 {
+        pause();
+        if v < count {
+            pause();
+            let old = state(g,v,THEN);
+            if state(g,v,MOVED) >= serial {
+                change(mut g,v,THEN,old | bit);
+                change(mut g,v,MOVED,0);
+                change(mut g,v,PARTS,0);
+            } else if old & bit != 0 { change(mut g,v,THEN,old ^ bit); }
+        }
+    }
+}

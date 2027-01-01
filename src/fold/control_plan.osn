@@ -9,7 +9,7 @@ fn foldable_node(k: u8) -> bool {
     k == 16u8 or k == 37u8 or k == 38u8 or k == 63u8 or k == 17u8 or k == 19u8 or k == 22u8 or k == 25u8 or k == 33u8 or
     k == 18u8 or k == 21u8 or k == 23u8 or k == 24u8 or k == 26u8 or k == 27u8 or
     k == 29u8 or k == 30u8 or k == 32u8 or k == 47u8 or k == 48u8 or k == 50u8 or
-    k == 52u8 or k == 53u8
+    k == 52u8 or k == 53u8 or k == 31u8
 }
 
 // Postorder stores a for-loop's update before its body. The control
@@ -51,6 +51,14 @@ where tree.len <= 65536, next.len == 4096, yes.len == 4096, no.len == 4096 {
                         next[prev] = i;
                     } else { valid = false; }
                 }
+            } else if k == 31u8 {
+                // Visit one arm. The parent reads the value of the arm it selected.
+                let test = subtree(tree,prev) -% 1;
+                if prev < i and test < prev and subtree(tree,test) == f and yes[test] == 0 and next[prev] == 0 {
+                    yes[test] = test + 1;
+                    no[test] = prev + 1;
+                    next[prev] = i;
+                } else { valid = false; }
             } else if k == 52u8 or k == 53u8 {
                 // Abrupt completion overrides both arm and block fallthrough.
                 next[i] = 0;

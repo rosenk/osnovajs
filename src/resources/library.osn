@@ -1,0 +1,259 @@
+use diagnostics { CompileError, first_row, linked, marker_path, next_row, reject }
+use lower { missing_rule }
+use numbers { decimal, peek, raw }
+use syntax { node_start, spelling }
+use std/fail { Fail }
+use std/host { HostIO, pause }
+
+// Translate a module whose exported functions use the context of an
+// environment contract. The package is a library: each operation of the
+// contract is an operation of one Core effect, and the caller handles it.
+// Resources are linear. Osnova checks that each owner is consumed once.
+
+fn message(code: u64) -> []u8 {
+    if code == 1 { return "[infer]: document the type of this parameter"; }
+    if code == 2 { return "[infer]: this value has more than one type"; }
+    if code == 3 { return "[infer]: the type of this expression is not known"; }
+    if code == 4 { return "[unsupported]: this name has no declaration in the module"; }
+    if code == 5 { return "[unsupported]: the WebGL contract does not contain this name"; }
+    if code == 6 { return "[unsupported]: recursive call"; }
+    if code == 7 { return "[unsupported]: a branch that returns only in some cases"; }
+    if code == 8 { return "[unsupported]: operator"; }
+    if code == 9 { return "[unsupported]: record without a GPU resource"; }
+    if code == 10 { return "[unsupported]: a module array supports only push"; }
+    if code == 11 { return "[capacity]: GPU library capacity exceeded"; }
+    if code == 12 { return "[unsupported]: statement after return"; }
+    if code == 13 { return "[unsupported]: this function can end without a value"; }
+    if code == 14 { return "[unsupported]: read before the declaration"; }
+    if code == 15 { return "[syntax]: duplicate declaration"; }
+    if code == 16 { return "[unsupported]: different number of arguments"; }
+    if code == 17 { return "[unsupported]: module statement"; }
+    if code == 19 { return "[unsupported]: a function with two WebGL contexts"; }
+    if code == 20 { return "[unsupported]: a module array without GPU resources"; }
+    if code == 21 { return "[unsupported]: var declaration"; }
+    if code == 22 { return "[unsupported]: return in the second branch only"; }
+    let label = if code > 100 and code < 356 { missing_rule(u8(code - 100)) } else { "" };
+    if label.len > 0 { label } else { "[unsupported]: expression" }
+}
+
+fn locations(s: []u8, mut g: []u64) -> unit {
+    let mut row = first_row(s);
+    let mut column = 1;
+    for i in 0..s.len {
+        put(mut g,LINE +% i *% 2,row);
+        put(mut g,LINE +% i *% 2 +% 1,column);
+        if s[i] == 10u8 { row = next_row(s,i,row); column = 1; } else { column = column +% 1; }
+    }
+}
+
+fn emit_enum_name(text: []u8, mut buf: []u8, mut g: []u64, j: u64) -> unit {
+    let resources = at(g,RESOURCES);
+    let entry = RESOURCE +% j *% 2;
+    if j < resources { emit_name(mut buf,mut g,part(text,at(g,entry),at(g,entry +% 1))); return; }
+    let mut digits = [20]0u8;
+    let first = decimal(mut digits,j -% resources +% 1);
+    let mut label = [32]0u8;
+    let start = raw(mut label,0,"Record");
+    let size = raw(mut label,start,digits[first..20]);
+    emit_name(mut buf,mut g,part(label,0,size));
+}
+
+fn emit_enums(s: []u8, tree: []u8, text: []u8, mut buf: []u8, mut g: []u64) -> unit / {HostIO} {
+    let resources = at(g,RESOURCES);
+    let records = at(g,RECORDS);
+    emit_word(mut buf,mut g,resources +% records);
+    for j in 0..48 {
+        pause();
+        if j < resources +% records {
+            let entry = if j < resources { RESOURCE +% j *% 2 } else { RECORD +% (j -% resources) *% 20 };
+            emit(mut buf,mut g,0);
+            emit_enum_name(text,mut buf,mut g,j);
+            emit_word(mut buf,mut g,0);
+            // The bound of a linear type forbids copies and discards.
+            emit(mut buf,mut g,0);
+            emit(mut buf,mut g,3);
+            emit_word(mut buf,mut g,1);
+            emit_enum_name(text,mut buf,mut g,j);
+            let count = if j < resources { 1 } else { at(g,entry) };
+            emit_word(mut buf,mut g,count);
+            if j < resources { emit(mut buf,mut g,2); emit(mut buf,mut g,32); emit(mut buf,mut g,0); }
+            else { for f in 0..8 { if f < count { emit_type(mut buf,mut g,at(g,entry +% 3 +% f *% 2),false,0); } } }
+            emit_word(mut buf,mut g,count);
+            for f in 0..8 {
+                pause();
+                if f < count {
+                    let v = if j < resources { variable(mut g,0,0,0,0) } else { named_variable(s,tree,mut g,at(g,entry +% 2 +% f *% 2),0,0) };
+                    emit_int(mut buf,mut g,v);
+                }
+            }
+            emit_word(mut buf,mut g,0);
+            emit_place(mut buf,mut g,if j < resources { 0 } else { node_start(tree,at(g,entry +% 1)) });
+        }
+    }
+}
+
+fn emit_operation(mut buf: []u8, mut g: []u64, name: []u8, entry: u64) -> unit / {HostIO} {
+    emit_name(mut buf,mut g,name);
+    let count = at(g,entry +% 3);
+    let moves = at(g,entry +% 4);
+    let mut regions = 0;
+    for j in 0..8 {
+        pause();
+        let t = at(g,entry +% 5 +% j);
+        if j < count and t == FLOATS { regions = regions +% 2; }
+        if j < count and t >= LINEAR and moves >> j & 1 == 0 { regions = regions +% 1; }
+    }
+    emit_regions(mut buf,mut g,regions);
+    emit_word(mut buf,mut g,count);
+    let mut area = 0;
+    for j in 0..8 {
+        pause();
+        if j < count { area = emit_type(mut buf,mut g,at(g,entry +% 5 +% j),moves >> j & 1 == 0,area); }
+    }
+    emit_word(mut buf,mut g,count);
+    for j in 0..8 { if j < count { let v = variable(mut g,0,0,0,0); emit_int(mut buf,mut g,v); } }
+    emit_type(mut buf,mut g,at(g,entry +% 2),false,0);
+    emit_zeros(mut buf,mut g,17);
+}
+
+// Each module array is a second effect. Its `push` consumes the owner,
+// so the signature of a function shows where the resource goes.
+fn emit_effects(s: []u8, tree: []u8, text: []u8, mut buf: []u8, mut g: []u64) -> unit / {HostIO} {
+    let arrays = at(g,ARRAYS);
+    emit_word(mut buf,mut g,arrays +% 1);
+    emit_name(mut buf,mut g,part(text,at(g,CONTRACT +% 2),at(g,CONTRACT +% 3)));
+    emit_word(mut buf,mut g,0);
+    emit(mut buf,mut g,1);
+    emit_word(mut buf,mut g,at(g,OPS));
+    for j in 0..64 {
+        pause();
+        let entry = OP +% j *% 16;
+        if j < at(g,OPS) { emit_operation(mut buf,mut g,part(text,at(g,entry),at(g,entry +% 1)),entry); }
+    }
+    emit_place(mut buf,mut g,0);
+    for j in 0..32 {
+        pause();
+        if j < arrays {
+            for d in 0..4096 {
+                pause();
+                if kind(tree,d) == 8u8 and fact(g,d,TYPE) == LIST and fact(g,d,VALUE) == j +% 1 {
+                    emit_name(mut buf,mut g,spelling(s,tree,d));
+                    emit_word(mut buf,mut g,0);
+                    emit(mut buf,mut g,1);
+                    emit_word(mut buf,mut g,1);
+                    let entry = ARGUMENTS;
+                    put(mut g,entry +% 2,NOTHING);
+                    put(mut g,entry +% 3,1);
+                    put(mut g,entry +% 4,1);
+                    put(mut g,entry +% 5,fact(g,d,RESULT));
+                    emit_operation(mut buf,mut g,"push",entry);
+                    emit_span(tree,mut buf,mut g,d);
+                }
+            }
+        }
+    }
+}
+
+fn emit_sources(file: []u8, s: []u8, mut buf: []u8, mut g: []u64) -> unit / {HostIO} {
+    if not linked(s) { emit_word(mut buf,mut g,1); emit_name(mut buf,mut g,file); return; }
+    for pass in 0..2 {
+        pause();
+        let mut count = 0;
+        for i in 0..s.len {
+            pause();
+            if i == 0 or s[i - 1] == 10u8 {
+                let mut path = [256]0u8;
+                let size = marker_path(mut path,s,i);
+                if size > 0 and size <= path.len {
+                    count = count +% 1;
+                    if pass == 1 { emit_name(mut buf,mut g,path[0..size]); }
+                }
+            }
+        }
+        if pass == 0 { emit_word(mut buf,mut g,count); }
+    }
+}
+
+fn emit_functions(s: []u8, tree: []u8, mut buf: []u8, mut g: []u64, public: bool) -> unit / {HostIO} {
+    let mut count = 0;
+    for i in 0..4096 {
+        pause();
+        if kind(tree,i) == 33u8 and fact(g,i,VALUE) == 1 {
+            let exported = kind(tree,fact(g,i,PARENT)) == 40u8;
+            if public { if exported { emit_word(mut buf,mut g,fact(g,i,DECL)); } }
+            else { note(mut g,i,DECL,count); }
+            count = count +% 1;
+        }
+    }
+    if public { return; }
+    emit_word(mut buf,mut g,count);
+    for i in 0..4096 {
+        pause();
+        if kind(tree,i) == 33u8 and fact(g,i,VALUE) == 1 and at(g,ERROR) == 0 { lower_function(s,tree,mut buf,mut g,i); }
+    }
+}
+
+fn exported_functions(tree: []u8) -> u64 / {HostIO} {
+    let mut n = 0;
+    for i in 0..4096 { pause(); if kind(tree,i) == 40u8 and kind(tree,i -% 1) == 33u8 { n = n +% 1; } }
+    n
+}
+
+// Programs with statements at the top level use the other translations.
+fn only_declarations(tree: []u8, g: []u64) -> bool / {HostIO} {
+    let n = tree.len / 16;
+    let mut answer = true;
+    for i in 0..4096 {
+        pause();
+        let k = kind(tree,i);
+        if i < n and fact(g,i,PARENT) == n -% 1 and i +% 1 < n and k != 33u8 and k != 40u8 and k != 23u8 { answer = false; }
+    }
+    answer
+}
+
+fn report(file: []u8, s: []u8, tree: []u8, g: []u64) -> unit / {HostIO, Fail[CompileError]} where s.len <= 2097152 {
+    let code = at(g,ERROR);
+    let start = node_start(tree,at(g,ERROR_AT));
+    if code != 0 { reject(file,s,if start <= s.len { start } else { 0 },message(code)); }
+}
+
+// Return the size of the package, or zero for another kind of module.
+pub fn resource_library(mut buf: []u8, file: []u8, s: []u8, tree: []u8) -> u64 / {HostIO, Fail[CompileError]}
+where s.len <= 4096, tree.len <= 65536 {
+    if exported_functions(tree) == 0 { return 0; }
+    let text = contract_text();
+    let mut g = [FACTS]0;
+    pause();
+    read_contract(mut g,text);
+    outline_facts(s,tree,mut g);
+    if not only_declarations(tree,g) { return 0; }
+    if entry_functions(s,tree,text,mut g) == 0 { return 0; }
+    pause();
+    locations(s,mut g);
+    pause();
+    resolve_names(s,tree,mut g);
+    infer(s,tree,text,mut g);
+    report(file,s,tree,g);
+    pause();
+    put(mut g,SERIAL,1);
+    put(mut g,POSITION,raw(mut buf,0,"OSNC\x01\0\0\0DATA"));
+    emit_word(mut buf,mut g,0);
+    emit_enums(s,tree,text,mut buf,mut g);
+    emit_effects(s,tree,text,mut buf,mut g);
+    emit_functions(s,tree,mut buf,mut g,false);
+    report(file,s,tree,g);
+    emit_word(mut buf,mut g,at(g,VARS));
+    for v in 0..2048 {
+        pause();
+        let size = state(g,v,1);
+        if v < at(g,VARS) { emit_name(mut buf,mut g,if size == 0 { "value" } else { part(s,state(g,v,0),size) }); }
+    }
+    // No entry point and no handlers.
+    emit_zeros(mut buf,mut g,238);
+    emit_word(mut buf,mut g,exported_functions(tree));
+    emit_functions(s,tree,mut buf,mut g,true);
+    emit_zeros(mut buf,mut g,16);
+    emit_sources(file,s,mut buf,mut g);
+    emit_zeros(mut buf,mut g,16);
+    at(g,POSITION)
+}

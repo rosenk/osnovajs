@@ -20,6 +20,69 @@ nested branches and conditional expressions with parameter or literal
 operands. Run `python3 tests/exports.py` to exercise both outcomes of a
 single compiled function.
 
+## ES modules
+
+The compiler loads static `import` and `export` declarations from relative
+files that end in `.js` or `.mjs` and links them into one program.
+
+```sh
+target/osnovajs tests/conformance/11-modules/live-binding.mjs target/live.osnc
+```
+
+Dependencies run first and each module runs once. In a cycle a read of a
+binding before its declaration raises `ReferenceError` in the module that
+reads it. Imported names are live. When two modules declare the same name,
+the linker renames one of them. Diagnostics and Core locations still name
+the original file and line.
+
+The linker supports named and default imports and exports, `as`, imports
+for side effects and `export { a } from "./b.mjs"`. It rejects a missing
+file, a missing or ambiguous export and a package name without a contract.
+It does not support namespace imports, `export *`, import attributes,
+string names and assignment to an import.
+
+One program can contain 32 modules and 256 imported or exported names. The
+linked source with its file markers can occupy 4096 bytes. Run
+`python3 tests/modules.py` for the supported and rejected cases.
+
+## GPU resources
+
+An exported function with a `WebGL2RenderingContext` parameter produces a
+Core library. JSDoc gives the types of its parameters: `number`, `boolean`,
+`Float32Array` and the context. The types of other functions in the module
+follow from their calls.
+
+```sh
+target/osnovajs tests/conformance/13-ownership/buffer-released.mjs target/buffer.osnc
+osnova check target/buffer.osnc
+```
+
+[contracts/webgl2.txt](contracts/webgl2.txt) describes the environment. It lists
+resources, constants and operations, and `move` marks a parameter that the
+operation consumes. To support another operation of this kind, add a line to
+the contract and rebuild the compiler.
+
+Resources are linear: the program must release each one exactly once on every
+path. A record that holds a resource is linear too. Osnova reports `A1`
+for a missing release, a second release and a use after a release. The
+compiler never adds a release. A second name for a resource, such as
+`const n = m`, refers to the same owner.
+
+Each operation is a part of the `GL` effect in the signature of the library.
+A call to `push` on a module array moves the resource into a separate
+effect with the name of this array. The caller of the library handles
+both effects and then owns the pushed resource.
+
+The functions support arithmetic, comparisons, `const` and `let` without
+assignment, records, `if`, conditional expressions, `&&`, `||` and
+early returns. They do not support loops, recursion, assignment, strings,
+destructuring and a return in the second branch only. A module with
+statements at the top level does not use this translation.
+
+Run `python3 tests/ownership.py` to check the rejections and to compare the
+recorded WebGL calls with the [calls from Node.js](tests/ownership.txt).
+Add `--node` to record the calls in Node.js again.
+
 ## Command-line input
 
 Build once and pass different values to the executable on Linux or Windows.
@@ -201,8 +264,9 @@ The closed-expression evaluator follows control flow in the syntax tree.
 It supports boolean branches, simple counted loops with literal bounds,
 dense array iteration, `break`, `continue` and early function returns
 across nested loops. Direct calls accept up to 16 simple parameters.
-Distinct functions may call one another. Each function has one set of
-local slots, so recursive calls are rejected.
+Functions may call one another and themselves. A recursive call saves the
+local slots of the active call and restores them on return. The evaluator
+allows 128 nested recursive calls and 4096 saved nodes.
 
 For closed inputs the evaluator can construct instances, call ordinary
 and static methods, and evaluate instance getters and setters. Method
@@ -441,6 +505,8 @@ packages.
 | [syntax](src/syntax/nodes.osn) | Syntax nodes and shared tree traversal |
 | [analysis](src/analysis/types.osn) | Bindings, types, calls, ownership constraints and module analysis |
 | [fold](src/fold/fold.osn) | Evaluation of closed expressions and control flow |
+| [modules](src/modules/link.osn) | Loading and linking of static ES modules |
+| [resources](src/resources/library.osn) | Translation of GPU resources to linear Core values and effects |
 | [lower](src/lower/lower.osn) | Translation of runtime expressions, statements and exports to Core |
 | [osnc](src/osnc/package.osn) | Binary encoding of Core values and packages |
 
@@ -569,6 +635,8 @@ mkdir -p target
 osnova build --forbid-busy -o target/osnovajs src
 osnova test src
 python3 tests/edges.py
+python3 tests/modules.py
+python3 tests/ownership.py
 python3 tests/folding.py
 python3 tests/diagnostics.py
 cargo build --locked --manifest-path tests/oxc/Cargo.toml --target-dir target
@@ -598,7 +666,7 @@ operator values or JavaScript semantics.
 On three.core.js the current tree matches 142369 of 142369 records with
 0 extras. A Linux x86-64 run took 0.19 seconds with 8860 KiB peak RSS.
 The [compiler trust report](docs/trust.json) gives a stack bound of
-7968 bytes, zero Grow and Busy, and finite per-region bounds.
+9312 bytes, zero Grow and Busy, and finite per-region bounds.
 RSS is a measurement on this input, not a proven total bound.
 
 ## Expression inventory
