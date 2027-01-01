@@ -160,6 +160,17 @@ console.log(f() + "|");
 console.log("v" + f());
 console.log(`${f()}`);
 """),
+    "shadowed-limit": (pairs, NUMBERS + """
+function plus(step) {
+  let n = 1;
+  return () => (n += step);
+}
+let n = a;
+if (!(n >= 0 && n <= 5)) n = 4;
+const xs = [];
+for (let i = 0; i < n; i++) xs.push(i);
+console.log(xs.length);
+"""),
     "shadowed-local": (small, """
 let n = Number(process.argv[2]);
 function h(v) { let n = 1; n += v; return n; }

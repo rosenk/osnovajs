@@ -39,6 +39,38 @@ fn clamp_limit(s: []u8, tree: []u8, arm: u64, name_at: u64) -> u64 / {HostIO} {
     0
 }
 
+// A write to a local binding inside a disjoint function cannot change
+// the outer loop bound. Walk only direct children of the function body.
+// A write through a capture without a local declaration still counts.
+fn separate_local(s: []u8, tree: []u8, write_at: u64, loop_at: u64) -> bool / {HostIO}
+where tree.len <= 65536 {
+    let n = tree.len / 16;
+    if write_at >= n or loop_at >= n { return false; }
+    let lhs = subtree(tree,write_at);
+    if lhs >= write_at or peek(tree,lhs * 16) != 2u8 { return false; }
+    for j in write_at + 1..n {
+        pause();
+        if peek(tree,j * 16) == 17u8 and subtree(tree,j) <= lhs and
+            (j < loop_at or subtree(tree,j) > loop_at) and peek(tree,(j + 1) * 16) == 33u8 {
+            let first = subtree(tree,j);
+            let mut cursor = j;
+            for step in first..j {
+                pause();
+                let end = cursor;
+                if end > first and end <= j {
+                    let decl = end - 1;
+                    let name_at = subtree(tree,decl);
+                    if decl < lhs and name_at < decl and peek(tree,decl * 16) == 23u8 and
+                        peek(tree,name_at * 16) == 8u8 and same_key(s,tree,name_at,lhs) and
+                        equal(scalar_op(s,node_start(tree,decl),node_start(tree,name_at)),"let") { return true; }
+                    cursor = name_at;
+                }
+            }
+        }
+    }
+    false
+}
+
 // Closed Core loops still test the original JS condition on every
 // turn. A false comparison remains false because neither operand changes.
 fn loop_limit(s: []u8, tree: []u8, root: u64, head: u64, step: u64, stride: u64) -> u64 / {HostIO}
@@ -79,7 +111,8 @@ where tree.len <= 65536 {
         if allowed < 4096 and j > root and subtree(tree,j) <= root and k != 1u8 { return 0; }
         if (k == 27u8 or k == 30u8) and j != step and j != allowed {
             let name_at = subtree(tree,j);
-            if j > step and j < root and same_key(s,tree,name_at,head) or same_key(s,tree,name_at,rhs) { return 0; }
+            if j > step and j < root and same_key(s,tree,name_at,head) { return 0; }
+            if same_key(s,tree,name_at,rhs) and not separate_local(s,tree,j,root) { return 0; }
         }
     }
     if limit > 0 and limit <= 65536 and stride > 0 and stride <= 65536 {

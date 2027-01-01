@@ -286,3 +286,14 @@ for expr in ("xs.splice(n, 2)", "xs.splice(0, 1)", "xs.splice(n + 1, 1)"):
     check('const xs = ["a","b"]; if (Number.isInteger(n) && n >= 0 && n < xs.length) ' +
           expr + '; console.log(xs.length);', reject="frontend")
 print("Checked text removal and separator checks passed")
+
+# A separate local may share the bound's name, but a write through
+# a captured outer variable must still invalidate the clamp.
+check("""
+if (!(n >= 0 && n <= 5)) n = 4;
+function change(step) { n += step; return n; }
+change(4);
+const xs = [];
+for (let i = 0; i < n; i++) xs.push(i);
+console.log(xs.length);
+""", reject="A4")
