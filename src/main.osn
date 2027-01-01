@@ -124,6 +124,7 @@ fn main() -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]} {
     let mut b = [256]0u8;
     if arg(1, mut a) is Some(file) {
         if arg(2, mut b) is Some(output) {
+            if equal(file, "--project-types") { return project_types(); }
             if equal(file, "--tokens") or equal(file, "--outline") or equal(file, "--nodes") or equal(file, "--types") {
                 let mut input = [2097153]0u8;
                 let n = read_all(output, mut input);
@@ -153,6 +154,6 @@ fn main() -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]} {
             return compile(file, input[0..n], output);
         }
     }
-    print_error("usage: osnovajs input.js output.osnc | osnovajs --tokens|--outline|--nodes|--types input.js\n");
+    print_error("usage: osnovajs input.js output.osnc | osnovajs --project-types input.js ... | osnovajs --tokens|--outline|--nodes|--types input.js\n");
     fail(CompileError::Rejected)
 }

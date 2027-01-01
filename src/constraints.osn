@@ -1,0 +1,81 @@
+use std/host { HostIO, pause }
+use std/text { equal }
+
+// A statement contributes two independent facts: the join of all explicit
+// returns, and whether control can continue. Zero is the empty set, 7 an
+// unresolved return, 19 incompatible results. Bit 5 closes the normal path.
+fn join_exits(a: u8, b: u8) -> u8 {
+    if a == 0u8 or a == b { return b; }
+    if b == 0u8 { return a; }
+    if a == 7u8 or b == 7u8 { 7u8 } else { 19u8 }
+}
+
+fn exit_constraint(tree: []u8, types: []u8, exits: []u8, i: u64) -> u8 / {HostIO}
+where i < 262144 {
+    let k = peek(tree,i * 16);
+    if k == 25u8 {
+        let t = peek(types,i);
+        return if known_kind(t) { 32u8 +% t } else { 39u8 };
+    }
+    // A loop may run zero times. Its body can contribute returns but
+    // cannot on its own establish that the function always returns.
+    if k >= 48u8 and k <= 51u8 and i > 0 { return peek(exits,i - 1) % 32u8; }
+    if k == 54u8 { return 32u8; }
+    // A nested declaration is a value, never an exit from its parent.
+    if k == 32u8 or k == 23u8 or k == 33u8 or k == 34u8 { return 0u8; }
+    if k != 17u8 and k != 18u8 and k != 47u8 { return 7u8; }
+    let first = subtree(tree,i);
+    if first >= i { return 0u8; }
+    if k == 47u8 {
+        let right = peek(exits,i - 1);
+        let prev = subtree(tree,i - 1) -% 1;
+        if prev >= i or subtree(tree,prev) == first { return right % 32u8; }
+        let left = peek(exits,prev);
+        let joined = join_exits(left % 32u8,right % 32u8);
+        return if left >= 32u8 and right >= 32u8 { joined +% 32u8 } else { joined };
+    }
+    // Fold direct children from right to left. A terminal step discards
+    // all subsequent steps, including unreachable conflicting returns.
+    let mut result = 0u8;
+    let mut cursor = i;
+    for block in 0..(i - first + 63) / 64 {
+        if cursor > first {
+            pause();
+            for j in 0..64 {
+                let child = cursor -% 1;
+                if child >= first and child < i {
+                    let step = peek(exits,child);
+                    if step >= 32u8 { result = step; }
+                    else {
+                        let closed = if result >= 32u8 { 32u8 } else { 0u8 };
+                        result = join_exits(step,result % 32u8) +% closed;
+                    }
+                    cursor = subtree(tree,child);
+                }
+            }
+        }
+    }
+    if cursor == first { result } else { 7u8 }
+}
+
+// Keep inferred return constraints distinct from proof of full coverage.
+// An unknown parameter need not obscure the common type of all exits.
+fn result_constraint(s: []u8, tree: []u8, types: []u8, exits: []u8, i: u64) -> u8
+where i < 262144 {
+    let t = peek(types,i);
+    if scalar(t) or t == 11u8 or t == 19u8 or i < 2 { return t; }
+    let at = i * 16;
+    if peek(tree,at - 16) != 17u8 { return t; }
+    let arrow = peek(tree,at) == 37u8;
+    if not arrow and not plain_method(s,tree,at) {
+        let a = node_start(tree,i);
+        if a > s.len or s.len - a < 8 or not equal(s[a..a + 8],"function") { return t; }
+    }
+    if arrow and peek(s,node_start(tree,i - 1)) != '{' {
+        let body = peek(types,i - 2);
+        return if known_kind(body) { body } else { t };
+    }
+    let paths = peek(exits,i - 1);
+    let joined = if paths < 32u8 { join_exits(paths,5u8) } else { paths % 32u8 };
+    if known_kind(joined) { joined } else if joined == 19u8 { 19u8 } else { t }
+}

@@ -10,6 +10,8 @@ fn type_name(t: u8) -> []u8 {
     if t == 3u8 { return "boolean"; }
     if t == 4u8 { return "null"; }
     if t == 5u8 { return "undefined"; }
+    if t == 23u8 { return "array"; }
+    if t == 24u8 { return "record"; }
     if t == 6u8 { return "unknown\tparameter types need direct call analysis"; }
     if t == 7u8 { return "unknown\tcannot infer control flow"; }
     if t == 8u8 { return "unknown\tbinding type unresolved"; }
@@ -34,6 +36,8 @@ fn report_number(n: u64) -> unit / {HostIO} {
     let first = decimal(mut digits, n);
     print_text(digits[first..20])
 }
+
+fn known_kind(t: u8) -> bool { scalar(t) or t == 23u8 or t == 24u8 }
 
 fn scalar(t: u8) -> bool { 0u8 < t and t <= 5u8 }
 
@@ -102,7 +106,10 @@ where tree.len <= 4194304, i < 262144 {
     if k == 21u8 and at >= 32 and tree[at - 16] == 3u8 and tree[at - 32] == 4u8 and
         little_u32(tree,at + 12) == i -% 2 { return 14u8; }
     if k == 4u8 or k == 12u8 or k == 13u8 or k == 21u8 { return 9u8; }
-    if k == 14u8 or k == 15u8 or k == 16u8 { return 10u8; }
+    if k == 14u8 { return 23u8; }
+    if k == 16u8 { return 24u8; }
+    if k == 15u8 { return 10u8; }
+    if k == 57u8 { return 2u8; }
     let a = little_u32(tree,at + 4);
     let b = little_u32(tree,at + 8);
     let first = little_u32(tree,at + 12);
@@ -114,7 +121,10 @@ where tree.len <= 4194304, i < 262144 {
     if first >= i or i > types.len or at < 16 { return 0u8; }
     let right = operand(tree[at - 16],types[i - 1]);
     let start = little_u32(tree,at - 4);
-    if k == 11u8 or k == 25u8 or k == 32u8 { return right; }
+    // A tagged template can be represented as sibling tag and template
+    // nodes. Only forward an expression that covers the entire wrapper.
+    if (k == 11u8 or k == 25u8 or k == 32u8) and start != first { return 9u8; }
+    if k == 11u8 or k == 25u8 or k == 32u8 or k == 55u8 { return right; }
     if k == 17u8 {
         if start != first { return 7u8; }
         if tree[at - 16] == 25u8 { return right; }
@@ -141,46 +151,22 @@ where tree.len <= 4194304, i < 262144 {
         let y = little_u32(tree,at - 12);
         if x <= y and y <= s.len { return binary_type(s[x..y],left,right); }
     }
+    if (k == 28u8 or k == 31u8) and left == right and known_kind(left) { return left; }
     if (k == 28u8 or k == 31u8) and (left == 19u8 or right == 19u8) { return 19u8; }
     if (k == 28u8 or k == 31u8) and (left >= 14u8 or right >= 14u8) { return 12u8; }
     if (k == 28u8 or k == 31u8) and scalar(left) and scalar(right) and left != right { return 19u8; }
     if k == 28u8 and left == right { return left; }
-    if k == 31u8 and left == right {
-        let branch = little_u32(tree,prev + 12);
-        if first < branch and branch < start and scalar(types[branch - 1]) { return left; }
-    }
     0u8
 }
 
-// Report a single return whose type is already known without argument
-// evidence. This runs after inference and never populates the call index.
-fn reported_result(s: []u8, tree: []u8, types: []u8, i: u64) -> u8
-where i < types.len, i < 262144 {
-    let t = types[i];
-    if t != 6u8 and t != 13u8 { return t; }
-    let at = i * 16;
-    if i < 2 or at < 32 or at > tree.len or tree.len - at < 16 { return t; }
-    if tree[at - 16] != 17u8 or subtree(tree,i - 1) != subtree(tree,i - 2) { return t; }
-    let arrow = tree[at] == 37u8;
-    if tree[at - 32] != 25u8 and not (arrow and tree[at - 32] == 32u8 and
-        peek(s,little_u32(tree,at - 12)) != '{') { return t; }
-    let a = little_u32(tree,at + 4);
-    if not arrow and not plain_method(s,tree,at) {
-        if a > s.len or s.len - a < 8 or not equal(s[a..a + 8],"function") { return t; }
-    }
-    let body = types[i - 1];
-    if scalar(body) { body } else { t }
-}
-
-// Only direct_result can assign a scalar to a parameterized function
-// before reporting. It checks every parameter, including unused ones.
-// Require evidence for each local binding and operand as well. A nested
-// scope, opaque callee or unsupported node leaves only the result known.
 fn type_report(file: []u8, s: []u8, tree: []u8) -> unit / {HostIO}
 where tree.len <= 4194304 {
-    let mut types = [262144]0u8;
-    infer_module(s,tree,mut types);
-    infer_instances(s,tree,mut types);
+    let mut empty = [1]0u8;
+    let unused = visit_module(file,s,tree,mut empty,true);
+}
+
+fn report_types(file: []u8, s: []u8, tree: []u8, types: []u8, results: []u8) -> unit / {HostIO}
+where tree.len <= 4194304, results.len == 262144 {
     let mut total = 0;
     let mut full = 0;
     let mut partial = 0;
@@ -194,7 +180,7 @@ where tree.len <= 4194304 {
                 if at <= tree.len and 16 <= tree.len - at {
                     let k = tree[at];
                     if i < 262144 and (tree[at] == 33u8 or tree[at] == 37u8) {
-                        let t = reported_result(s,tree,types,i);
+                        let t = if scalar(types[i]) { types[i] } else { results[i] };
                         total = total +% 1;
 
                         print_text(file);
@@ -204,7 +190,7 @@ where tree.len <= 4194304 {
                         report_number(little_u32(tree,at + 8));
                         print_text("\t");
                         print_text(type_name(t));
-                        if scalar(t) {
+                        if known_kind(t) {
                             if scalar(types[i]) and i > 0 and at >= 16 and tree[at - 16] == 17u8 and
                                 unresolved_end <= subtree(tree,i - 1) {
                                 full = full +% 1;

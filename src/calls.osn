@@ -22,8 +22,8 @@ fn bucket(name: []u8) -> slot: u64 where name.len <= 64, slot < 65536 {
 
 // A pass uses the preceding argument index. Newly discovered returns
 // become available at call sites on the next pass, in either source order.
-fn classify_module(s: []u8, tree: []u8, mut types: []u8, roles: []u8, args: []u64, returns: []u8) -> unit / {HostIO}
-where tree.len <= 4194304, args.len == 65536, returns.len == 65536 {
+fn classify_module(s: []u8, tree: []u8, mut types: []u8, roles: []u8, args: []u64, returns: []u8, constants: []u8, mut exits: []u8, mut results: []u8) -> unit / {HostIO}
+where tree.len <= 4194304, args.len == 65536, returns.len == 65536, constants.len == 65536 {
     for block in 0..(tree.len + 511) / 512 {
         pause();
         for j in 0..32 {
@@ -37,6 +37,12 @@ where tree.len <= 4194304, args.len == 65536, returns.len == 65536 {
                     else if tree[at] == 17u8 and t == 7u8 {
                         let outcome = local_body(s,tree,mut types,i,0,0);
                         types[i] = outcome;
+                    } else if tree[at] == 2u8 and roles[i] == 0u8 {
+                        let label = spelling(s,tree,i);
+                        if label.len > 0 and label.len <= 64 {
+                            let known = constants[bucket(label)];
+                            if known_kind(known) { types[i] = known; }
+                        }
                     } else if roles[i] == 1u8 {
                         // This reference is consumed as a callee, never
                         // read as a scalar in the caller's local scope.
@@ -45,11 +51,18 @@ where tree.len <= 4194304, args.len == 65536, returns.len == 65536 {
                         let label = spelling(s,tree,subtree(tree,i));
                         if label.len > 0 and label.len <= 64 {
                             let known = returns[bucket(label)];
-                            if scalar(known) { types[i] = known; }
+                            if known_kind(known) { types[i] = known; }
                         }
                     } else if (roles[i] == 20u8 or roles[i] == 21u8) and t == 6u8 {
                         let result = direct_result(s,tree,mut types,args,i,roles[i] == 21u8);
                         if result != 0u8 { types[i] = result; }
+                    }
+                    if i < exits.len and i < results.len {
+                        let fact = exit_constraint(tree,types,exits,i);
+                        exits[i] = fact;
+                        if tree[at] == 33u8 or tree[at] == 37u8 {
+                            results[i] = result_constraint(s,tree,types,exits,i);
+                        }
                     }
                 }
             }
@@ -86,36 +99,38 @@ fn argument_types(tree: []u8, types: []u8, first: u64, call: u64) -> u64 {
     if mixed_call(tree,types,first,call) { 562949953421312 + call } else { 6 }
 }
 
-// The reverse walk reaches a call before its callee. A member call or
-// a parenthesized callee has a subtree, so it cannot pass as a bare use.
-fn record_call(s: []u8, tree: []u8, types: []u8, mut roles: []u8, mut args: []u64, i: u64) -> unit / {HostIO}
-where args.len == 65536 {
+// The reverse walk reaches a call before its callee. Freeze only the
+// syntactic edge. Evidence on that edge changes during solving.
+fn call_edge(tree: []u8, types: []u8, mut roles: []u8, i: u64) -> unit {
     let first = subtree(tree,i);
-    if first < i and first < roles.len and first < 262144 and peek(tree,first * 16) == 2u8 {
-        let label = spelling(s,tree,first);
-        if label.len > 0 and label.len <= 64 {
-            let h = bucket(label);
-            let vector = if forwarded_record(s,tree,i) { 281474976710656 +% i -% 5 }
-                else { argument_types(tree,types,first,i) };
-            if vector == 0 or i >= roles.len { return (); }
+    if first < i and i < roles.len and i < 262144 and peek(tree,first * 16) == 2u8 {
+        if argument_types(tree,types,first,i) != 0 {
             roles[i] = 2u8;
-            let prev = args[h];
-            if prev == 7 { return (); }
-            if vector == 6 or prev == 6 { args[h] = 6; }
-            else if prev != 0 and prev != vector {
-                if not same_arguments(s,tree,prev,vector) { args[h] = 7; }
-            }
-            else { args[h] = vector; }
             roles[first] = 1u8;
         }
     }
 }
 
+fn meet_arguments(s: []u8, tree: []u8, types: []u8, mut args: []u64, i: u64) -> unit / {HostIO}
+where args.len == 65536 {
+    let first = subtree(tree,i);
+    let name = spelling(s,tree,first);
+    if name.len == 0 or name.len > 64 { return (); }
+    let h = bucket(name);
+    let prev = args[h];
+    if prev == 7 { return (); }
+    let vector = if forwarded_record(s,tree,i) { 281474976710656 +% i -% 5 }
+        else { argument_types(tree,types,first,i) };
+    if vector == 0 or vector == 6 or prev == 6 { args[h] = 6; }
+    else if prev == 0 { args[h] = vector; }
+    else if prev != vector and not same_arguments(s,tree,prev,vector) { args[h] = 7; }
+}
+
 // One slot per hash. A collision, a second binding or any non-call use
 // poisons the slot for the entire module. Store a representative spelling
 // so unrelated names can never supply evidence for each other.
-fn index_calls(s: []u8, tree: []u8, types: []u8, mut roles: []u8, mut args: []u64) -> bool / {HostIO}
-where tree.len <= 4194304, args.len == 65536 {
+fn index_constraints(s: []u8, tree: []u8, types: []u8, mut roles: []u8, mut blocked: []u8, mut sources: []u64, file: []u8, table: []u8, mut returns: []u8) -> bool / {HostIO}
+where tree.len <= 4194304, blocked.len == 65536, sources.len == 65536 {
     let mut keys = [65536]0;
     let mut bound = [65536]0u8;
     let n = tree.len / 16;
@@ -132,6 +147,17 @@ where tree.len <= 4194304, args.len == 65536 {
                     if i + 1 == boundary {
                         boundary = little_u32(tree,at + 12);
                         if k == 33u8 { roles[i] = 20u8; }
+                        // An immutable module binding can feed any read if
+                        // no other declaration can shadow it in this module.
+                        if k == 23u8 and i >= 3 and boundary < i and peek(tree,(i - 1) * 16) == 24u8 and
+                            subtree(tree,i - 1) == boundary and subtree(tree,i - 2) == boundary + 1 and
+                            peek(tree,boundary * 16) == 8u8 {
+                            let a = node_start(tree,i);
+                            let name = spelling(s,tree,boundary);
+                            if name.len > 0 and name.len <= 64 and a <= s.len and 5 <= s.len - a and equal(s[a..a + 5],"const") {
+                                sources[bucket(name)] = i - 1;
+                            }
+                        }
                         // A single const declarator owns the binding immediately
                         // before the anonymous function's parameter subtree.
                         if k == 23u8 and i >= 2 and at >= 32 and tree[at - 16] == 24u8 and
@@ -144,7 +170,7 @@ where tree.len <= 4194304, args.len == 65536 {
                             }
                         }
                     }
-                    if k == 12u8 { record_call(s,tree,types,mut roles,mut args,i); }
+                    if k == 12u8 { call_edge(tree,types,mut roles,i); }
                     if k == 2u8 or k == 8u8 {
                         let name = spelling(s,tree,i);
                         if name.len > 64 or equal(name,"eval") { safe = false; }
@@ -152,16 +178,25 @@ where tree.len <= 4194304, args.len == 65536 {
                         let key = spelling(s,tree,keys[h] -% 1);
                         if keys[h] == 0 { keys[h] = i + 1; }
                         if name.len == 0 or key.len > 64 or name.len > 64 or key.len > 0 and not equal(name,key) {
-                            args[h] = 7;
+                            blocked[h] = 7u8;
+                            bound[h] = 2u8;
                         } else if k == 8u8 {
-                            if bound[h] != 0u8 { args[h] = 7; }
-                            bound[h] = 1u8;
-                        } else if roles[i] != 1u8 { args[h] = 7; }
+                            if bound[h] != 0u8 { blocked[h] = 7u8; bound[h] = 2u8; }
+                            else { bound[h] = 1u8; }
+                        } else if roles[i] != 1u8 { blocked[h] = 7u8; }
                     }
                 }
             }
         }
     }
+    for block in 0..256 {
+        pause();
+        for j in 0..256 {
+            let h = block * 256 + j;
+            if h < 65536 and bound[h] != 1u8 { sources[h] = 0; }
+        }
+    }
+    if safe and table.len > 1 { import_constraints(s,tree,file,table,bound,mut returns); }
     safe
 }
 
@@ -209,7 +244,7 @@ where tree.len <= 4194304, args.len == 65536, returns.len == 65536 {
         pause();
         for j in 0..64 {
             let i = block *% 64 +% j;
-            if i < roles.len and i < types.len and (roles[i] == 20u8 or roles[i] == 21u8) and scalar(types[i]) {
+            if i < roles.len and i < types.len and (roles[i] == 20u8 or roles[i] == 21u8) and known_kind(types[i]) {
                 let offset = if roles[i] == 21u8 { 1 } else { 0 };
                 let f = subtree(tree,i) -% offset;
                 let label = spelling(s,tree,f);
@@ -228,42 +263,53 @@ where tree.len <= 4194304, args.len == 65536, returns.len == 65536 {
     changed
 }
 
-// Rebuild the index from all uses on each round. The extra pass after
-// a changed return lets a nested call feed an enclosing argument list.
-// Cycles without independent evidence remain unresolved.
-fn infer_module(s: []u8, tree: []u8, mut types: []u8) -> unit / {HostIO}
+// Build the binding and call graph once. A round reads an immutable
+// snapshot of previous facts, then joins all incoming calls for each
+// binding before publishing any results. Unseeded cycles stay unknown.
+fn solve_constraints(s: []u8, tree: []u8, mut types: []u8, mut results: []u8, file: []u8, table: []u8) -> unit / {HostIO}
 where tree.len <= 4194304 {
+    let mut exits = [262144]0u8;
     let mut roles = [262144]0u8;
     mark_arrays(s,tree,mut roles);
+    let mut blocked = [65536]0u8;
+    let mut sources = [65536]0;
+    let mut constants = [65536]0u8;
     let mut args = [65536]0;
     let mut returns = [65536]0u8;
-    let mut previous = [65536]0;
+    let mut incoming = [65536]0;
+    let safe = index_constraints(s,tree,types,mut roles,mut blocked,mut sources,file,table,mut returns);
     let mut active = true;
-    for round in 0..17 {
+    for round in 0..129 {
         if active {
             pause();
-            classify_module(s,tree,mut types,roles,args,returns);
-            for block in 0..256 {
-                pause();
-                for j in 0..256 {
-                    let h = block * 256 + j;
-                    if h < 65536 {
-                        previous[h] = args[h];
-                        args[h] = 0;
+            classify_module(s,tree,mut types,roles,args,returns,constants,mut exits,mut results);
+            active = false;
+            if safe {
+                for block in 0..(tree.len + 1023) / 1024 {
+                    pause();
+                    for j in 0..64 {
+                        let i = block *% 64 +% j;
+                        if i < 262144 and roles[i] == 2u8 { meet_arguments(s,tree,types,mut incoming,i); }
                     }
                 }
-            }
-            active = index_calls(s,tree,types,mut roles,mut args);
-            if active {
-                let mut changed = publish_returns(s,tree,types,roles,args,mut returns);
                 for block in 0..256 {
                     pause();
                     for j in 0..256 {
                         let h = block * 256 + j;
-                        if h < 65536 and previous[h] != args[h] { changed = true; }
+                        if h < 65536 {
+                            let source = sources[h];
+                            if source > 0 and source <= types.len {
+                                let t = operand(peek(tree,(source - 1) *% 16),types[source - 1]);
+                                if scalar(t) and constants[h] == 0u8 { constants[h] = t; active = true; }
+                            }
+                            let next = if blocked[h] != 0u8 { 7 } else { incoming[h] };
+                            if args[h] != next { active = true; }
+                            args[h] = next;
+                            incoming[h] = 0;
+                        }
                     }
                 }
-                active = changed;
+                if publish_returns(s,tree,results,roles,args,mut returns) { active = true; }
             }
         }
     }

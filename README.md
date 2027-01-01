@@ -316,12 +316,24 @@ The [compiler trust report](docs/trust.json) gives a stack bound of
 7840 bytes, zero Grow and Busy, and finite per-region bounds.
 RSS is a measurement on this input, not a proven total bound.
 
-## Scalar return inventory
+## Function result inventory
 
 ```sh
 ./target/osnovajs --types tests/scalars.js
+./target/osnovajs --project-types src/a.js src/b.js
 python3 tests/type_report.py
+python3 tests/project_types.py
 ```
+
+Project mode reads only the listed files and prints one group per file
+in argument order. Named imports such as `import {count as size} from
+"./a.js"` use an exact path and export name. A function declaration can
+be exported directly or via a named alias. Only return facts cross file
+boundaries. Missing files in the import graph, unsupported imports and
+unseeded cycles provide no evidence. Up to 33 propagation rounds precede
+the final report. The limits are 32 paths of up to 255 bytes each,
+2 MiB per file, 4 MiB of source and 8 MiB of node data in total.
+The compiler does not resolve packages or follow imports on disk.
 
 Each tab-separated row gives the source path, start and exclusive end
 byte offsets, return type and classification. An unknown result has a
@@ -387,7 +399,7 @@ For direct scalar argument inference, every use of a name must be a direct call
 with the same arity and the same scalar type at each position. The
 inventory propagates local arguments and return types through calls in
 either declaration order. It stops when the index and known results stop
-changing, with a limit of 17 passes including the first scan. Unknown
+changing, with a limit of 129 passes including the first scan. Unknown
 arguments, recursive cycles without evidence and longer chains may leave
 the result unknown. Exports, escaping references, duplicate
 bindings, hash collisions, mixed arguments and unsupported bodies prevent
@@ -400,10 +412,14 @@ Boolean. Numeric operations such as `x / 100` also produce a Number on
 normal completion. Addition can concatenate strings and remains uncertain
 in `x + 1`. The inventory can use these facts in a return expression
 without inferring the type of `render` or authorizing its execution.
-For a single return or an expression-bodied arrow, the report also
-checks whether the result is known independently of the parameters.
+The report joins explicit returns across branches and includes
+`undefined` when execution can reach the end. A throw closes a path.
+A loop body can contribute returns even if the loop may run zero times.
+An expression-bodied arrow contributes the type of its expression.
+The categories `array` and `record` describe results only. They do
+not establish lengths, element types or field layouts.
 For example, `export function equal(a,b) { return a === b; }` reports
-`boolean`. This final check supplies no evidence to callers.
+`boolean`. Callers can reuse this result without assuming types for the parameters.
 
 For a fresh instance of a uniquely bound module-local class, the inventory
 can resolve primitive instance field initializers, a single constructor
@@ -489,11 +505,11 @@ The test writes expression triples (UTF-8 start, exclusive end, type)
 and a function inventory under `target/type-reference/`. The comparison
 joins each emitted function span to a TypeScript signature. Methods may
 start at the opening parenthesis. Any unmatched span fails the test.
-The comparison unit is a function result because `--types` currently
+The comparison unit is a function result because `--project-types` currently
 reports neither expression types nor individual parameter types.
 
 An agreement requires the inferred result to match every known
-reference kind. A conflict requires a known result and a different
+reference kind. Array and record comparisons use the outer category only. A conflict requires a known result and a different
 reference. Missing means only the reference knows. No-reference rows
 are excluded from all three counts. TypeScript any, void and ambiguous
 unions do not establish a result. The browser samples up to 128

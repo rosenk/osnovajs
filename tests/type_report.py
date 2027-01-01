@@ -28,7 +28,7 @@ def read(path):
     assert sum(row[3] != "unknown" for row in data) == int(full) + int(partial)
     for row in data:
         assert row[0] == str(path)
-        assert row[3] in ("number", "string", "boolean", "null", "undefined", "unknown")
+        assert row[3] in ("number", "string", "boolean", "null", "undefined", "array", "record", "unknown")
         assert len(row) == 5 and row[4]
         assert (row[3] != "unknown") == (row[4] in (summary, label))
     return data
@@ -40,11 +40,23 @@ assert [row[3] for row in read(Path("tests/scalars.js"))] == [
     "boolean",
     "undefined",
     "unknown",
-    "unknown",
+    "number",
 ]
 assert read(Path("tests/twice.js"))[0][3] == "number"
 with tempfile.TemporaryDirectory() as directory:
     case = Path(directory) / "direct.js"
+    case.write_text("""
+        function a() { return tag`text`; }
+        const b = x => tag`text`;
+        const c = x => `text${x}`;
+        const d = x => ({value: x});
+        const e = x => x ? [] : [x];
+        function f(x) { while (x) { return 1; } return "a"; }
+        const g = x => y => 1;
+    """)
+    assert [r[3] for r in read(case)] == [
+        "unknown", "unknown", "string", "record", "array", "unknown", "number", "unknown"
+    ], read(case)
     identity = "function f(x) { return x; } "
     for calls, expected in [
         ("f(1); f(2 + 3);", "number"),
@@ -116,7 +128,7 @@ with tempfile.TemporaryDirectory() as directory:
             case.write_text("\n".join(order + ["f0(1);"]))
             rows = read(case)
             assert all(
-                r[3] == ("number" if count == 3 else "unknown") for r in rows
+                r[3] == "number" for r in rows
             ), rows
 print("Argument order, arity, escapes and call chain checks passed")
 arrays = read(Path("tests/typed_arrays.js"))
@@ -195,7 +207,8 @@ assert [r[3] for r in independent] == [
     "number",
     "undefined",
     "string",
-    *["unknown"] * 8,
+    *["unknown"] * 7,
+    "undefined",
     "boolean",
     "unknown",
     "unknown",
@@ -224,10 +237,9 @@ source = flow.read_bytes()
 expected = {
     "number": "choose both count sum skip local same loopExit guardedReturn scoped",
     "boolean": "stable",
-    "cannot infer a single type across control-flow paths": "mismatch exit partial badLoop ternary logical repeat changedCounter mixedReturns different",
+    "cannot infer a single type across control-flow paths": "mismatch exit partial badLoop ternary logical repeat changedCounter mixedReturns different nested",
     "binding type unresolved": "hidden control loopScope",
     "cannot infer local declaration or assignment": "compound",
-    "cannot infer control flow": "nested",
 }
 by_name = {name: tag for tag, names in expected.items() for name in names.split()}
 for row in read(flow):

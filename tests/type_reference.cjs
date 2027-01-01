@@ -61,6 +61,25 @@ const functions = [],
   scripts = new Map();
 let expressions = 0;
 console.log("TypeScript", ts.version);
+const inventory = new Map();
+const project = execFileSync("target/osnovajs", ["--project-types", ...files], {
+  encoding: "utf8",
+  maxBuffer: 8 * 1024 * 1024,
+});
+let group = [];
+for (const row of project.trimEnd().split("\n")) {
+  const columns = row.split("\t");
+  const file = files[inventory.size];
+  if (columns[0] === "fully-typed") {
+    if (!file || Number(columns[5]) !== group.length) throw Error(row);
+    inventory.set(file, group);
+    group = [];
+  } else {
+    if (columns[0] !== file) throw Error(row);
+    group.push(row);
+  }
+}
+if (inventory.size !== files.length || group.length) throw Error("incomplete project");
 for (const file of files) {
   const src = program.getSourceFile(file);
   const name = path.basename(file);
@@ -87,13 +106,7 @@ for (const file of files) {
   visit(src);
   fs.writeFileSync(out + "/" + name + ".json", JSON.stringify(lines));
   expressions += lines.length;
-  const rows = execFileSync("target/osnovajs", ["--types", file], {
-    encoding: "utf8",
-  })
-    .trimEnd()
-    .split("\n");
-  const summary = rows.pop().split("\t");
-  if (Number(summary[5]) !== rows.length) throw Error(name);
+  const rows = inventory.get(file);
   const edits = [];
   for (const row of rows) {
     const [, a, b, ours] = row.split("\t");
@@ -282,7 +295,7 @@ function report(values) {
       ? "no reference"
       : f.ours === "unknown"
         ? "missing"
-        : [...known].every((t) => t === f.ours)
+        : [...known].every((t) => t.split(":")[0] === f.ours)
           ? "agree"
           : "conflict";
     results.push({
