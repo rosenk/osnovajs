@@ -208,8 +208,14 @@ where s.len <= 4096, tree.len <= 65536, fault.len == 2 {
     let mut iteration = [4096]0;
     // A direct call enters its body after evaluating the arguments.
     // The saved continuation bypasses all enclosing loop back edges.
-    // Each function owns its parameter slots. Only distinct functions
-    // may be active at the same time.
+    // Each function owns one set of slots. Entering an active function
+    // first saves them, so the outer activation continues unchanged.
+    pause();
+    let mut saved = [45056]0;
+    let mut saved_tags = [4096]0u8;
+    let mut saved_count = 0;
+    let mut activation = [128]0;
+    let mut depth = 0;
     let mut classes = [128]0;
     let mut private = [4096]false;
     let mut prototypes = [4096]128;
@@ -315,17 +321,36 @@ where s.len <= 4096, tree.len <= 65536, fault.len == 2 {
                 valid = false;
             } else if k == 25u8 or k == 17u8 {
                 let target = caller;
-                if target < 4096 {
+                let level = depth -% 1;
+                if target < 4096 and level < 128 {
+                    let fn_node = invoked[target];
+                    let result = if k == 25u8 and r < 4096 and f < i { r } else { i };
+                    let tag = tags[result];
+                    let value = values[result];
+                    let text_start = starts[result];
+                    let text_end = ends[result];
+                    let count = activation[level];
+                    depth = level;
+                    active[fn_node % 4096] = false;
+                    if count > 0 and count <= saved_count and fn_node < 4096 {
+                        let base = saved_count - count;
+                        restore_slots(tree,fn_node,base,saved,saved_tags,mut tags,mut values,mut starts,mut ends,
+                            mut previous,mut invoked,mut resumes,mut receivers,mut supplied,mut iteration,mut progress,mut outputs);
+                        saved_count = base;
+                        active[fn_node] = true;
+                    }
                     if (peek(tree,target * 16) == 15u8 or peek(tree,subtree(tree,target) *% 16) == 7u8) and k == 17u8 {
                         tags[target] = 24u8; values[target] = receivers[target];
                     } else if k == 17u8 and peek(tree,target * 16) == 27u8 and target > 0 {
                         tags[target] = tags[target - 1]; values[target] = values[target - 1];
-                    } else if k == 25u8 and r < 4096 and f == subtree(tree,r) and tags[r] != 0u8 and tags[r] != 4u8 and
+                    } else if k == 25u8 and f < i and r < 4096 and f == subtree(tree,r) and tag != 0u8 and tag != 4u8 and
                         (peek(tree,target * 16) == 12u8 or peek(tree,target * 16) == 21u8) {
-                        tags[target] = tags[r]; values[target] = values[r];
-                        starts[target] = starts[r]; ends[target] = ends[r];
+                        tags[target] = tag; values[target] = value;
+                        starts[target] = text_start; ends[target] = text_end;
+                    } else if peek(tree,target * 16) == 12u8 and (k == 17u8 or f == i) {
+                        // The caller can discard undefined but cannot read it.
+                        tags[target] = 4u8;
                     } else { valid = false; }
-                    active[invoked[target] % 4096] = false;
                     pc = resumes[target];
                     caller = previous[target];
                 } else { valid = false; }
@@ -568,6 +593,15 @@ where s.len <= 4096, tree.len <= 65536, fault.len == 2 {
                         } else { valid = false; }
                         tags[i] = 1u8;
                         values[dest] = v.bits();
+                    } else { valid = false; }
+                } else if k == 31u8 {
+                    let yes_arm = subtree(tree,r) -% 1;
+                    let test = subtree(tree,yes_arm) -% 1;
+                    if yes_arm < r and test < yes_arm and test < 4096 and tags[test] == 3u8 {
+                        let arm = if values[test] != 0 { yes_arm } else { r };
+                        if arm < 4096 and (slot_kind(tags[arm]) or tags[arm] == 2u8) {
+                            tags[i] = tags[arm]; values[i] = values[arm]; starts[i] = starts[arm]; ends[i] = ends[arm];
+                        } else { valid = false; }
                     } else { valid = false; }
                 } else if k == 11u8 and subtree(tree,r) == f {
                     tags[i] = tags[r]; values[i] = values[r]; starts[i] = starts[r]; ends[i] = ends[r];
@@ -855,7 +889,7 @@ where s.len <= 4096, tree.len <= 65536, fault.len == 2 {
                     }
                     let fn_node = method;
                     if tags[i] == 24u8 { () }
-                    else if fn_node > 0 and fn_node < 4096 and not active[fn_node] {
+                    else if fn_node > 0 and fn_node < 4096 and depth < 128 {
                         let body = subtree(tree,fn_node - 1);
                         let params = body -% 1;
                         let mut formal = params;
@@ -876,6 +910,22 @@ where s.len <= 4096, tree.len <= 65536, fault.len == 2 {
                         for j in 0..16 {
                             if j +% expected < supplied[i] { arg = subtree(tree,arg -% 1); }
                         }
+                        invoked[i] = fn_node;
+                        receivers[i] = receiver;
+                        previous[i] = caller;
+                        resumes[i] = pc;
+                        let level = depth;
+                        let base = saved_count;
+                        if level < 128 {
+                            activation[level] = 0;
+                            if active[fn_node] {
+                                saved_count = save_slots(tree,fn_node,base,mut saved,mut saved_tags,tags,values,starts,ends,
+                                    previous,invoked,resumes,receivers,supplied,iteration,progress,outputs);
+                                if saved_count == base { valid = false; }
+                                activation[level] = saved_count -% base;
+                            }
+                            depth = level + 1;
+                        }
                         for step in 0..16 {
                             let slot = formal -% 2;
                             let actual = arg -% 1;
@@ -889,11 +939,7 @@ where s.len <= 4096, tree.len <= 65536, fault.len == 2 {
                         }
                         if arg == callee + 1 and formal == subtree(tree,params) and body < fn_node and yes[i] == 0 {
                             active[fn_node] = true;
-                            invoked[i] = fn_node;
-                            receivers[i] = receiver;
-                            previous[i] = caller;
                             caller = i;
-                            resumes[i] = pc;
                             pc = body;
                         } else { valid = false; }
                     } else { valid = false; }

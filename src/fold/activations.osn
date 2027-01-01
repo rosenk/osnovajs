@@ -1,0 +1,66 @@
+use syntax { subtree }
+use std/host { HostIO, pause }
+
+// A recursive call reuses the syntax slots of its function. Save every
+// slot that the outer activation can still read, in postorder. The
+// stack holds eleven words and one tag for each node of the function.
+fn save_slots(tree: []u8, decl: u64, base: u64, mut saved: []u64, mut saved_tags: []u8, tags: []u8, values: []u64,
+    starts: []u64, ends: []u64, previous: []u64, invoked: []u64, resumes: []u64, receivers: []u64, supplied: []u64,
+    iteration: []u64, progress: []u64, outputs: []u64)
+    -> u64 / {HostIO}
+where saved.len == 45056, saved_tags.len == 4096, tags.len == 4096, values.len == 4096, starts.len == 4096,
+    ends.len == 4096, previous.len == 4096, invoked.len == 4096, resumes.len == 4096, receivers.len == 4096,
+    supplied.len == 4096, iteration.len == 4096, progress.len == 4096, outputs.len == 4096 {
+    let first = subtree(tree,decl);
+    if decl >= 4096 or first >= decl or base > 4096 or decl - first > 4096 - base { return base; }
+    for j in first..decl {
+        pause();
+        let at = base + (j - first);
+        if at < 4096 {
+            let p = at * 11;
+            saved_tags[at] = tags[j];
+            saved[p] = values[j];
+            saved[p + 1] = starts[j];
+            saved[p + 2] = ends[j];
+            saved[p + 3] = previous[j];
+            saved[p + 4] = invoked[j];
+            saved[p + 5] = resumes[j];
+            saved[p + 6] = receivers[j];
+            saved[p + 7] = supplied[j];
+            saved[p + 8] = iteration[j];
+            saved[p + 9] = progress[j];
+            saved[p + 10] = outputs[j];
+        }
+    }
+    base + (decl - first)
+}
+
+fn restore_slots(tree: []u8, decl: u64, base: u64, saved: []u64, saved_tags: []u8, mut tags: []u8, mut values: []u64,
+    mut starts: []u64, mut ends: []u64, mut previous: []u64, mut invoked: []u64, mut resumes: []u64,
+    mut receivers: []u64, mut supplied: []u64, mut iteration: []u64, mut progress: []u64, mut outputs: []u64) -> unit / {HostIO}
+where saved.len == 45056, saved_tags.len == 4096, tags.len == 4096, values.len == 4096, starts.len == 4096,
+    ends.len == 4096, previous.len == 4096, invoked.len == 4096, resumes.len == 4096, receivers.len == 4096,
+    supplied.len == 4096, iteration.len == 4096, progress.len == 4096, outputs.len == 4096 {
+    let first = subtree(tree,decl);
+    if first < decl and decl < 4096 {
+        for j in first..decl {
+            pause();
+            let at = base +% (j - first);
+            if at < 4096 {
+                let p = at * 11;
+                tags[j] = saved_tags[at];
+                values[j] = saved[p];
+                starts[j] = saved[p + 1];
+                ends[j] = saved[p + 2];
+                previous[j] = saved[p + 3];
+                invoked[j] = saved[p + 4];
+                resumes[j] = saved[p + 5];
+                receivers[j] = saved[p + 6];
+                supplied[j] = saved[p + 7];
+                iteration[j] = saved[p + 8];
+                progress[j] = saved[p + 9];
+                outputs[j] = saved[p + 10];
+            }
+        }
+    }
+}

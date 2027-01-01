@@ -20,6 +20,31 @@ nested branches and conditional expressions with parameter or literal
 operands. Run `python3 tests/exports.py` to exercise both outcomes of a
 single compiled function.
 
+## ES modules
+
+The compiler loads static `import` and `export` declarations from relative
+files that end in `.js` or `.mjs` and links them into one program.
+
+```sh
+target/osnovajs tests/conformance/11-modules/live-binding.mjs target/live.osnc
+```
+
+Dependencies run first and each module runs once. In a cycle a read of a
+binding before its declaration raises `ReferenceError` in the module that
+reads it. Imported names are live. When two modules declare the same name,
+the linker renames one of them. Diagnostics and Core locations still name
+the original file and line.
+
+The linker supports named and default imports and exports, `as`, imports
+for side effects and `export { a } from "./b.mjs"`. It rejects a missing
+file, a missing or ambiguous export and a package name without a contract.
+It does not support namespace imports, `export *`, import attributes,
+string names and assignment to an import.
+
+One program can contain 32 modules and 256 imported or exported names. The
+linked source with its file markers can occupy 4096 bytes. Run
+`python3 tests/modules.py` for the supported and rejected cases.
+
 ## Command-line input
 
 Build once and pass different values to the executable on Linux or Windows.
@@ -156,8 +181,9 @@ The closed-expression evaluator follows control flow in the syntax tree.
 It supports boolean branches, simple counted loops with literal bounds,
 dense array iteration, `break`, `continue` and early function returns
 across nested loops. Direct calls accept up to 16 simple parameters.
-Distinct functions may call one another. Each function has one set of
-local slots, so recursive calls are rejected.
+Functions may call one another and themselves. A recursive call saves the
+local slots of the active call and restores them on return. The evaluator
+allows 128 nested recursive calls and 4096 saved nodes.
 
 For closed inputs the evaluator can construct instances, call ordinary
 and static methods, and evaluate instance getters and setters. Method

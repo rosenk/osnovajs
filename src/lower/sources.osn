@@ -1,0 +1,50 @@
+use diagnostics { linked, marker_path }
+use numbers { peek }
+use osnc { name, word }
+use std/bytes { little_u64 }
+use std/host { HostIO, pause }
+
+// The runtime image ends its list of source files at the JavaScript
+// label. Find the count in front of this list: the names that follow it
+// end exactly at the label. Return the distance from the end.
+fn source_count(lib: []u8, files: u64) -> u64 / {HostIO} {
+    for back in 8..4096 {
+        pause();
+        let at = lib.len -% back;
+        if at < lib.len and 8 <= lib.len - at and little_u64(lib,at) == files {
+            let mut p = at + 8;
+            for j in 0..64 {
+                if j +% 1 < files and p < lib.len and 8 <= lib.len - p {
+                    let size = little_u64(lib,p);
+                    p = if size <= 256 { p + 8 +% size } else { lib.len +% 1 };
+                }
+            }
+            if p == lib.len { return back; }
+        }
+    }
+    0
+}
+
+// Write one label, or the path of each module in a linked program.
+// `files` is the index of the first label in the image `lib`.
+fn source_names(mut buf: []u8, at: u64, file: []u8, s: []u8, lib: []u8, files: u64) -> u64 / {HostIO} {
+    if not linked(s) { return name(mut buf,at,file); }
+    let back = source_count(lib,files +% 1);
+    if back == 0 { return buf.len; }
+    let mut p = at;
+    let mut count = files;
+    let mut path = [256]0u8;
+    for i in 0..s.len {
+        pause();
+        if i == 0 or s[i - 1] == 10u8 {
+            let size = marker_path(mut path,s,i);
+            if size > 0 and size <= path.len {
+                p = name(mut buf,p,path[0..size]);
+                count = count +% 1;
+            }
+        }
+    }
+    if p >= buf.len { return buf.len; }
+    word(mut buf,at -% back,count);
+    p
+}

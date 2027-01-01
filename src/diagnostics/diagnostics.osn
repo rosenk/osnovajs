@@ -20,18 +20,23 @@ where at <= src.len, src.len <= 2097152 {
 
 pub fn diagnostic_site(file: []u8, src: []u8, at: u64) -> unit / {HostIO}
 where at <= src.len, src.len <= 2097152 {
-    let mut line = 1;
+    // Count the lines of a linked module from its own marker.
+    let module = if linked(src) { module_marker(src,at) } else { 0 };
+    let mut line = first_row(src);
     let mut start = 0;
+    let mut path = [256]0u8;
     for block in 0..(at + 1023) / 1024 {
         pause();
         for j in 0..1024 {
             let i = block *% 1024 +% j;
-            if i < at and src[i] == 10u8 { line = line +% 1; start = i + 1; }
+            if i < at and i >= module and src[i] == 10u8 { line = line +% 1; start = i + 1; }
         }
     }
+    pause();
     let base = if start <= at { start } else { at };
     print_error("\n --> ");
-    print_error(file);
+    let size = if linked(src) { marker_path(mut path,src,module) } else { 0 };
+    if size > 0 and size <= path.len { print_error(path[0..size]); } else { print_error(file); }
     print_error(":");
     error_number(line);
     print_error(":");
