@@ -183,6 +183,9 @@ Runtime numeric calls include `Number.isFinite`, `Math.min`, `Math.max`,
 and `parseInt` with literal radix 10. Run `python3 tests/math_reference.py`
 for the optional Node comparison. Agreement on the fixtures does not
 guarantee identical rounding on all inputs.
+Runtime bitwise operations include `>>`, `>>>`, `<<`, `&`, `|` and `^`.
+Shifts use the low five bits of the count. The signed right shift preserves
+the sign of the 32-bit operand, so `-3 >> 1` yields `-2`.
 All eight Math constants are available directly or through a `const`
 object pattern, including aliases such as `const { LN2: logTwo } = Math`.
 The same pattern can bind Math methods. Supported function and class
@@ -332,6 +335,14 @@ including NaN, signed zeros and missing values.
 
 Functions may end in a string `switch` with literal cases, one numeric literal
 or numeric record field returned per arm, and a final default.
+
+For binary search on a fixed numeric array, the compiler recognizes
+consecutive declarations of the array and the two endpoints, initialized
+to zero and `array.length - 1`. The loop tests `high - low > 1`, computes
+`const mid = (low + high) >> 1`, and replaces one endpoint with `mid`
+in each branch. The maximum remaining distance halves, rounded up.
+The [binary search example](tests/conformance/20-collections/binary-search.mjs)
+needs at most three iterations for eight elements.
 
 A function scanning a numeric array from index zero can return the first
 matching index from a terminal `if` in the loop and return `-1` on a miss.

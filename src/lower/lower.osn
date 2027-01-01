@@ -579,6 +579,7 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
     let mut pc = 0;
     // A node may be visited repeatedly when a function is expanded.
     // Allocate IDs per visit, including temporaries for variadic calls.
+    let mut ranges = [4096]0;
     let mut serial = [4096]0;
     let mut parts = [4096]false;
     let mut fresh = n;
@@ -620,7 +621,12 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                 let found = if frame > 0 and frame < n and strides[loop_at] == 1 {
                     search_array(s,tree,i,loop_at,methods[frame],step[loop_at],bindings,types)
                 } else { 0 };
-                let limit = if found > 0 { 1 } else if peek(tree,loop_at * 16) == 51u8 { while_limit(s,tree,loop_at,i) }
+                let limit = if found > 0 { 1 } else if peek(tree,loop_at * 16) == 51u8 {
+                    let turns = while_limit(s,tree,loop_at,i);
+                    if turns == 0 and frame == 0 and walking == 0 {
+                        bisection(s,tree,loop_at,i,types,mut ranges)
+                    } else { turns }
+                }
                     else if frame == 0 and argument_loop(s,tree,loop_at,i,step[loop_at],bindings,types) { 256 }
                     else { loop_limit(s,tree,loop_at,i,step[loop_at],strides[loop_at]) };
                 let decl = subtree(tree,loop_at);
@@ -1531,7 +1537,7 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                     let key_at = f + 1;
                     let shift = r == f + 3 and peek(tree,r * 16) == 26u8 and peek(tree,(r - 1) * 16) == 9u8 and
                         equal(scalar_op(s,node_end(tree,key_at),node_start(tree,r - 1)),"+");
-                    let bound = if key_at < i and (r == key_at or shift) and peek(tree,key_at * 16) == 2u8 {
+                    let bound = if ranges[i] > 0 { ranges[i] } else if key_at < i and (r == key_at or shift) and peek(tree,key_at * 16) == 2u8 {
                         floor_limit(s,tree,targets[key_at] -% 1,key_at)
                     } else { 0 };
                     if bound > 0 and key_at < i and r > 0 {
@@ -2012,7 +2018,7 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                             let binary = if equal(op,"**") { 2 } else if equal(op,"%") { 6 }
                                 else if equal(op,"|") { 7 } else if equal(op,">>>") { 8 }
                                 else if equal(op,"<<") { 9 } else if equal(op,"&") { 10 }
-                                else if equal(op,"^") { 11 } else { 0 };
+                                else if equal(op,"^") { 11 } else if equal(op,">>") { 12 } else { 0 };
                             if binary == 0 { return 0; }
                             types[i] = 1u8;
                             p = io_call(mut buf,p,ids[15],3);

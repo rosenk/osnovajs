@@ -94,6 +94,11 @@ fn js_binary(op: u64, a: f64, b: f64) -> f64 {
     if op == 8 { return f64(x >> y % 32); }
     if op == 9 { return js_signed(x << y % 32); }
     if op == 10 { return js_signed(x & y); }
+    if op == 12 {
+        // Extend bit 31 before shifting so the low word retains the sign.
+        let extended = if x >= 2147483648 { x | 18446744069414584320 } else { x };
+        return js_signed(extended >> y % 32);
+    }
     js_signed(x ^ y)
 }
 

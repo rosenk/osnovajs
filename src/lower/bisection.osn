@@ -1,0 +1,145 @@
+use fold { scalar_op }
+use lexer { equal }
+use numbers { peek, read_number }
+use syntax { node_end, node_start, same_key, spelling, subtree }
+use std/host { HostIO, pause }
+
+fn bisect_kind(tree: []u8, node: u64) -> u8 {
+    if node < 4096 { peek(tree,node * 16) } else { 0u8 }
+}
+
+fn bisect_op(s: []u8, tree: []u8, node: u64, op: []u8) -> bool {
+    let right = node -% 1;
+    let left = subtree(tree,right) -% 1;
+    left < right and subtree(tree,left) == subtree(tree,node) and
+        equal(scalar_op(s,node_end(tree,left),node_start(tree,right)),op)
+}
+
+// An arm must replace exactly one endpoint with the midpoint.
+fn bisect_arm(s: []u8, tree: []u8, arm: u64, mid: u64) -> u64 {
+    let stmt = if bisect_kind(tree,arm) == 18u8 { arm -% 1 } else { arm };
+    let name_at = subtree(tree,arm);
+    if stmt < 3 or name_at >= stmt or stmt - name_at != 3 or bisect_kind(tree,stmt) != 32u8 or
+        bisect_kind(tree,stmt - 1) != 27u8 or not bisect_op(s,tree,stmt - 1,"=") or
+        bisect_kind(tree,name_at) != 2u8 or bisect_kind(tree,stmt - 2) != 2u8 or
+        not same_key(s,tree,stmt - 2,mid) { return 4096; }
+    name_at
+}
+
+// A fixed literal or a typed array constructed from one has a known
+// length. Count elements, not the nodes in their expressions.
+fn literal_width(tree: []u8, init: u64) -> u64 / {HostIO} {
+    let list = if bisect_kind(tree,init) == 15u8 { init -% 1 } else { init };
+    if list >= 4096 or bisect_kind(tree,list) != 14u8 { return 0; }
+    let start = subtree(tree,list);
+    let mut end = list;
+    for count in 0..4096 {
+        pause();
+        let pos = end;
+        if pos == start { return count; }
+        if pos > list or pos <= start { return 0; }
+        if pos >= 1 { end = subtree(tree,pos - 1); } else { return 0; }
+    }
+    0
+}
+
+fn bisect_test(s: []u8, tree: []u8, test: u64, hi: u64, lo: u64) -> bool / {HostIO} {
+    let start = subtree(tree,test);
+    if test < 4 or start >= test or test - start != 4 or test >= 4096 { return false; }
+    bisect_kind(tree,test) == 26u8 and bisect_op(s,tree,test,">") and
+        bisect_kind(tree,test - 1) == 9u8 and read_number(spelling(s,tree,test - 1)) == 1.0 and
+        bisect_kind(tree,test - 2) == 26u8 and bisect_op(s,tree,test - 2,"-") and
+        same_key(s,tree,start,hi) and same_key(s,tree,start + 1,lo)
+}
+
+fn midpoint(s: []u8, tree: []u8, binding: u64, hi: u64, lo: u64) -> bool / {HostIO} {
+    let name_at = subtree(tree,binding);
+    if binding < 8 or binding >= 4096 or name_at >= binding or binding - name_at != 8 { return false; }
+    let sum = binding - 5;
+    let shift = binding - 2;
+    bisect_kind(tree,binding) == 23u8 and equal(scalar_op(s,node_start(tree,binding),node_start(tree,name_at)),"const") and
+        bisect_kind(tree,binding - 1) == 24u8 and bisect_kind(tree,name_at) == 8u8 and
+        bisect_kind(tree,shift) == 26u8 and bisect_op(s,tree,shift,">>") and
+        bisect_kind(tree,shift - 1) == 9u8 and read_number(spelling(s,tree,shift - 1)) == 1.0 and
+        bisect_kind(tree,shift - 2) == 11u8 and bisect_kind(tree,sum) == 26u8 and bisect_op(s,tree,sum,"+") and
+        (same_key(s,tree,sum - 2,lo) and same_key(s,tree,sum - 1,hi) or
+         same_key(s,tree,sum - 2,hi) and same_key(s,tree,sum - 1,lo))
+}
+
+// The endpoint declarations immediately follow a fixed array. Requiring
+// adjacent statements rules out a length change before the initial read.
+fn bisection(s: []u8, tree: []u8, root: u64, head: u64, types: []u8, mut ranges: []u64) -> u64 / {HostIO}
+where tree.len <= 65536, types.len == 4096, ranges.len == 4096 {
+    let n = tree.len / 16;
+    if root < 2 or root >= n or head < 16 or head >= root or not single_path(tree,root) { return 0; }
+    let hi = head - 8;
+    let lo = head - 12;
+    let array = subtree(tree,lo - 1);
+    let init = lo - 3;
+    if array >= init or bisect_kind(tree,lo - 1) != 23u8 or bisect_kind(tree,lo - 2) != 24u8 or
+        subtree(tree,init) != array + 1 or types[init] != 41u8 and types[init] != 42u8 or
+        not equal(scalar_op(s,node_start(tree,lo - 1),node_start(tree,array)),"const") or
+        bisect_kind(tree,hi - 1) != 23u8 or subtree(tree,hi - 1) != lo or
+        bisect_kind(tree,lo + 1) != 9u8 or read_number(spelling(s,tree,lo + 1)) != 0.0 or
+        not equal(scalar_op(s,node_start(tree,hi - 1),node_start(tree,lo)),"let") or
+        bisect_kind(tree,head - 1) != 23u8 or subtree(tree,head - 1) != hi or
+        not equal(scalar_op(s,node_start(tree,head - 1),node_start(tree,hi)),"let") or
+        bisect_kind(tree,hi + 5) != 26u8 or not bisect_op(s,tree,hi + 5,"-") or
+        bisect_kind(tree,hi + 4) != 9u8 or read_number(spelling(s,tree,hi + 4)) != 1.0 or
+        bisect_kind(tree,hi + 3) != 21u8 or not equal(spelling(s,tree,hi + 2),"length") or
+        not same_key(s,tree,hi + 1,array) { return 0; }
+    let width = literal_width(tree,init);
+    if width < 3 or width > 4096 { return 0; }
+    let body = root - 1;
+    let branch = root - 2;
+    let mid = subtree(tree,body);
+    let condition = mid -% 1;
+    let bind = subtree(tree,branch) -% 1;
+    if mid <= head or mid >= branch or bind >= branch or bisect_kind(tree,body) != 18u8 or
+        bisect_kind(tree,branch) != 47u8 or not bisect_test(s,tree,condition,hi,lo) or
+        subtree(tree,bind) != mid or not midpoint(s,tree,bind,hi,lo) or
+        same_key(s,tree,mid,lo) or same_key(s,tree,mid,hi) or same_key(s,tree,mid,array) { return 0; }
+    let no = branch - 1;
+    let yes = subtree(tree,no) -% 1;
+    if bind >= 4096 or yes >= no or subtree(tree,yes) <= bind + 1 { return 0; }
+    let a = bisect_arm(s,tree,yes,mid);
+    let b = bisect_arm(s,tree,no,mid);
+    if not (same_key(s,tree,a,lo) and same_key(s,tree,b,hi) or
+            same_key(s,tree,a,hi) and same_key(s,tree,b,lo)) { return 0; }
+    // No calls, writes or updates may change the endpoints in the test.
+    let stop = subtree(tree,yes);
+    if stop >= yes { return 0; }
+    for j in bind + 1..stop {
+        pause();
+        let k = bisect_kind(tree,j);
+        if k != 2u8 and k != 9u8 and k != 11u8 and k != 13u8 and k != 26u8 and k != 28u8 { return 0; }
+    }
+    // Annotate only the proven reads. Stop at any later statement that
+    // could mutate a binding. Logging scalar values preserves the proof.
+    let mut valid = true;
+    for j in bind + 1..n {
+        pause();
+        let k = bisect_kind(tree,j);
+        if j > root {
+            if k == 12u8 {
+                let first = subtree(tree,j);
+                if not equal(spelling(s,tree,first),"console") or
+                    not equal(spelling(s,tree,first +% 1),"log") or bisect_kind(tree,first +% 2) != 21u8 { valid = false; }
+            } else if k != 2u8 and k != 3u8 and k != 9u8 and k != 10u8 and k != 13u8 and k != 21u8 and k != 32u8 { valid = false; }
+        }
+        if valid and k == 13u8 and j >= 2 and subtree(tree,j) == j - 2 and
+            same_key(s,tree,j - 2,array) and bisect_kind(tree,j - 1) == 2u8 and
+            (same_key(s,tree,j - 1,lo) or same_key(s,tree,j - 1,hi) or
+             j < stop and same_key(s,tree,j - 1,mid)) {
+            ranges[j] = width;
+        }
+    }
+    // For distance d > 1, either update leaves at most ceil(d / 2).
+    // Both endpoints stay in [0,width), so their sum fits signed int32.
+    let mut gap = width - 1;
+    for turns in 1..13 {
+        gap = (gap +% 1) / 2;
+        if gap <= 1 { return turns; }
+    }
+    0
+}

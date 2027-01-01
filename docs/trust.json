@@ -5,7 +5,7 @@
       {
         "title": "proved for every run",
         "lines": [
-          "others wait for at most 977846 calls",
+          "others wait for at most 989971 calls",
           "open at one time: at most 1 File",
           "stack: at most 3091680 bytes",
           "asks the system only for: write, read, close, open"
@@ -154,6 +154,10 @@
           "array_sum: region here payload: at most 8 bytes (0.0078125 KiB)",
           "checked_load: region here payload: at most 8 bytes (0.0078125 KiB)",
           "initialized_arrow: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "literal_width: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "bisect_test: region here payload: at most 0 bytes (0 KiB)",
+          "midpoint: region here payload: at most 0 bytes (0 KiB)",
+          "bisection: region here payload: at most 16 bytes (0.015625 KiB)",
           "nested_binding: region here payload: at most 8 bytes (0.0078125 KiB)",
           "record_arrow: region here payload: at most 0 bytes (0 KiB)",
           "filter_step: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -207,7 +211,7 @@
           "lower_increment: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower::lower_member: region here payload: at most 16 bytes (0.015625 KiB)",
           "lower_args: region here payload: at most 160 bytes (0.15625 KiB)",
-          "lower: region here payload: at most 1151120 bytes (1124.140625 KiB)",
+          "lower: region here payload: at most 1183888 bytes (1156.140625 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 32 bytes (0.03125 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -518,7 +522,7 @@
       {
         "title": "program",
         "lines": [
-          "version ad87e6589489d9060953130597bc0edd",
+          "version a6eb06d184a06666839148c4074de946",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -533,11 +537,11 @@
         ]
       }
     ],
-    "version": "ad87e6589489d9060953130597bc0edd",
+    "version": "a6eb06d184a06666839148c4074de946",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 3091680,
-    "pace_calls": 977846,
+    "pace_calls": 989971,
     "regions": [
       {
         "function": "main",
@@ -1200,6 +1204,26 @@
         "bytes": 8
       },
       {
+        "function": "literal_width",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "bisect_test",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "midpoint",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "bisection",
+        "region": "here",
+        "bytes": 16
+      },
+      {
         "function": "nested_binding",
         "region": "here",
         "bytes": 8
@@ -1467,7 +1491,7 @@
       {
         "function": "lower",
         "region": "here",
-        "bytes": 1151120
+        "bytes": 1183888
       },
       {
         "function": "lower",
