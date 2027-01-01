@@ -6,7 +6,7 @@ use std/host { HostIO, pause }
 
 // Select existing runtime emitters only when the program tree consists
 // of their declaration and use. Other programs go through statement lowering.
-pub fn runtime_route(s: []u8, tree: []u8) -> u64 {
+pub fn runtime_route(s: []u8, tree: []u8) -> u64 / {HostIO} {
     let n = tree.len / 16;
     if n < 3 or n > 4096 { return 0; }
     let last = n - 2;
@@ -19,6 +19,12 @@ pub fn runtime_route(s: []u8, tree: []u8) -> u64 {
     let call = if first == 33u8 { last } else { prev };
     if first == 33u8 and k == 32u8 or first == 32u8 and k == 33u8 {
         let fn_node = if first == 33u8 { prev } else { last };
+        // The token-based paths have no process arguments.
+        for j in 2..n {
+            pause();
+            if peek(tree,j * 16) == 21u8 and equal(spelling(s,tree,j - 1),"argv") and
+                equal(spelling(s,tree,j - 2),"process") { return 0; }
+        }
         if equal(spelling(s,tree,subtree(tree,call)),"console") {
             if fn_node >= 2 and subtree(tree,fn_node - 1) != subtree(tree,fn_node - 2) { return 0; }
             // The token-based scalar path has no call frame for arguments.
@@ -54,6 +60,7 @@ pub fn missing_rule(k: u8) -> []u8 {
     if k == 58u8 { return "[unsupported]: switch statement"; }
     if k == 60u8 { return "[unsupported]: try statement"; }
     if k == 54u8 { return "[unsupported]: throw statement"; }
+    if k == 25u8 { return "[unsupported]: return statement"; }
     if k == 14u8 { return "[unsupported]: array literal"; }
     if k == 16u8 { return "[unsupported]: record literal"; }
     if k == 15u8 { return "[unsupported]: constructor call"; }
@@ -104,7 +111,8 @@ where tree.len <= 65536 {
     for i in 0..tree.len / 16 {
         pause();
         let k = peek(tree,i * 16);
-        let label = missing_rule(k);
+        // A return alone does not explain a failure that has no location.
+        let label = if k == 25u8 { "" } else { missing_rule(k) };
         let method = if k == 12u8 { closed_callee(tree,i) } else { 0 };
         let member = method > 0 and method < i and peek(tree,method * 16) == 21u8 and
             not equal(spelling(s,tree,subtree(tree,method)),"console");

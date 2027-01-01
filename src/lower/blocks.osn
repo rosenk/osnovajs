@@ -1,5 +1,3 @@
-use fold { scalar_op }
-use lexer { equal }
 use numbers { peek }
 use syntax { node_start, same_key, subtree }
 use std/host { HostIO, pause }
@@ -15,10 +13,9 @@ where tree.len <= 65536 {
         pause();
         if subtree(tree,j) <= name_at {
             let k = peek(tree,j * 16);
-            if k == 23u8 and subtree(tree,j) == name_at {
-                let keyword = scalar_op(s,node_start(tree,j),node_start(tree,name_at));
-                if not equal(keyword,"const") and not equal(keyword,"let") { return false; }
-                statement = j;
+            if k == 24u8 and statement == 0 { statement = j; }
+            else if k == 23u8 {
+                if declaration_word(s,tree,j) == 'v' { return false; }
             } else if k == 18u8 {
                 let start = subtree(tree,j);
                 let end = statement;
@@ -28,7 +25,57 @@ where tree.len <= 65536 {
                     if u >= n or peek(tree,u * 16) == 2u8 and same_key(s,tree,u,name_at) { return false; }
                 }
                 return true;
-            } else if k != 24u8 { return false; }
+            } else { return false; }
+        }
+    }
+    false
+}
+
+// The closest node that contains this one. Zero means none.
+fn enclosing(tree: []u8, i: u64) -> u64 / {HostIO}
+where tree.len <= 65536 {
+    let n = tree.len / 16;
+    if i >= n { return 0; }
+    for j in i + 1..n {
+        pause();
+        if subtree(tree,j) <= i { return j; }
+    }
+    0
+}
+
+// The first letter of let, const or var. Zero means another statement.
+fn declaration_word(s: []u8, tree: []u8, root: u64) -> u8 {
+    if peek(tree,root *% 16) == 23u8 { peek(s,node_start(tree,root)) } else { 0u8 }
+}
+
+// Several names in one let or const statement. The names in the head of
+// a for loop have another lifetime and do not belong here.
+fn declaration_list(s: []u8, tree: []u8, root: u64) -> bool / {HostIO}
+where tree.len <= 65536 {
+    if root == 0 or root >= tree.len / 16 { return false; }
+    let word = declaration_word(s,tree,root);
+    (word == 'l' or word == 'c') and subtree(tree,root - 1) != subtree(tree,root) and
+        visible_declaration(tree,root,root)
+}
+
+// A name belongs to its whole statement list, even before it has a
+// value. Such a read must not see a binding from outside that list.
+fn later_declaration(s: []u8, tree: []u8, site: u64, origin: u64) -> bool / {HostIO}
+where tree.len <= 65536 {
+    let n = tree.len / 16;
+    if site >= n or origin >= site { return false; }
+    for j in origin + 1..n {
+        pause();
+        if peek(tree,j * 16) == 8u8 and same_key(s,tree,j,site) {
+            let mut root = j;
+            let mut end = 0;
+            for level in 0..4 {
+                let k = if root < n { peek(tree,root * 16) } else { 0u8 };
+                if k == 24u8 { end = root; }
+                if k == 8u8 or k == 24u8 or k == 43u8 or k == 44u8 { root = enclosing(tree,root); }
+            }
+            if end > site and declaration_word(s,tree,root) != 0u8 and visible_declaration(tree,root,site) and
+                origin < subtree(tree,enclosing(tree,root)) { return true; }
         }
     }
     false
@@ -45,6 +92,51 @@ where tree.len <= 65536 {
         if subtree(tree,j) <= decl {
             let k = peek(tree,j * 16);
             return (k == 1u8 or k == 17u8 or k == 18u8) and subtree(tree,j) <= site and site < j;
+        }
+    }
+    false
+}
+
+// A let or const statement at this node that declares the name after the
+// read or around it gives 1. A declaration before the read gives 2.
+fn declared(s: []u8, tree: []u8, statement: u64, at: u64) -> u64 / {HostIO} {
+    if statement >= 4096 or peek(tree,statement * 16) != 23u8 { return 0; }
+    for d in subtree(tree,statement)..statement {
+        pause();
+        if peek(tree,d * 16) == 24u8 {
+            let first = subtree(tree,d);
+            let end = if first +% 1 == d { d } else { subtree(tree,d -% 1) };
+            if end > d { return 0; }
+            for u in first..end {
+                pause();
+                if peek(tree,u *% 16) == 8u8 and same_key(s,tree,u,at) { return if d > at { 1 } else { 2 }; }
+            }
+        }
+    }
+    0
+}
+
+// Each read belongs to the innermost scope that declares its name. A
+// read before the end of that declaration throws in JavaScript, so it
+// must not resolve to a binding of an outer scope.
+fn early_read(s: []u8, tree: []u8, at: u64, end: u64) -> bool / {HostIO}
+where tree.len <= 65536 {
+    if at >= end or end > tree.len / 16 { return false; }
+    for j in at + 1..end {
+        pause();
+        let k = peek(tree,j * 16);
+        let first = subtree(tree,j);
+        if first <= at and (k == 17u8 or k == 18u8 or k == 48u8 or k == 50u8) {
+            let mut cursor = j;
+            for turn in first..j {
+                pause();
+                let child = cursor -% 1;
+                if child >= first and child < j {
+                    let order = declared(s,tree,child,at);
+                    if order > 0 { return order == 1; }
+                    cursor = subtree(tree,child);
+                }
+            }
         }
     }
     false

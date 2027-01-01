@@ -393,7 +393,7 @@ where actual.len == 4096 {
 
 // During the postorder walk, kinds 1..3 name scalar bindings and 4
 // keeps the JS argument index. Kinds 5 and 6 defer output selection and
-// concatenation. Kind 7 holds a record root. Kinds 10..16 are unshadowed builtins, 20 is a log.
+// concatenation. Kind 7 holds a record root and 132 a kept text. Kinds 10..16 are unshadowed builtins, 20 is a log.
 // Each emitted let remains open until the unit result closes the body.
 fn lower(mut buf: []u8, s: []u8, tree: []u8, ids: []u64, mut functions: []u8, mut table: []u64) -> u64 / {HostIO}
 where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536, s.len <= 4096, buf.len == 262144 {
@@ -451,6 +451,11 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
     let mut body_start = 0;
     let mut outer_depth = 0;
     let mut controls = false;
+    let mut exits = [4096]0u8;
+    let mut joined = [4096]0;
+    let mut outer = [4096]0;
+    let mut slot = [4096]0;
+    let mut state = [3]0;
     for j in 0..n - 1 {
         pause();
         let kind = peek(tree,j * 16);
@@ -497,6 +502,7 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                     local[u] = true;
                     if peek(tree,u * 16) == 27u8 { controls = true; }
                 }
+                if j < 4096 { exits[j] = plan_exits(s,tree,j,branch,mut split,mut exits,mut joined); }
             }
         }
         if kind == 37u8 {
@@ -745,7 +751,15 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
             // Check the name of an arrow as a binding, but evaluate its
             // parameters and body only at a call.
             if arrows[i] > i and frame == 0 { pc = arrows[i]; }
-            if skip[i] > i and frame == 0 {
+            let inside = if frame > 0 and frame < 4096 { methods[frame] -% 1 } else { 4096 };
+            let planned = inside < 4096 and exits[inside] == 1u8;
+            state[1] = depth;
+            if k == 12u8 and exits[i] > 0u8 {
+                // The function has returned. The call is now a plain value.
+                types[i] = exits[i];
+                values[i] = outer[i];
+                exits[i] = 0u8;
+            } else if skip[i] > i and frame == 0 {
                 pc = skip[i] +% 1;
             } else if k == 37u8 and frame == 0 and f > 0 and f < i and arrows[f - 1] == i {
                 types[i] = 23u8;
@@ -778,15 +792,28 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                         p = io_var(mut buf,p,0,region_id);
                         p = io_var(mut buf,p,0,values[f]);
                     }
-                    if types[f] != 1u8 and types[f] != 2u8 and types[f] != 4u8 and types[f] != 3u8 and types[f] != 8u8 and types[f] != 7u8 and types[f] != 41u8 and types[f] != 42u8 { return 0; }
+                    // A missing command-line argument selects the default.
+                    if f + 2 == i and from != f + 1 and (types[from] == 4u8 or types[from] == 132u8) {
+                        let first = keep_choice(slots,id,f + 1,from,mut owners,mut types,mut values,mut links);
+                        if first <= n { if valid { table[3] = frame +% 1; } return 0; }
+                        slots = first;
+                        if first < 4096 { keys[first] = i; }
+                        types[f] = 132u8;
+                        values[f] = first;
+                        p = io_var(mut buf,p,1,id);
+                        p = io_call(mut buf,p,ids[1],1);
+                        p = integer_atom(mut buf,p,values[from],64);
+                    }
+                    if types[f] != 132u8 and types[f] != 1u8 and types[f] != 2u8 and types[f] != 4u8 and types[f] != 3u8 and types[f] != 8u8 and types[f] != 7u8 and types[f] != 41u8 and types[f] != 42u8 { return 0; }
                 } else { return 0; }
             } else if k == 19u8 and frame > 0 { ()
             } else if k == 25u8 and frame > 0 and peek(tree,(i + 1) * 16) == 59u8 { ()
             } else if k == 59u8 and frame > 0 {
                 if not returned_value(tree,i,types) { return 0; }
             } else if k == 58u8 and frame > 0 and frame < 4096 and f < i and i >= 3 {
+                default_argument(f,keys,mut types,mut values);
                 if i + 1 != methods[frame] -% 2 or peek(tree,frame * 16) == 15u8 or
-                    peek(tree,f * 16) != 2u8 or types[f] != 2u8 and types[f] != 4u8 or
+                    peek(tree,f * 16) != 2u8 or types[f] != 2u8 and types[f] != 4u8 or planned and types[frame] == 3u8 or
                     peek(tree,(i - 1) * 16) != 59u8 or subtree(tree,i - 1) != subtree(tree,i - 2) { return 0; }
                 let mut selected = values[i - 3];
                 let mut cursor = subtree(tree,i - 1);
@@ -812,6 +839,41 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                 extra = extra -% 1;
                 types[frame] = 1u8;
                 values[frame] = selected;
+            } else if k == 25u8 and planned and frame < 4096 and r < 4096 {
+                let owner = joined[i];
+                if types[r] != 1u8 and (types[r] != 3u8 or owner != 0) or
+                    types[frame] != 21u8 and types[frame] != types[r] { return 0; }
+                types[frame] = types[r];
+                if owner == 0 { values[frame] = values[r]; }
+                else if owner < 4096 {
+                    p = exit_store(mut buf,p,id,slot[owner],values[r],mut spans,mut state,ids[10],row,col);
+                    depth = state[1];
+                    before = p;
+                }
+                // Nothing after the return on this path is emitted.
+                let end = exit_end(tree,exits,i);
+                if end > i { pc = end; }
+            } else if k == 47u8 and exits[i] % 8 > 0u8 {
+                if exits[i] % 8 == 4u8 {
+                    let prior = subtree(tree,r) -% 1;
+                    if fresh >= 4096 { return 0; }
+                    p = exit_join(mut buf,p,i,subtree(tree,prior) != f,base +% fresh,joined,mut spans,mut saved,mut slot,mut state,ids[10],row,col);
+                    fresh = fresh +% 1;
+                    depth = state[1];
+                    before = p;
+                }
+            } else if k == 17u8 and planned and frame < 4096 {
+                let done = methods[frame];
+                if i != done -% 2 or types[frame] != 1u8 and types[frame] != 3u8 { return 0; }
+                p = exit_close(mut buf,p,outer[frame],false,values[frame],mut spans,saved,outer,slot,mut state,ids[10],row,col);
+                depth = state[1];
+                before = p;
+                exit_names(tree,i,mut bindings);
+                if done < 4096 { active[done] = false; }
+                exits[frame] = types[frame];
+                outer[frame] = state[2];
+                current_frame = parents[frame];
+                pc = frame;
             } else if k == 25u8 and frame > 0 and frame < 4096 and r < 4096 {
                 if searches[frame] == i + 3 and i + 3 < n and types[r] == 1u8 {
                     p = io_var(mut buf,p,1,id);
@@ -825,12 +887,26 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                     p = io_var(mut buf,p,22,cells[i - 3]);
                 } else {
                     if i + 1 != methods[frame] -% 2 or peek(tree,frame * 16) == 15u8 { return 0; }
-                    if types[r] >= 72u8 and types[r] <= 76u8 or types[r] >= 83u8 { return 0; }
+                    if types[r] >= 72u8 and types[r] <= 76u8 or types[r] >= 83u8 and types[r] != 132u8 { return 0; }
                     types[frame] = types[r];
                     values[frame] = values[r];
                     if peek(tree,(methods[frame] -% 1) *% 16) == 37u8 {
                         types[frame] = arrow_result(types[r]);
                         if types[frame] == 0u8 { return 0; }
+                    }
+                    if types[r] == 5u8 or types[r] == 6u8 {
+                        // The caller reads the text after the parts of this body change.
+                        let yes = subtree(tree,r -% 1) -% 1;
+                        let test = subtree(tree,yes) -% 1;
+                        let first = if types[r] == 6u8 {
+                            keep_text(tree,r,slots,mut owners,mut types,mut values,mut targets,mut links,mut parts)
+                        } else if test < 4096 {
+                            keep_choice(slots,values[test],yes,r -% 1,mut owners,mut types,mut values,mut links)
+                        } else { 0 };
+                        if first <= n { if valid { table[3] = r + 1; } return 0; }
+                        slots = first;
+                        types[frame] = 132u8;
+                        values[frame] = first;
                     }
                 }
             } else if k == 17u8 and frame > 0 and frame < 4096 {
@@ -864,6 +940,11 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                     p = start;
                     depth = outer_depth;
                     building = 0;
+                    pc = frame;
+                } else if branch[frame] > 0 and peek(tree,branch[frame] *% 16) == 47u8 {
+                    // The If needs the result at the node of the call.
+                    exits[frame] = types[frame];
+                    outer[frame] = values[frame];
                     pc = frame;
                 } else { pc = frame + 1; }
                 current_frame = parents[frame];
@@ -1020,6 +1101,10 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                             body_start = p;
                             outer_depth = depth;
                         }
+                        if plain and decl < 4096 {
+                            if exits[decl] == 2u8 { table[3] = method; return 0; }
+                            outer[i] = state[0];
+                        }
                         active[method] = true;
                         parents[i] = frame;
                         receivers[i] = receiver;
@@ -1032,15 +1117,19 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                     }
                 } else { return 0; }
             } else if k == 8u8 {
-                if not binding_name(key) or builtin_name(key) { valid = false; }
+                if not binding_name(key) and not equal(key,"as") or builtin_name(key) { valid = false; }
                 let start = if frame > 0 and frame < 4096 { subtree(tree,methods[frame] -% 1) } else { 0 };
                 if start <= i {
                     for j in start..i {
                         pause();
-                        if peek(tree,j * 16) == 8u8 and (frame > 0 or not local[j] and bindings[j] > 0) and
+                        if peek(tree,j * 16) == 8u8 and (frame > 0 and (not planned or types[j] > 0u8 or bindings[j] > 0) or
+                            not local[j] and bindings[j] > 0) and
                             same_key(s,tree,i,j) and not nested_binding(s,tree,j,i) { return 0; }
                     }
                 }
+            } else if k == 2u8 and frame > 0 and frame < 4096 and early_read(s,tree,i,methods[frame]) {
+                if valid { table[3] = i + 65537; }
+                return 0;
             } else if k == 2u8 {
                 // Named functions and classes are skipped during the walk.
                 // Resolve their declarations before assigning a builtin tag.
@@ -1087,12 +1176,14 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                     let scope = if frame > 0 and frame < 4096 { subtree(tree,methods[frame] -% 1) } else { 0 };
                     // Resolve shadowing before emitting the single cell read.
                     let mut load_cell = 0;
+                    let mut origin = 0;
                     for j in 0..i {
                         pause();
                         if skip[j] > 0 and skip[j] < i and same_key(s,tree,i,j) and visible_declaration(tree,skip[j],i) {
                             load_cell = 0;
                             targets[i] = 0;
                             searches[i] = 0;
+                            origin = j;
                             let declaration = skip[j];
                             types[i] = if peek(tree,declaration *% 16) == 33u8 { 23u8 } else { 19u8 };
                             values[i] = declaration;
@@ -1101,10 +1192,12 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                             load_cell = 0;
                             targets[i] = 0;
                             searches[i] = 0;
+                            origin = j;
                             types[i] = types[j]; values[i] = values[j];
                         }
                         let bound = bindings[j];
                         if (not local[j] or frame > 0 and j >= scope) and bound > 0 and bound < i and peek(tree,j * 16) == 8u8 and same_key(s,tree,i,j) {
+                            origin = j;
                             targets[i] = targets[j];
                             load_cell = cells[j];
                             searches[i] = if load_cell == 0 { searches[bound] } else { 0 };
@@ -1117,6 +1210,7 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                             }
                         }
                     }
+                    if types[i] != 0u8 and later_declaration(s,tree,i,origin) { return 0; }
                     if load_cell != 0 {
                         values[i] = id;
                         p = io_var(mut buf,p,1,id);
@@ -1155,6 +1249,9 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                             if valid { table[3] = decl +% 1; }
                             return 0;
                         }
+                        // Point to the call when its function is unknown or recursive.
+                        let call = if planned and valid { exit_parent(tree,i) } else { 4096 };
+                        if call < 4096 and peek(tree,call * 16) == 12u8 { table[3] = call + 1; }
                         valid = false;
                     }
                 }
@@ -1228,7 +1325,7 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                 types[r] = 9u8;
             } else if k == 38u8 and f < r and r < 4096 and subtree(tree,r) == f + 1 and
                 peek(tree,f * 16) == 3u8 and not equal(spelling(s,tree,f),"__proto__") and
-                (types[r] >= 1u8 and types[r] <= 4u8 or types[r] == 7u8) {
+                (types[r] >= 1u8 and types[r] <= 4u8 or types[r] == 7u8 or types[r] == 132u8) {
                 bindings[i] = r;
                 if controls and (types[r] == 1u8 or types[r] == 3u8) {
                     cells[i] = id;
@@ -1239,9 +1336,16 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                 }
             } else if k == 16u8 and io_record(s,tree,i) {
                 types[i] = 7u8; values[i] = i;
+                if frame > 0 {
+                    let first = keep_record(tree,i,slots,mut owners,mut keys,mut bindings,mut types,mut values,mut cells);
+                    if first <= n { return 0; }
+                    slots = first;
+                    values[i] = first;
+                }
             } else if k == 21u8 and i >= 2 and subtree(tree,i - 2) == f {
                 let obj = i - 2;
                 let prop = spelling(s,tree,i - 1);
+                if text_method(prop) != 0u8 or equal(prop,"charCodeAt") { default_argument(obj,keys,mut types,mut values); }
                 if types[obj] == 10u8 and equal(prop,"argv") { types[i] = 14u8; }
                 else if types[obj] == 1u8 and equal(prop,"toFixed") {
                     types[i] = 83u8;
@@ -1447,10 +1551,10 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                     values[i] = values[obj];
                 }
                 else if types[obj] == 7u8 {
-                    let field = record_field(s,tree,values[obj],i - 1) +% 1;
-                    if field < n {
+                    let field = field_place(s,tree,owners,keys,values[obj],i - 1);
+                    if field < 4096 {
                         let bound = bindings[field];
-                        if bound > 0 and bound < n {
+                        if bound > 0 and bound < 4096 {
                             types[i] = types[bound]; values[i] = values[bound];
                             targets[i] = field + 1;
                             if types[bound] == 9u8 {
@@ -1612,7 +1716,7 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                 } else { valid = false; }
             } else if k == 24u8 and each[i] > 0 { ()
             } else if k == 24u8 and f < i and f + 1 == i and peek(tree,f * 16) == 8u8 and
-                equal(scalar_op(s,node_start(tree,i + 1),a),"let") {
+                declaration_word(s,tree,enclosing(tree,i)) == 'l' {
                 bindings[f] = i;
                 types[i] = 90u8;
                 cells[f] = id;
@@ -1645,25 +1749,14 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                 bindings[f] = r;
             } else if k == 24u8 and r > 0 and r < i and types[r] == 17u8 and peek(tree,(r - 1) * 16) == 43u8 { ()
             } else if k == 24u8 and f < r and r < 4096 and subtree(tree,r) == f + 1 and peek(tree,f * 16) == 8u8 and
-                (types[r] >= 1u8 and types[r] <= 4u8 or types[r] == 7u8 or types[r] == 8u8 or types[r] == 91u8 or types[r] == 101u8 or types[r] == 121u8 or types[r] == 122u8 or types[r] == 123u8 or types[r] == 128u8 or types[r] == 131u8) { bindings[f] = r; }
-            else if k == 23u8 and r < 4096 and subtree(tree,r) == f and peek(tree,r * 16) == 24u8 and f < i {
-                if equal(scalar_op(s,a,node_start(tree,f)),"let") {
-                    targets[f] = f + 1;
-                    let bound = bindings[f];
-                    if controls and bound < i and (types[bound] == 1u8 or types[bound] == 2u8 or types[bound] == 3u8) {
-                        cells[f] = id;
-                        p = io_var(mut buf,p,1,id);
-                        p = byte(mut buf,p,12);
-                        p = io_var(mut buf,p,0,region_id);
-                        p = io_var(mut buf,p,0,values[bound]);
-                    }
-                }
-            }
+                (types[r] >= 1u8 and types[r] <= 4u8 or types[r] == 7u8 or types[r] == 8u8 or types[r] == 91u8 or types[r] == 101u8 or types[r] == 121u8 or types[r] == 122u8 or types[r] == 123u8 or types[r] == 128u8 or types[r] == 131u8 or types[r] == 132u8) { bindings[f] = r; }
+            else if k == 23u8 and r < 4096 and peek(tree,r * 16) == 24u8 and f < i and
+                (subtree(tree,r) == f or declaration_list(s,tree,i)) { () }
             else if k == 30u8 and f < i and r < i and (peek(tree,r * 16) == 2u8 or peek(tree,r * 16) == 21u8) and
                 subtree(tree,r) == f and types[r] == 1u8 and
                 peek(tree,(i + 1) * 16) == 32u8 and subtree(tree,i + 1) == f and equal(scalar_op(s,node_end(tree,r),b),"++") {
                 let slot = targets[r] -% 1;
-                if slot < i and cells[slot] != 0 {
+                if slot < 4096 and cells[slot] != 0 {
                     p = io_var(mut buf,p,1,id +% 8192);
                     p = lower_increment(mut buf,p,id,cells[slot],1,ids[10],row,col);
                     types[i] = 20u8;
@@ -1945,6 +2038,10 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                     // on the left can take the place on the right.
                     let differs = equal(sign,"!==");
                     let op = if differs { "===" } else { sign };
+                    if equal(op,"===") and (types[first] == 2u8 or types[r] == 2u8) {
+                        default_argument(first,keys,mut types,mut values);
+                        default_argument(r,keys,mut types,mut values);
+                    }
                     let flip = equal(op,"===") and (types[first] == 2u8 or types[first] == 13u8) and
                         (types[r] == 4u8 or types[r] == 91u8 or types[r] == 101u8);
                     let l = if flip { r } else { first };
@@ -1983,6 +2080,18 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                         p = io_var(mut buf,p,0,values[l] +% 4096);
                         p = byte(mut buf,p,4);
                         p = byte(mut buf,p,0);
+                    } else if (types[l] == 132u8 and types[r] == 4u8 or types[l] == 4u8 and types[r] == 132u8) and
+                        (equal(op,"<") or equal(op,">") or equal(op,"<=") or equal(op,">=")) {
+                        let reverse = equal(op,">") or equal(op,">=");
+                        let inclusive = equal(op,"<=") or equal(op,">=");
+                        let left = types[l] == 132u8;
+                        let slot = if left { values[l] } else { values[r] };
+                        let other = if left { values[r] } else { values[l] };
+                        if slot < 4095 and keys[slot] != 0 and types[slot] == 1u8 and types[slot + 1] == 4u8 {
+                            types[i] = 3u8;
+                            p = default_order(mut buf,p,ids,id,links[slot],values[slot],values[slot + 1],other,
+                                left != reverse,inclusive,row,col);
+                        } else { return 0; }
                     } else if types[l] == 4u8 and types[r] == 4u8 {
                         let reverse = equal(op,">") or equal(op,">=");
                         let code = if equal(op,"<") or equal(op,">") { 0 }
@@ -2030,7 +2139,9 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                         }
                         p = io_var(mut buf,p,0,if reverse { values[r] } else { values[l] });
                         p = io_var(mut buf,p,0,if reverse { values[l] } else { values[r] });
-                    } else if equal(op,"+") and printable(types[l]) and printable(types[r]) {
+                    } else if equal(op,"+") and printable(types[l]) and printable(types[r]) and
+                        (always_text(types[l],values[l],owners,types,links) or always_text(types[r],values[r],owners,types,links) or
+                            frame == 0 and direct_operand(tree,l,types) and direct_operand(tree,r,types)) {
                         types[i] = 6u8;
                         parts[l] = types[l] != 6u8;
                         parts[r] = types[r] != 6u8;
@@ -2109,6 +2220,7 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
             } else if k == 12u8 and r < 4096 {
                 let callee = subtree(tree,r) -% 1;
                 let method = if f < i and (types[f] == 37u8 or types[f] == 38u8) { f } else { f +% 2 };
+                if callee_at < i and (types[callee_at] == 98u8 or types[callee_at] == 99u8) { default_argument(r,keys,mut types,mut values); }
                 if callee_at == r and r < i and types[r] == 121u8 and peek(tree,r * 16) == 2u8 and single_path(tree,i) {
                     let closure = values[r];
                     if closure < r and closure < 4096 and types[closure] == 121u8 {
@@ -2310,7 +2422,13 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                 } else if callee_at < i and (types[callee_at] == 11u8 or types[callee_at] == 64u8 or types[callee_at] == 65u8) {
                     let mode = if types[callee_at] == 11u8 { 0 } else if types[callee_at] == 64u8 { 1 } else { 2 };
                     let arg = if mode == 1 { callee } else { r };
-                    if arg < i and arg < 4096 and subtree(tree,arg) == callee_at + 1 {
+                    if mode == 0 and arg < 4096 and types[arg] == 132u8 {
+                        let first = values[arg];
+                        let test = if first < 4096 { links[first] } else { 0 };
+                        if test == 0 or kept_end(owners,first) != first +% 2 { return 0; }
+                        types[i] = 1u8;
+                        p = number_choice(mut buf,p,ids,types,values,test,first,id,row,col);
+                    } else if arg < i and arg < 4096 and subtree(tree,arg) == callee_at + 1 {
                         if mode == 1 and (peek(tree,r * 16) != 9u8 or read_number(spelling(s,tree,r)) != 10.0) { return 0; }
                         if types[arg] != 4u8 and types[arg] != 82u8 and types[arg] != 2u8 { return 0; }
                         types[i] = 1u8;
@@ -2367,7 +2485,7 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                             logs = logs +% 1;
                             types[i] = 20u8;
                             p = io_var(mut buf,p,1,id);
-                            p = found_output(mut buf,p,s,tree,targets[r],list_first[root],sizes[root],targets[root],values[r - 1],ids,bindings,types,values,links,row,col);
+                            p = found_output(mut buf,p,s,tree,targets[r],list_first[root],sizes[root],targets[root],values[r - 1],ids,bindings,types,values,links,owners,keys,row,col);
                             if p == 0 { return 0; }
                         } else { return 0; }
                     } else if call == 16u8 and types[r] == 126u8 and peek(tree,(i + 1) * 16) == 32u8 {
@@ -2400,7 +2518,7 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                         types[i] = 20u8;
                         p = io_var(mut buf,p,1,id);
                         p = fixed_output(mut buf,p,if types[r] == 84u8 { ids[24] } else { ids[25] },values[r],targets[r],ids[10],row,col);
-                    } else if call == 16u8 and (types[r] > 0u8 and types[r] <= 6u8 or formatted(types[r])) and peek(tree,(i + 1) * 16) == 32u8 {
+                    } else if call == 16u8 and (types[r] > 0u8 and types[r] <= 6u8 or types[r] == 132u8 or formatted(types[r])) and peek(tree,(i + 1) * 16) == 32u8 {
                         logs = logs +% 1;
                         types[i] = 20u8;
                         p = io_var(mut buf,p,1,id);
@@ -2417,30 +2535,61 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                                 } else { p = io_output(mut buf,p,ids,types[yes],values[yes],serial[yes] +% 8192,row,col); }
                                 p = io_output(mut buf,p,ids,types[r - 1],values[r - 1],serial[r] +% 8192,row,col);
                             } else { valid = false; }
-                        } else if types[r] == 6u8 or formatted(types[r]) {
+                        } else if types[r] == 6u8 or types[r] == 132u8 or formatted(types[r]) {
                             let begin = subtree(tree,r);
-                            parts[r] = formatted(types[r]);
+                            parts[r] = types[r] != 6u8;
+                            let mut written = 0;
                             for j in begin..i {
                                 pause();
                                 if parts[j] {
-                                    // The operand may already own all its temporary IDs.
-                                    if fresh >= 4096 { return 0; }
-                                    p = write_part(mut buf,p,ids,types[j],values[j],targets[j],base +% fresh,row,col);
-                                    fresh = fresh +% 1;
+                                    parts[j] = false;
+                                    let kept = types[j] == 132u8;
+                                    let from = if kept { values[j] } else { j };
+                                    let end = if kept { kept_end(owners,from) } else { j + 1 };
+                                    let mut skipped = false;
+                                    if from > end or end > 4096 { return 0; }
+                                    for u in from..end {
+                                        pause();
+                                        if skipped { skipped = false; }
+                                        else {
+                                            // The operand may already own all its temporary IDs.
+                                            if fresh >= 4096 { return 0; }
+                                            if u < 4096 {
+                                                skipped = kept and links[u] != 0;
+                                                p = if skipped { write_choice(mut buf,p,ids,types,values,links[u],u,base +% fresh,row,col) }
+                                                    else { write_part(mut buf,p,ids,types[u],values[u],targets[u],base +% fresh,row,col) };
+                                            }
+                                            fresh = fresh +% 1;
+                                            written = written +% 1;
+                                        }
+                                    }
                                 }
                             }
                             p = io_call(mut buf,p,ids[6],0);
                             p = io_span(mut buf,p,ids[10],row,col);
-                            for j in begin..i {
-                                if parts[j] {
-                                    p = io_span(mut buf,p,ids[10],row,col);
-                                    parts[j] = false;
-                                }
+                            if written > 4096 { return 0; }
+                            for j in 0..written {
+                                pause();
+                                p = io_span(mut buf,p,ids[10],row,col);
                             }
                         } else { p = io_output(mut buf,p,ids,types[r],values[r],tmp,row,col); }
                     } else { valid = false; }
                 } else { valid = false; }
             } else { valid = false; }
+            // A let statement creates the cell of its only name. In a list each
+            // name needs its cell before the next initializer runs.
+            let group = if k == 24u8 { enclosing(tree,i) } else if k == 23u8 { i } else { 0 };
+            if group > 0 and f < i and declaration_list(s,tree,group) == (k == 24u8) and declaration_word(s,tree,group) == 'l' {
+                targets[f] = f + 1;
+                let bound = bindings[f];
+                if controls and bound < i and (types[bound] == 1u8 or types[bound] == 2u8 or types[bound] == 3u8) {
+                    cells[f] = id;
+                    p = io_var(mut buf,p,1,id);
+                    p = byte(mut buf,p,12);
+                    p = io_var(mut buf,p,0,region_id);
+                    p = io_var(mut buf,p,0,values[bound]);
+                }
+            }
             let map_size = k == 21u8 and i >= 2 and types[i - 2] == 97u8 and types[i] == 1u8;
             let lookup = k == 12u8 and callee_at < i and (types[callee_at] == 98u8 or types[callee_at] == 99u8);
             if map_size or lookup {
@@ -2567,10 +2716,24 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
             if frame > 0 and frame < n and caught[frame] > 0 and i == caught[frame] +% 2 {
                 pc = i + 4;
             }
+            let choice = branch[i];
             if frame > 0 and frame < n and branch[i] == i + 5 and types[i] == 3u8 and
                 message_handler(s,tree,frame) and throws_message(s,tree,i,methods[frame]) {
                 caught[frame] = i;
                 pc = i + 2;
+            } else if current_frame != frame and choice > 0 and peek(tree,choice *% 16) == 47u8 {
+                // The call has started. Its value selects the arm later.
+                ()
+            } else if choice > 0 and choice < 4096 and exits[choice] % 8 > 0u8 {
+                if types[i] != 3u8 or fresh >= 4096 {
+                    if valid { table[3] = choice + 1; }
+                    return 0;
+                }
+                state[1] = depth;
+                p = exit_open(mut buf,p,choice,values[i],base +% fresh,region_id,exits,joined,mut spans,mut saved,mut outer,mut slot,mut state,ids[10],row,col);
+                depth = state[1];
+                fresh = fresh +% 1;
+                if exits[choice] % 8 == 3u8 { pc = subtree(tree,choice -% 1); }
             } else if branch[i] > 0 and branch[i] < n {
                 let owner = branch[i];
                 if types[i] != 3u8 { return 0; }
@@ -2594,6 +2757,18 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                 p = unit_expr(mut buf,p,row,col);
                 p = lower_close(mut buf,p,spans,depth,saved[other],ids[10]);
                 depth = saved[other];
+            }
+            if planned and current_frame == frame and exits[i] / 8 > 0u8 and frame < 4096 {
+                let owner = exit_parent(tree,i);
+                if owner >= 4096 { return 0; }
+                if exits[i] / 8 == 2u8 { pc = owner; }
+                else {
+                    exit_names(tree,i,mut bindings);
+                    state[1] = depth;
+                    p = exit_arm(mut buf,p,owner,joined[i] != 0,values[frame],exits,mut spans,saved,outer,slot,mut state,ids[10],row,col);
+                    depth = state[1];
+                    pc = if owner < 4096 and exits[owner] % 8 == 3u8 { subtree(tree,subtree(tree,i) -% 1) } else { i + 1 };
+                }
             }
         }
     }

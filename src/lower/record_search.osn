@@ -1,5 +1,4 @@
 use numbers { byte }
-use syntax { record_field }
 use osnc { word }
 use std/host { HostIO, pause }
 
@@ -28,8 +27,8 @@ fn first_index(mut buf: []u8, at: u64, first: u64, count: u64, file: u64, row: u
 
 fn found_output(mut buf: []u8, at: u64, s: []u8, tree: []u8, key: u64,
     first: u64, count: u64, mask: u64, fallback: u64, ids: []u64,
-    bindings: []u64, types: []u8, values: []u64, links: []u64, row: u64, col: u64) -> u64 / {HostIO}
-where ids.len == 44, bindings.len == 4096, types.len == 4096, values.len == 4096, links.len == 4096 {
+    bindings: []u64, types: []u8, values: []u64, links: []u64, owners: []u64, keys: []u64, row: u64, col: u64) -> u64 / {HostIO}
+where ids.len == 44, owners.len == 4096, keys.len == 4096, bindings.len == 4096, types.len == 4096, values.len == 4096, links.len == 4096 {
     if count > 64 { return 0; }
     let mut p = at;
     let mut next = first;
@@ -37,7 +36,7 @@ where ids.len == 44, bindings.len == 4096, types.len == 4096, values.len == 4096
         pause();
         let item = next;
         if item > 0 and item < 4096 {
-            let field = record_field(s,tree,values[item],key) +% 1;
+            let field = field_place(s,tree,owners,keys,values[item],key);
             if field < 4096 {
                 let value = bindings[field];
                 if value > 0 and value < 4096 and types[value] == 2u8 {

@@ -207,8 +207,7 @@ fn while_limit(s: []u8, tree: []u8, root: u64, head: u64) -> u64 / {HostIO} {
     if body < head + 5 or body > last or peek(tree,(root - 1) * 16) != 18u8 or
         peek(tree,decl * 16) != 8u8 or peek(tree,(decl + 1) * 16) != 9u8 or
         peek(tree,(decl + 2) * 16) != 24u8 or peek(tree,(decl + 3) * 16) != 23u8 or
-        subtree(tree,decl + 3) != decl or read_number(spelling(s,tree,decl + 1)) != 0.0 or
-        not equal(scalar_op(s,node_start(tree,decl + 3),node_start(tree,decl)),"let") { return 0; }
+        read_number(spelling(s,tree,decl + 1)) != 0.0 or declaration_word(s,tree,decl + 3) != 'l' { return 0; }
     let counter = body - 4;
     if peek(tree,(body - 1) * 16) != 28u8 or peek(tree,(body - 2) * 16) != 26u8 or
         subtree(tree,body - 2) != counter or not same_key(s,tree,decl,counter) or

@@ -25,12 +25,18 @@ fn fixed_output(mut buf: []u8, at: u64, helper: u64, value: u64, digits: u64,
 fn formatted(k: u8) -> bool { k == 73u8 or k == 87u8 or k == 88u8 }
 
 fn printable(k: u8) -> bool {
-    k == 1u8 or k == 2u8 or k == 4u8 or k == 6u8 or formatted(k)
+    k == 1u8 or k == 2u8 or k == 4u8 or k == 6u8 or k == 132u8 or formatted(k)
 }
 
 fn write_part(mut buf: []u8, at: u64, ids: []u64, kind: u8, value: u64, width: u64,
     id: u64, row: u64, col: u64) -> u64 where ids.len == 44 {
-    let mut p = io_var(mut buf,at,1,id +% 8192);
+    let p = io_var(mut buf,at,1,id +% 8192);
+    let q = part_call(mut buf,p,ids,kind,value,width);
+    io_span(mut buf,q,ids[10],row,col)
+}
+
+fn part_call(mut buf: []u8, at: u64, ids: []u64, kind: u8, value: u64, width: u64) -> u64 where ids.len == 44 {
+    let mut p = at;
     if kind == 2u8 or kind == 4u8 {
         p = io_call(mut buf,p,if kind == 4u8 { ids[5] } else { ids[7] },1);
         if kind == 4u8 { p = integer_atom(mut buf,p,value,64); }
@@ -43,7 +49,7 @@ fn write_part(mut buf: []u8, at: u64, ids: []u64, kind: u8, value: u64, width: u
         p = integer_atom(mut buf,p,if kind == 1u8 { 0 } else { width },64);
         if radix { p = integer_atom(mut buf,p,if kind == 73u8 { 16 } else { 2 },64); }
     }
-    io_span(mut buf,p,ids[10],row,col)
+    p
 }
 
 // Literal text has no escapes here. Every UTF-8 lead byte represents

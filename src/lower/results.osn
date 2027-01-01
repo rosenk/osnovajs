@@ -1,0 +1,238 @@
+use numbers { byte, peek }
+use osnc { integer_atom }
+use syntax { record_field, same_key, subtree }
+use std/host { HostIO, pause }
+
+// The walk visits the nodes of a function again at every call. A record
+// or a text that outlives its call therefore cannot be known by its node.
+// It gets consecutive slots above the tree, which no later visit changes.
+// The first slot identifies the value, and owners repeats it in each slot.
+// Zero and values up to the tree length mean that no slots remain.
+
+// The fields of a record literal. The first slot has no field, so an
+// empty record also has its own identity.
+fn keep_record(tree: []u8, root: u64, slots: u64, mut owners: []u64, mut keys: []u64, mut bindings: []u64,
+    mut types: []u8, mut values: []u64, mut cells: []u64) -> u64 / {HostIO}
+where owners.len == 4096, keys.len == 4096, bindings.len == 4096, types.len == 4096, values.len == 4096, cells.len == 4096 {
+    let first = subtree(tree,root);
+    let mut cursor = root;
+    let mut slot = slots;
+    for j in 0..32 {
+        let c = cursor;
+        if c > first and c <= root and c < 4096 {
+            pause();
+            let prop = c - 1;
+            let key = subtree(tree,prop);
+            let at = slot -% 1;
+            let bound = bindings[prop];
+            if at < 4096 and bound < 4096 {
+                if types[bound] == 9u8 { return 0; }
+                types[at] = types[bound];
+                values[at] = values[bound];
+                bindings[at] = at;
+                keys[at] = key;
+                cells[at] = cells[prop];
+            } else { return 0; }
+            slot = at;
+            cursor = key;
+        }
+    }
+    let start = slot -% 1;
+    if cursor != first { return 0; }
+    if start < slots and slots <= 4096 {
+        for j in start..slots { owners[j] = start; }
+        return start;
+    }
+    0
+}
+
+// The place of a field in a literal or in a kept record, or 4096 or more.
+fn field_place(s: []u8, tree: []u8, owners: []u64, keys: []u64, root: u64, key: u64) -> u64 / {HostIO}
+where owners.len == 4096, keys.len == 4096 {
+    if root < tree.len / 16 { return record_field(s,tree,root,key) +% 1; }
+    if root < 4096 {
+        for j in root + 1..4096 {
+            pause();
+            if owners[j] != root { return 4096; }
+            if same_key(s,tree,keys[j],key) { return j; }
+        }
+    }
+    4096
+}
+
+fn kept_end(owners: []u64, first: u64) -> u64 / {HostIO}
+where owners.len == 4096 {
+    if first < 4096 {
+        for j in first..4096 {
+            pause();
+            if owners[j] != first { return j; }
+        }
+    }
+    4096
+}
+
+// Two slots hold a choice. The link of the first slot is the condition
+// that selects it. Otherwise the second slot is the value.
+fn keep_choice(slots: u64, test: u64, yes: u64, no: u64, mut owners: []u64, mut types: []u8, mut values: []u64, mut links: []u64) -> u64
+where owners.len == 4096, types.len == 4096, values.len == 4096, links.len == 4096 {
+    let start = slots -% 2;
+    if start < 4095 and test != 0 {
+        for j in start..start + 2 {
+            let from = if j == start { yes } else { no };
+            if from < 4096 {
+                let kind = types[from];
+                if kind != 1u8 and kind != 2u8 and kind != 4u8 { return 0; }
+                owners[j] = start;
+                types[j] = kind;
+                values[j] = values[from];
+                links[j] = if j == start { test } else { 0 };
+            } else { return 0; }
+        }
+        return start;
+    }
+    0
+}
+
+// A default number never equals a string and has no string methods. These
+// uses can read the argument itself, because a missing one acts the same.
+fn default_argument(at: u64, keys: []u64, mut types: []u8, mut values: []u64) -> unit
+where keys.len == 4096, types.len == 4096, values.len == 4096 {
+    if at < 4096 {
+        let first = values[at];
+        if types[at] == 132u8 and first < 4095 {
+            if keys[first] != 0 {
+                types[at] = 4u8;
+                values[at] = values[first + 1];
+            }
+        }
+    }
+}
+
+// The sum is a text only when one operand is always a string. A missing
+// argument or a number can also come from argv or from a choice.
+fn always_text(kind: u8, first: u64, owners: []u64, types: []u8, links: []u64) -> bool / {HostIO}
+where owners.len == 4096, types.len == 4096, links.len == 4096 {
+    if kind != 132u8 { return kind == 2u8 or kind == 6u8 or formatted(kind); }
+    first < 4095 and (links[first] == 0 or types[first] == 2u8 and types[first + 1] == 2u8 or
+        kept_end(owners,first) != first + 2)
+}
+
+// Outside a function, a command-line argument can still be added to a
+// number. The result of a call has no proof that the argument exists.
+fn direct_operand(tree: []u8, at: u64, types: []u8) -> bool
+where types.len == 4096 {
+    at < 4096 and types[at] != 132u8 and (types[at] != 4u8 or peek(tree,at * 16) != 12u8)
+}
+
+// The parts of a concatenation, in the order of their evaluation. Each
+// part is an immutable value, so a later call cannot change the text.
+fn keep_text(tree: []u8, root: u64, slots: u64, mut owners: []u64, mut types: []u8, mut values: []u64,
+    mut targets: []u64, mut links: []u64, mut parts: []bool) -> u64 / {HostIO}
+where owners.len == 4096, types.len == 4096, values.len == 4096, targets.len == 4096, links.len == 4096, parts.len == 4096 {
+    let first = subtree(tree,root);
+    if first <= root and root < 4096 {
+        let mut count = 0;
+        for j in first..root {
+            pause();
+            if parts[j] {
+                let size = if types[j] == 132u8 { kept_end(owners,values[j]) -% values[j] } else { 1 };
+                count = count +% size;
+            }
+        }
+        let start = slots -% count;
+        if start >= slots or slots > 4096 { return 0; }
+        let mut at = start;
+        for j in first..root {
+            pause();
+            if parts[j] {
+                parts[j] = false;
+                let kept = types[j] == 132u8;
+                let from = if kept { values[j] } else { j };
+                let end = if kept { kept_end(owners,from) } else { j + 1 };
+                if from <= end and end <= 4096 {
+                    for u in from..end {
+                        pause();
+                        let slot = at;
+                        if slot < 4096 and slot < slots {
+                            owners[slot] = start;
+                            types[slot] = types[u];
+                            values[slot] = values[u];
+                            targets[slot] = targets[u];
+                            links[slot] = if kept { links[u] } else { 0 };
+                        } else { return 0; }
+                        at = slot +% 1;
+                    }
+                } else { return 0; }
+            }
+        }
+        return start;
+    }
+    0
+}
+
+// The arms print their own value. Only the selected one runs.
+fn write_choice(mut buf: []u8, at: u64, ids: []u64, types: []u8, values: []u64, test: u64, first: u64,
+    id: u64, row: u64, col: u64) -> u64
+where ids.len == 44, types.len == 4096, values.len == 4096 {
+    if first < 4095 {
+        let mut p = io_var(mut buf,at,1,id +% 8192);
+        p = byte(mut buf,p,2);
+        p = io_var(mut buf,p,0,test);
+        for j in first..first + 2 {
+            p = part_call(mut buf,p,ids,types[j],values[j],0);
+            p = io_span(mut buf,p,ids[10],row,col);
+        }
+        return io_span(mut buf,p,ids[10],row,col);
+    }
+    buf.len
+}
+
+// Number of a choice converts the selected value only.
+fn number_choice(mut buf: []u8, at: u64, ids: []u64, types: []u8, values: []u64, test: u64, first: u64,
+    id: u64, row: u64, col: u64) -> u64
+where ids.len == 44, types.len == 4096, values.len == 4096 {
+    if first < 4095 {
+        let mut p = io_var(mut buf,at,1,id);
+        p = byte(mut buf,p,2);
+        p = io_var(mut buf,p,0,test);
+        for j in first..first + 2 {
+            if types[j] == 1u8 { p = io_ref(mut buf,p,values[j],ids[10],row,col); }
+            else {
+                p = io_call(mut buf,p,if types[j] == 4u8 { ids[0] } else { ids[20] },2);
+                if types[j] == 4u8 { p = integer_atom(mut buf,p,values[j],64); }
+                else { p = io_var(mut buf,p,0,values[j]); }
+                p = integer_atom(mut buf,p,0,64);
+                p = io_span(mut buf,p,ids[10],row,col);
+            }
+        }
+        return p;
+    }
+    buf.len
+}
+
+// Both present arguments compare as strings. With a numeric default,
+// convert the other operand to Number, including undefined to NaN.
+fn default_order(mut buf: []u8, at: u64, ids: []u64, id: u64, missing: u64, fallback: u64,
+    argument: u64, other: u64, left: bool, inclusive: bool, row: u64, col: u64) -> u64
+where ids.len == 44 {
+    let mut p = io_var(mut buf,at,1,id);
+    p = byte(mut buf,p,2);
+    p = io_var(mut buf,p,0,missing);
+    let number = id +% 8192;
+    p = io_var(mut buf,p,1,number);
+    p = io_call(mut buf,p,ids[0],2);
+    p = integer_atom(mut buf,p,other,64);
+    p = integer_atom(mut buf,p,0,64);
+    p = io_span(mut buf,p,ids[10],row,col);
+    p = byte(mut buf,p,3);
+    p = byte(mut buf,p,if inclusive { 16u8 } else { 15u8 });
+    p = io_var(mut buf,p,0,if left { fallback } else { number });
+    p = io_var(mut buf,p,0,if left { number } else { fallback });
+    p = io_span(mut buf,p,ids[10],row,col);
+    p = io_span(mut buf,p,ids[10],row,col);
+    p = io_call(mut buf,p,ids[35],3);
+    p = integer_atom(mut buf,p,if inclusive { 1 } else { 0 },64);
+    p = integer_atom(mut buf,p,if left { argument } else { other },64);
+    p = integer_atom(mut buf,p,if left { other } else { argument },64);
+    io_span(mut buf,p,ids[10],row,col)
+}

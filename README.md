@@ -368,6 +368,30 @@ Boolean `&&` and `||` and numeric conditional expressions currently require
 safe-to-evaluate operands. Branches with conditional argument length reads
 are supported in statement form.
 
+Runtime declarations can bind several names in one `let` or `const`
+statement. Initializers run from left to right. A read before the local
+declaration is initialized cannot fall through to an outer variable.
+The contextual word `as` is available as a local name.
+
+Named numeric functions can return early from branches when all paths
+return a compatible result. The compiler emits the remaining statements
+only on paths that continue. Calls that return records or assembled
+text preserve their results across later calls. For numeric defaults,
+a missing argument selects the default and an empty argument remains
+a string. Ordering a defaulted value against another command-line
+argument compares two strings when both are present. When the numeric
+default applies, the comparison converts the other argument to a number.
+
+Run `python3 tests/declaration_lists.py`, `python3 tests/early_returns.py`
+and `python3 tests/call_results.py` for optional comparisons against Node.
+These cases cover a subset of JavaScript. In particular, the translator
+can reject a function with mixed return types or a missing return path.
+
+The [measurement monitor](examples/measurements/monitor.mjs) combines four
+modules to calculate running statistics, a trend and alarms for up to
+32 values. Run `python3 tests/measurements.py --wine` on Linux to compare
+both native targets with Node. Omit `--wine` for Linux alone.
+
 The runtime translator emits a separate Core function for eligible
 named declarations with scalar parameters, local constants, and a final
 scalar return. Calls with the same argument types share that body.
@@ -845,8 +869,8 @@ operator values or JavaScript semantics.
 On three.core.js the current tree matches 142369 of 142369 records with
 0 extras. A Linux x86-64 run took 0.19 seconds with 8860 KiB peak RSS.
 The [compiler trust report](docs/trust.json) gives a Linux x86-64 stack
-bound of 3091680 bytes, zero Grow and Busy, and finite per-region bounds.
-The Windows x86-64 bound is 3091680 bytes. The closed program evaluator
+bound of 3093728 bytes, zero Grow and Busy, and finite per-region bounds.
+The Windows x86-64 bound is 3093728 bytes. The closed program evaluator
 and export translator each allow up to 2048 nested traversal steps.
 The following check keeps both compiler bounds below the 4 MiB reserved
 in the Windows executable.

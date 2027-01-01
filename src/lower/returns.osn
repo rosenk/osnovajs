@@ -1,0 +1,358 @@
+use numbers { byte, peek }
+use osnc { word }
+use syntax { node_end, node_start, same_key, subtree }
+use std/host { HostIO, pause }
+
+// Functions with more than one exit. The code after an exit moves into the
+// other arm of a Core If, so a skipped statement never runs and no code is
+// copied. One byte per node holds the plan. Its meaning depends on the node:
+//   function     1 is a plan that covers every path, 2 is a refused function
+//   if           the low three bits: 1 the first arm always returns,
+//                3 only the second arm always returns, so it is emitted first,
+//                4 some path in an arm returns and another continues
+//   arm          8 is an arm that ends here, 16 is the arm that continues
+//                after its sibling although it precedes it in the source
+//   call         the type of a result that is ready for the caller
+
+fn exit_parent(tree: []u8, i: u64) -> u64 / {HostIO}
+where tree.len <= 65536 {
+    if i < 4096 {
+        for j in i + 1..tree.len / 16 {
+            pause();
+            if subtree(tree,j) <= i { return j; }
+        }
+    }
+    4096
+}
+
+// An empty statement has no node. Without this check the else arm of
+// `if (x); else return y;` looks like the first arm.
+fn exit_gap(s: []u8, from: u64, to: u64) -> bool / {HostIO}
+where s.len <= 4096 {
+    let mut next = from;
+    if from > to or to > s.len { return false; }
+    for j in from..to {
+        pause();
+        if j == next {
+            let c = s[j];
+            next = j + 1;
+            if c == '/' {
+                let block = peek(s,j + 1) == '*';
+                next = to;
+                for u in j + 2..to {
+                    pause();
+                    if next == to and (block and s[u] == '/' and u > j + 2 and peek(s,u -% 1) == '*' or
+                        not block and (s[u] == 10u8 or s[u] == 13u8)) { next = u + 1; }
+                }
+            } else if c == ';' or c == 'e' { return false; }
+        }
+    }
+    true
+}
+
+// The node that ends the path of a return: an arm or the function body.
+fn exit_end(tree: []u8, exits: []u8, i: u64) -> u64 / {HostIO}
+where tree.len <= 65536, exits.len == 4096 {
+    for j in i..tree.len / 16 {
+        pause();
+        if j < 4096 and subtree(tree,j) <= i and (exits[j] / 8 == 1u8 or peek(tree,j * 16) == 17u8) { return j; }
+    }
+    4096
+}
+
+// The block or loop that holds a declaration.
+fn exit_block(tree: []u8, decl: u64, body: u64) -> u64 / {HostIO}
+where tree.len <= 65536 {
+    if body < 4096 {
+        for j in decl..body {
+            pause();
+            let k = peek(tree,j *% 16);
+            if subtree(tree,j) <= decl and (k == 18u8 or k == 48u8 or k == 50u8) { return j; }
+        }
+    }
+    body
+}
+
+// A name must not be read before its declaration in the same block. The
+// walk could otherwise resolve it to a module binding with the same name.
+fn exit_scopes(s: []u8, tree: []u8, first: u64, body: u64) -> bool / {HostIO}
+where tree.len <= 65536 {
+    if first > body or body >= 4096 { return false; }
+    for d in first..body {
+        pause();
+        if peek(tree,d * 16) == 8u8 {
+            let block = exit_block(tree,d,body);
+            let start = subtree(tree,block);
+            let mut owner = 0;
+            let mut list = 0;
+            for j in d..body {
+                pause();
+                let k = peek(tree,j * 16);
+                if owner == 0 and k == 24u8 and subtree(tree,j) <= d { owner = j; }
+                if list == 0 and k == 23u8 and subtree(tree,j) <= d { list = j; }
+            }
+            if owner == 0 or list == 0 or start > owner or peek(s,node_start(tree,list)) == 'v' { return false; }
+            for j in start..owner {
+                pause();
+                if peek(tree,j *% 16) == 2u8 and same_key(s,tree,j,d) {
+                    // The read can belong to a declaration in an inner block.
+                    let mut inner = false;
+                    for e in first..body {
+                        pause();
+                        if e != d and peek(tree,e * 16) == 8u8 and same_key(s,tree,e,d) {
+                            let other = exit_block(tree,e,body);
+                            if other < block and subtree(tree,other) <= j and j < other { inner = true; }
+                        }
+                    }
+                    if not inner { return false; }
+                }
+            }
+        }
+    }
+    true
+}
+
+// Each statement gets two facts: 1 when it can return and 2 when it never
+// reaches the next statement. A zero result leaves the function to the
+// forms with one return, a search loop, a switch or a thrown message.
+fn plan_exits(s: []u8, tree: []u8, decl: u64, branch: []u64, mut split: []u64,
+    mut exits: []u8, mut joined: []u64) -> u8 / {HostIO}
+where s.len <= 4096, tree.len <= 65536, branch.len == 4096, split.len == 4096, exits.len == 4096, joined.len == 4096 {
+    if decl < 3 or decl >= 4096 or decl >= tree.len / 16 { return 0u8; }
+    let body = decl - 1;
+    let first = subtree(tree,body);
+    if first >= body or peek(tree,body * 16) != 17u8 { return 0u8; }
+    let mut facts = [4096]0u8;
+    let mut several = false;
+    for i in first..decl {
+        pause();
+        let k = peek(tree,i * 16);
+        let f = subtree(tree,i);
+        if k == 33u8 or k == 34u8 or k == 36u8 or k == 37u8 or k == 54u8 { return 0u8; }
+        if k == 25u8 {
+            if f >= i { return 0u8; }
+            facts[i] = 3u8;
+        } else if k == 17u8 or k == 18u8 {
+            let mut cursor = i;
+            let mut fact = 0u8;
+            if f <= i {
+                for j in f..i {
+                    pause();
+                    let end = cursor;
+                    if end > f and end <= i {
+                        let child = end - 1;
+                        if facts[child] >= 2u8 {
+                            fact = facts[child];
+                            if end < i { several = true; }
+                        } else if facts[child] == 1u8 and fact % 2 == 0u8 { fact = fact +% 1; }
+                        cursor = subtree(tree,child);
+                    }
+                }
+            }
+            facts[i] = fact;
+        } else if k == 47u8 and i > 0 {
+            let other = i - 1;
+            let prior = subtree(tree,other) -% 1;
+            if prior < other {
+                let pair = subtree(tree,prior) != f;
+                let yes = if pair { facts[prior] } else { facts[other] };
+                let no = if pair { facts[other] } else { 0u8 };
+                if yes % 2 == 1u8 or no % 2 == 1u8 { several = true; facts[i] = 1u8; }
+                if yes >= 2u8 and no >= 2u8 { facts[i] = facts[i] +% 2u8; }
+            } else { return 0u8; }
+        } else if k == 48u8 or k == 49u8 or k == 50u8 or k == 51u8 or k == 58u8 or k == 60u8 or k == 62u8 or k == 78u8 {
+            if f < i {
+                for j in f..i {
+                    pause();
+                    if peek(tree,j * 16) == 25u8 {
+                        // The switch itself requires a return in every case.
+                        if k != 58u8 or i + 1 != body { return 0u8; }
+                        facts[i] = 2u8;
+                    }
+                }
+            }
+        }
+    }
+    if not several { return 0u8; }
+    if facts[body] < 2u8 or not exit_scopes(s,tree,first,body) { return 2u8; }
+    for i in first..body {
+        pause();
+        if peek(tree,i * 16) == 47u8 and i > 0 {
+            let other = i - 1;
+            let prior = subtree(tree,other) -% 1;
+            let pair = subtree(tree,prior) != subtree(tree,i);
+            let arm = if pair { prior } else { other };
+            let test = subtree(tree,arm) -% 1;
+            if arm <= other and test < arm and branch[test] == i and exit_gap(s,node_end(tree,test),node_start(tree,arm)) {
+                let mut tag = 0u8;
+                if facts[i] % 2 == 1u8 {
+                    split[arm] = 0;
+                    tag = if facts[arm] >= 2u8 { 1u8 } else if pair and facts[other] >= 2u8 { 3u8 } else { 4u8 };
+                }
+                exits[i] = exits[i] +% tag;
+                if tag == 1u8 or tag == 4u8 { exits[arm] = exits[arm] +% 8u8; }
+                if tag == 3u8 { exits[arm] = exits[arm] +% 16u8; }
+                if tag == 3u8 or tag == 4u8 and pair { exits[other] = exits[other] +% 8u8; }
+                // The outermost owner wins because it comes last.
+                let start = subtree(tree,i);
+                if tag == 4u8 and start < i { for j in start..i { pause(); joined[j] = i; } }
+            } else { return 2u8; }
+        }
+    }
+    1u8
+}
+
+// A block ends the life of its names. The next block can declare the same
+// name, and a later read can refer to a module binding.
+fn exit_names(tree: []u8, at: u64, mut bindings: []u64) -> unit / {HostIO}
+where bindings.len == 4096 {
+    let first = subtree(tree,at);
+    if first <= at and at < 4096 {
+        for j in first..at {
+            pause();
+            if peek(tree,j * 16) == 8u8 { bindings[j] = 0; }
+        }
+    }
+}
+
+fn exit_value(mut buf: []u8, at: u64, empty: bool, id: u64, file: u64, row: u64, col: u64) -> u64 {
+    let mut p = byte(mut buf,at,0);
+    if empty { p = byte(mut buf,p,5); } else { p = io_var(mut buf,p,0,id); }
+    io_span(mut buf,p,file,row,col)
+}
+
+// state holds the innermost open If, the depth of open Lets and the value
+// of the closed expression. Every function below finishes a Let itself.
+fn exit_step(mut buf: []u8, at: u64, mut spans: []u64, mut state: []u64, file: u64, row: u64, col: u64) -> u64
+where spans.len == 8192, state.len == 3 {
+    let depth = state[1];
+    if depth >= 8191 { return buf.len; }
+    spans[depth] = row *% 8192 +% col;
+    state[1] = depth + 1;
+    io_span(mut buf,at,file,row,col)
+}
+
+// Close the open Ifs of one path. Each gives its value to the next one.
+fn exit_close(mut buf: []u8, at: u64, stop: u64, empty: bool, value: u64, mut spans: []u64, saved: []u64,
+    outer: []u64, slot: []u64, mut state: []u64, file: u64, row: u64, col: u64) -> u64 / {HostIO}
+where spans.len == 8192, saved.len == 4096, outer.len == 4096, slot.len == 4096, state.len == 3 {
+    let mut p = at;
+    state[2] = value;
+    for turn in 0..4096 {
+        pause();
+        let root = state[0];
+        if root == stop { return p; }
+        if root < 4096 {
+            p = exit_value(mut buf,p,empty,state[2],file,row,col);
+            p = lower_close(mut buf,p,spans,state[1],saved[root],file);
+            state[1] = saved[root];
+            p = exit_step(mut buf,p,mut spans,mut state,file,row,col);
+            state[2] = slot[root] +% 12288;
+            state[0] = outer[root];
+        } else { return buf.len; }
+    }
+    buf.len
+}
+
+// The test of a planned if is ready. A slot has room for four names: the
+// inverted test, the result and flag of a join, and the value of the If.
+fn exit_open(mut buf: []u8, at: u64, root: u64, test: u64, id: u64, region_id: u64, exits: []u8, joined: []u64,
+    mut spans: []u64, mut saved: []u64, mut outer: []u64, mut slot: []u64, mut state: []u64,
+    file: u64, row: u64, col: u64) -> u64
+where exits.len == 4096, joined.len == 4096, spans.len == 8192, saved.len == 4096, outer.len == 4096,
+    slot.len == 4096, state.len == 3 {
+    if root >= 4096 { return buf.len; }
+    let tag = exits[root] % 8;
+    let mut p = at;
+    let mut chosen = test;
+    if tag == 3u8 {
+        p = io_var(mut buf,p,1,id);
+        p = byte(mut buf,p,3);
+        p = byte(mut buf,p,14);
+        p = io_var(mut buf,p,0,test);
+        p = byte(mut buf,p,4);
+        p = byte(mut buf,p,0);
+        p = exit_step(mut buf,p,mut spans,mut state,file,row,col);
+        chosen = id;
+    } else if tag == 4u8 and joined[root] == 0 {
+        p = io_var(mut buf,p,1,id +% 4096);
+        p = byte(mut buf,p,12);
+        p = io_var(mut buf,p,0,region_id);
+        p = byte(mut buf,p,3);
+        p = word(mut buf,p,0);
+        p = byte(mut buf,p,1);
+        p = exit_step(mut buf,p,mut spans,mut state,file,row,col);
+        p = io_var(mut buf,p,1,id +% 8192);
+        p = byte(mut buf,p,12);
+        p = io_var(mut buf,p,0,region_id);
+        p = byte(mut buf,p,4);
+        p = byte(mut buf,p,0);
+        p = exit_step(mut buf,p,mut spans,mut state,file,row,col);
+    }
+    saved[root] = state[1];
+    outer[root] = state[0];
+    slot[root] = id;
+    p = io_var(mut buf,p,1,id +% 12288);
+    p = byte(mut buf,p,2);
+    io_var(mut buf,p,0,chosen)
+}
+
+// Inside a join a return stores its value and raises the flag.
+fn exit_store(mut buf: []u8, at: u64, id: u64, cells: u64, value: u64, mut spans: []u64, mut state: []u64,
+    file: u64, row: u64, col: u64) -> u64
+where spans.len == 8192, state.len == 3 {
+    let mut p = io_var(mut buf,at,1,id);
+    p = io_var(mut buf,p,23,cells +% 4096);
+    p = io_var(mut buf,p,0,value);
+    p = exit_step(mut buf,p,mut spans,mut state,file,row,col);
+    p = io_var(mut buf,p,1,id +% 4096);
+    p = io_var(mut buf,p,23,cells +% 8192);
+    p = byte(mut buf,p,4);
+    p = byte(mut buf,p,1);
+    exit_step(mut buf,p,mut spans,mut state,file,row,col)
+}
+
+// An arm is complete. Close everything that it opened.
+fn exit_arm(mut buf: []u8, at: u64, root: u64, empty: bool, value: u64, exits: []u8, mut spans: []u64,
+    saved: []u64, outer: []u64, slot: []u64, mut state: []u64, file: u64, row: u64, col: u64) -> u64 / {HostIO}
+where exits.len == 4096, spans.len == 8192, saved.len == 4096, outer.len == 4096, slot.len == 4096, state.len == 3 {
+    if root >= 4096 or slot[root] == 0 { return buf.len; }
+    let mut p = exit_close(mut buf,at,outer[root],empty,value,mut spans,saved,outer,slot,mut state,file,row,col);
+    p = exit_value(mut buf,p,empty,state[2],file,row,col);
+    p = lower_close(mut buf,p,spans,state[1],saved[root],file);
+    state[1] = saved[root];
+    if exits[root] % 8 != 4u8 { state[0] = root; }
+    p
+}
+
+// Both arms of a join are complete. Read the flag once: a raised flag gives
+// the stored value, and the rest of the path goes into the other arm.
+fn exit_join(mut buf: []u8, at: u64, root: u64, pair: bool, id: u64, joined: []u64, mut spans: []u64,
+    mut saved: []u64, mut slot: []u64, mut state: []u64, file: u64, row: u64, col: u64) -> u64
+where joined.len == 4096, spans.len == 8192, saved.len == 4096, slot.len == 4096, state.len == 3 {
+    if root >= 4096 { return buf.len; }
+    let owner = joined[root];
+    let inner = owner != 0;
+    let cells = if not inner { slot[root] } else if owner < 4096 { slot[owner] } else { 0 };
+    let mut p = at;
+    if not pair { p = exit_value(mut buf,p,true,0,file,row,col); }
+    p = exit_step(mut buf,p,mut spans,mut state,file,row,col);
+    p = io_var(mut buf,p,1,id);
+    p = io_var(mut buf,p,22,cells +% 8192);
+    p = exit_step(mut buf,p,mut spans,mut state,file,row,col);
+    p = io_var(mut buf,p,1,id +% 12288);
+    p = byte(mut buf,p,2);
+    p = io_var(mut buf,p,0,id);
+    if inner { p = exit_value(mut buf,p,true,0,file,row,col); }
+    else {
+        p = io_var(mut buf,p,1,id +% 4096);
+        p = io_var(mut buf,p,22,cells +% 4096);
+        p = io_span(mut buf,p,file,row,col);
+        p = exit_value(mut buf,p,false,id +% 4096,file,row,col);
+        p = io_span(mut buf,p,file,row,col);
+    }
+    saved[root] = state[1];
+    slot[root] = id;
+    state[0] = root;
+    p
+}

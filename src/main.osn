@@ -97,6 +97,10 @@ where src.len <= 4096 {
         if closed > 0 { return write_all(output,program[0..closed]); }
     }
     if n < 6 or n > 4096 or route == 0 {
+        if failure[0] > 65536 {
+            let early = node_start(tree,failure[0] -% 65537);
+            if early < src.len { return reject(file,src,early,"[binding]: this name is read before its declaration"); }
+        }
         let get_at = unchecked_map_read(src,tree);
         if get_at > 0 and get_at < src.len {
             return reject(file,src,get_at,"[infer]: Map.get may return undefined; check the result before arithmetic");
