@@ -163,6 +163,10 @@ are diagnostic labels and never grant permission to read source files.
 
 ## Build and run
 
+Use an Osnova compiler that includes the nested return fix from
+`6d84cf6`. Earlier parsers can continue past a successful return in
+an `if … else if` chain and reject a valid constant predicate.
+
 ```sh
 osnova test src
 osnova build --forbid-busy -o osnovajs src
@@ -309,7 +313,7 @@ operator values or JavaScript semantics.
 On three.core.js the current tree matches 142369 of 142369 records with
 0 extras. A Linux x86-64 run took 0.19 seconds with 8860 KiB peak RSS.
 The [compiler trust report](docs/trust.json) gives a stack bound of
-7808 bytes, zero Grow and Busy, and finite per-region bounds.
+7840 bytes, zero Grow and Busy, and finite per-region bounds.
 RSS is a measurement on this input, not a proven total bound.
 
 ## Scalar return inventory

@@ -7,7 +7,7 @@
         "lines": [
           "others wait for at most 637396 calls",
           "open at one time: at most 1 File",
-          "stack: at most 7808 bytes",
+          "stack: at most 7840 bytes",
           "asks the system only for: write, read, close, open"
         ]
       },
@@ -26,7 +26,7 @@
         "title": "memory per activation",
         "lines": [
           "target LinuxX86_64",
-          "stack: at most 7808 bytes (7.625 KiB)",
+          "stack: at most 7840 bytes (7.65625 KiB)",
           "classify_module: region here payload: at most 0 bytes (0 KiB)",
           "argument_types: region here payload: at most 24 bytes (0.0234375 KiB)",
           "record_call: region here payload: at most 0 bytes (0 KiB)",
@@ -135,7 +135,7 @@
       {
         "title": "program",
         "lines": [
-          "version 1dff30ff51209fdc5cbdcd25261483df",
+          "version aaafcf7045430ae0f8f21bca38dc3b8c",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -150,10 +150,10 @@
         ]
       }
     ],
-    "version": "1dff30ff51209fdc5cbdcd25261483df",
+    "version": "aaafcf7045430ae0f8f21bca38dc3b8c",
     "target": "LinuxX86_64",
     "profile": "default",
-    "stack_bytes": 7808,
+    "stack_bytes": 7840,
     "pace_calls": 637396,
     "regions": [
       {

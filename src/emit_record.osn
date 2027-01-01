@@ -146,12 +146,10 @@ where src.len <= 4096, n <= 4096 {
         if after <= before and before <= src.len and has_break(src[after..before]) {
             return reject(file,src,before,"[syntax]: unexpected line break before =>");
         }
-    }
-    let body = if empty { 6 } else { 7 };
-    if predicate and (empty or matches(src,tokens,body,"!") or matches(src,tokens,body,"true") or matches(src,tokens,body,"false")) {
-        return fixed_predicate(file,src,tokens,n,output,label,body);
-    }
-    if predicate {
+        let body = close_arg + 2;
+        if empty or matches(src,tokens,body,"!") or matches(src,tokens,body,"true") or matches(src,tokens,body,"false") {
+            return fixed_predicate(file,src,tokens,n,output,label,body);
+        }
         expect_token(file,src,tokens,7,arg);
         expect_token(file,src,tokens,8,".");
         if logical {
