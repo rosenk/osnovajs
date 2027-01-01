@@ -129,14 +129,18 @@ fn package_bytes(mut buf: []u8, file: []u8, n: u64, line: u64, col: u64) -> u64 
     let mut digits = [21]0u8;
     let first = decimal(mut digits, n);
     digits[20] = '\n';
+    text_package(mut buf,file,digits[first..21],line,col)
+}
+
+fn text_package(mut buf: []u8, file: []u8, text: []u8, line: u64, col: u64) -> u64 {
     let mut p = raw(mut buf, 0, "OSNC");
     p = byte(mut buf, p, 1);
     p = fill_bytes(mut buf, p, 3, 0);
     p = raw(mut buf, p, "DATA");
     p = fill_bytes(mut buf, p, 24, 0); // assets, enums, effects
     p = word(mut buf, p, 2);
-    p = constant_fn(mut buf, p, 21 - first, line, col);
-    p = start_fn(mut buf, p, digits[first..21], line, col);
+    p = constant_fn(mut buf, p, text.len, line, col);
+    p = start_fn(mut buf, p, text, line, col);
     p = word(mut buf, p, 4);
     p = name(mut buf, p, "n");
     p = name(mut buf, p, "count");

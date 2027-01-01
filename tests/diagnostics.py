@@ -71,8 +71,8 @@ with tempfile.TemporaryDirectory() as folder:
         subprocess.run([binary], check=True)
         print(f"{key}: source locations, JSON, color and valid counterpart passed")
     for expr, tag in [
-        ("console.log(9007199254740991 + 1)", "precision"),
-        ("console.log(4503599627370496 * 2)", "precision"),
+        ("function inc(x){return x+1} console.log(inc(9007199254740991))", "precision"),
+        ("function twice(x){return x*2} console.log(twice(4503599627370496))", "precision"),
         (" " * 4097, "capacity"),
     ]:
         js = base / "frontend.js"

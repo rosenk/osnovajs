@@ -294,3 +294,37 @@ where src.len <= 4096, n <= 4096 {
     if field_count > 256 { reject(file,src,src.len,"[capacity]: record field count exceeded"); return 0; }
     fold(file,src,tokens,begin,end,arguments[0..arity],fields[0..field_count])
 }
+
+// A top-level function declaration installs its binding before the
+// module statements execute. Rotate only token records, retaining all
+// original source spans. The closed-call grammar checks the whole result.
+fn declaration_first(s: []u8, tokens: []u8, mut ordered: []u8) -> u64 / {HostIO}
+where s.len <= 4096, tokens.len <= 32768, ordered.len == 32768 {
+    let n = tokens.len / 8;
+    if n < 2 or not matches(s,tokens,0,"console") { return 0; }
+    let mut depth = 0;
+    let mut split = 0;
+    for block in 0..(n + 15) / 16 {
+        pause();
+        for j in 0..16 {
+            let i = block *% 16 +% j;
+            if i < n and split == 0 {
+                let c = peek(s,offset(tokens,i));
+                if c == '(' or c == '[' or c == '{' { depth = depth +% 1; }
+                else if c == ')' or c == ']' or c == '}' { depth = depth -% 1; }
+                else if depth == 0 and i > 0 and matches(s,tokens,i,"function") {
+                    let a = token_end(tokens,i - 1);
+                    let b = offset(tokens,i);
+                    if matches(s,tokens,i - 1,";") or a <= b and b <= s.len and has_break(s[a..b]) {
+                        split = i;
+                    }
+                }
+            }
+        }
+    }
+    let pivot = split *% 8;
+    let end = if matches(s,tokens,n - 1,";") { (n - 1) * 8 } else { tokens.len };
+    if pivot == 0 or pivot >= end or end > tokens.len { return 0; }
+    let pos = raw(mut ordered,0,tokens[pivot..end]);
+    raw(mut ordered,pos,tokens[0..pivot])
+}

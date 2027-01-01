@@ -1,0 +1,206 @@
+use std/fail { Fail }
+use std/host { HostIO, pause }
+use std/text { equal }
+
+fn scalar_op(s: []u8, a: u64, b: u64) -> []u8 {
+    if b > s.len or a >= b or b - a > 64 { return ""; }
+    let start = for i in a..b with p = a { if i == p and blank(s[i]) { i + 1 } else { p } };
+    let end = for i in a..b with p = a { if blank(s[i]) { p } else { i + 1 } };
+    if start < end and end <= b { s[start..end] } else { "" }
+}
+
+fn trunc_number(x: f64) -> f64 {
+    let a = f64::from_bits(x.bits() & 9223372036854775807);
+    if a != a or a >= 4503599627370496.0 { return x; }
+    let n = f64(u64(a));
+    let sign = x.bits() & 9223372036854775808;
+    f64::from_bits(n.bits() | sign)
+}
+
+fn js_word(x: f64) -> u64 {
+    let a = f64::from_bits(x.bits() & 9223372036854775807);
+    if a != a or a >= 9007199254740992.0 { return 4294967296; }
+    let w = u64(a) % 4294967296;
+    if x < 0.0 { (4294967296 -% w) % 4294967296 } else { w }
+}
+
+fn arithmetic(op: []u8, x: f64, y: f64) -> f64 {
+    if op.len > 3 { return 0.0; }
+    if equal(op,"+") { return x + y; }
+    if equal(op,"-") { return x - y; }
+    if equal(op,"*") { return x * y; }
+    if equal(op,"/") { return x / y; }
+    if equal(op,"**") {
+        let n = u64(y);
+        return for j in 0..64 with v = 1.0 { if j < n { v * x } else { v } };
+    }
+    if equal(op,"%") {
+        let a = u64(f64::from_bits(x.bits() & 9223372036854775807));
+        let b = u64(f64::from_bits(y.bits() & 9223372036854775807));
+        if b == 0 { return f64::from_bits(9221120237041090560); }
+        let v = f64(a % b);
+        let sign = x.bits() & 9223372036854775808;
+        return f64::from_bits(v.bits() | sign);
+    }
+    let a = js_word(x);
+    let b = js_word(y);
+    if equal(op,">>>") { let shift = b % 32; return f64(a >> shift); }
+    let v = a | b;
+    if v >= 2147483648 { -f64(4294967296 -% v) } else { f64(v) }
+}
+
+fn numeric_op(op: []u8, x: f64, y: f64) -> bool {
+    if op.len > 3 { return false; }
+    if equal(op,"**") {
+        if y != y or y < 0.0 or y > 64.0 or trunc_number(y) != y or trunc_number(x) != x { return false; }
+        let mag = f64::from_bits(x.bits() & 9223372036854775807);
+        if mag > 9007199254740992.0 { return false; }
+        let mantissa = mag.bits() & 4503599627370495;
+        if mantissa == 0 { return true; }
+        return arithmetic(op,mag,y) < 9007199254740992.0;
+    }
+    if equal(op,"%") or equal(op,"|") or equal(op,">>>") {
+        if js_word(x) > 4294967295 or js_word(y) > 4294967295 { return false; }
+        return not equal(op,"%") or trunc_number(x) == x and trunc_number(y) == y;
+    }
+    equal(op,"+") or equal(op,"-") or equal(op,"*") or equal(op,"/")
+}
+
+fn scalar_text(mut dest: []u8, at: u64, kind: u8, value: f64, pool: []u8, a: u64, b: u64, log: bool) -> u64 / {HostIO} {
+    if kind == 1u8 { return number_text(mut dest,at,value,log); }
+    if kind == 2u8 { return raw(mut dest,at,if value == 0.0 { "false" } else { "true" }); }
+    if kind == 3u8 and a <= b and b <= pool.len { return raw(mut dest,at,pool[a..b]); }
+    dest.len
+}
+
+// Evaluate only fully recognized closed operands. No statement has
+// external effects during compilation. Unhandled trees fall back to
+// the previous checked grammar and its source diagnostics.
+fn scalar_logs(file: []u8, s: []u8, tokens: []u8, mut out: []u8) -> u64 / {HostIO, Fail[CompileError]}
+where s.len <= 4096, tokens.len <= 32768 {
+    let mut storage = [65536]0u8;
+    pause();
+    let size = nodes(file,s,tokens,mut storage);
+    let tree = storage[0..size];
+    let mut tags = [4096]0u8;
+    let mut values = [4096]0;
+    let mut starts = [4096]0;
+    let mut ends = [4096]0;
+    let mut pool = [8192]0u8;
+    let mut temp = [8192]0u8;
+    let mut used = 0;
+    let mut written = 0;
+    let mut parent = [262144]0;
+    let mut edges = [262144]0;
+    let mut scopes = [262144]0;
+    pause();
+    expression_parents(tree,mut parent);
+    pause();
+    expression_parents(tree,mut scopes);
+    let mut valid = true;
+    let mut declared = [65536]false;
+    for i in 0..size / 16 {
+        pause();
+        if i < 4096 {
+            let k = peek(tree,i * 16);
+            let owner = peek(tree,parent[i] *% 16);
+            if k != 1u8 and (owner == 1u8 or owner == 18u8) and k != 32u8 and k != 18u8 and k != 23u8 { valid = false; }
+            if k == 8u8 {
+                let name = spelling(s,tree,i);
+                let d = parent[i];
+                if owner != 24u8 or not binding_name(name) or equal(name,"Math") or equal(name,"NaN") or
+                    equal(name,"console") or d <= i + 1 or d >= 4096 or subtree(tree,d - 1) != i + 1 { valid = false; }
+                else if name.len > 0 and name.len <= 64 and parent[d] < 4096 {
+                    let group = parent[d];
+                    let scope = if group < parent.len { parent[group] } else { 0 };
+                    let slot = (scope *% 131 +% bucket(name)) % 65536;
+                    if declared[slot] { valid = false; }
+                    declared[slot] = true;
+                    edges[i] = d;
+                } else { valid = false; }
+            }
+        }
+    }
+    if not valid { return 0; }
+    pause();
+    binding_edges(s,tree,mut scopes,mut edges);
+    for i in 0..size / 16 {
+        pause();
+        if i < 4096 {
+            let k = peek(tree,i * 16);
+            let f = subtree(tree,i);
+            let a = node_start(tree,i);
+            let b = node_end(tree,i);
+            let r = i -% 1;
+            let name = spelling(s,tree,i);
+            let init = edges[i] -% 1;
+            if k == 2u8 and init < i and init < 4096 {
+                tags[i] = tags[init]; values[i] = values[init]; starts[i] = starts[init]; ends[i] = ends[init];
+            } else if k == 9u8 {
+                let v = read_number(name);
+                if v == v { values[i] = v.bits(); tags[i] = 1u8; }
+            } else if k == 2u8 and equal(name,"NaN") {
+                tags[i] = 1u8; values[i] = 9221120237041090560;
+            } else if k == 10u8 and a < b and b <= s.len and b - a >= 2 {
+                let plain = for j in a..b with ok = true { ok and s[j] != 92u8 };
+                if plain {
+                    tags[i] = 3u8; starts[i] = used;
+                    used = raw(mut pool,used,s[a + 1..b - 1]); ends[i] = used;
+                }
+            } else if r < i and r < 4096 {
+                let y = f64::from_bits(values[r]);
+                if k == 11u8 and subtree(tree,r) == f {
+                    tags[i] = tags[r]; values[i] = values[r]; starts[i] = starts[r]; ends[i] = ends[r];
+                } else if k == 29u8 and tags[r] == 1u8 and peek(s,a) == '-' {
+                    tags[i] = 1u8; values[i] = y.bits() ^ 9223372036854775808;
+                } else if k == 26u8 {
+                    let l = subtree(tree,r) -% 1;
+                    if l < r and l < 4096 and subtree(tree,l) == f {
+                        let x = f64::from_bits(values[l]);
+                        let op = scalar_op(s,node_end(tree,l),node_start(tree,r));
+                        if tags[l] == 1u8 and tags[r] == 1u8 {
+                            if op.len == 2 and equal(op,"**") and peek(tree,l * 16) == 29u8 {
+                                if a <= s.len { reject(file,s,a,"[syntax]: parenthesize the unary operand before **"); }
+                                valid = false;
+                            } else if numeric_op(op,x,y) {
+                                tags[i] = 1u8; values[i] = arithmetic(op,x,y).bits();
+                            } else if op.len <= 3 and (equal(op,"===") or equal(op,"<")) {
+                                let test = if equal(op,"===") { x == y } else { x < y };
+                                tags[i] = 2u8; values[i] = if test { 4607182418800017408 } else { 0 };
+                            }
+                        } else if tags[l] > 0u8 and tags[r] > 0u8 and op.len == 1 and op[0] == '+' and
+                            (tags[l] == 3u8 or tags[r] == 3u8) {
+                            let p = scalar_text(mut temp,0,tags[l],x,pool,starts[l],ends[l],false);
+                            let q = scalar_text(mut temp,p,tags[r],y,pool,starts[r],ends[r],false);
+                            if q < temp.len {
+                                starts[i] = used; used = raw(mut pool,used,temp[0..q]); ends[i] = used; tags[i] = 3u8;
+                            }
+                        }
+                    }
+                } else if k == 12u8 and f < r and subtree(tree,r) == f + 3 and
+                    peek(tree,f * 16 + 32) == 21u8 and peek(tree,f * 16 + 16) == 3u8 and peek(tree,f * 16) == 2u8 {
+                    let obj = spelling(s,tree,f);
+                    let key = spelling(s,tree,f + 1);
+                    if equal(obj,"Math") and tags[r] == 1u8 and (equal(key,"round") or equal(key,"trunc") or equal(key,"floor")) {
+                        let t = trunc_number(y);
+                        let v = if equal(key,"floor") and y < t { t - 1.0 }
+                            else if equal(key,"round") and y - t >= 0.5 { t + 1.0 }
+                            else if equal(key,"round") and y - t < -0.5 { t - 1.0 } else { t };
+                        values[i] = v.bits(); tags[i] = 1u8;
+                    } else if peek(tree,parent[i] *% 16) == 32u8 and equal(obj,"console") and equal(key,"log") and tags[r] > 0u8 and tags[r] <= 3u8 {
+                        let pos = scalar_text(mut out,written,tags[r],y,pool,starts[r],ends[r],true);
+                        written = byte(mut out,pos,'\n');
+                        tags[i] = 4u8;
+                    }
+                } else if k == 32u8 {
+                    if tags[r] != 4u8 or subtree(tree,r) != f { valid = false; }
+                } else if k == 24u8 {
+                    if tags[r] == 0u8 or tags[r] > 3u8 or peek(tree,f *% 16) != 8u8 or f >= 4096 or edges[f] != i { valid = false; }
+                } else if k == 23u8 {
+                    if peek(s,a) != 'l' and peek(s,a) != 'c' { valid = false; }
+                }
+            }
+        }
+    }
+    if used < pool.len and written < out.len and valid { written } else { 0 }
+}

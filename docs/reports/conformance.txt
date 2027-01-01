@@ -1,0 +1,125 @@
+aspect examples passed failed unsupported
+01-numbers 10 10 0 0
+02-scope 6 2 2 2
+03-control 9 0 2 7
+04-functions 10 0 3 7
+05-records 11 1 1 9
+06-classes 11 0 1 10
+07-arrays 14 0 4 10
+08-typed-arrays 6 0 1 5
+09-missing-values 7 0 3 4
+10-folding 5 0 1 4
+11-modules 6 1 0 5
+12-environment 6 0 2 4
+13-ownership 9 0 5 4
+14-budget 2 0 0 2
+15-dynamic 8 0 5 3
+total 120 14 30 76
+open 10 1 7 2
+decided 110 13 23 74
+failed 02-scope/assign-to-const.mjs — osnovajs syntax at tests/conformance/02-scope/assign-to-const.mjs:4
+unsupported 02-scope/closure-counter.mjs — osnovajs syntax at tests/conformance/02-scope/closure-counter.mjs:6
+unsupported 02-scope/loop-closure.mjs — osnovajs syntax at tests/conformance/02-scope/loop-closure.mjs:5
+failed 02-scope/use-before-let.mjs — osnovajs syntax at tests/conformance/02-scope/use-before-let.mjs:5
+unsupported 03-control/break-continue.mjs — osnovajs syntax at tests/conformance/03-control/break-continue.mjs:4
+unsupported 03-control/early-return-in-loop.mjs — osnovajs syntax at tests/conformance/03-control/early-return-in-loop.mjs:6
+unsupported 03-control/join-branches.mjs — osnovajs syntax at tests/conformance/03-control/join-branches.mjs:5
+failed 03-control/optional-result-used.mjs (open) — osnovajs syntax at tests/conformance/03-control/optional-result-used.mjs:6
+unsupported 03-control/optional-result.mjs — osnovajs syntax at tests/conformance/03-control/optional-result.mjs:5
+unsupported 03-control/short-circuit.mjs — osnovajs syntax at tests/conformance/03-control/short-circuit.mjs:5
+unsupported 03-control/switch-fallthrough.mjs — osnovajs syntax at tests/conformance/03-control/switch-fallthrough.mjs:7
+unsupported 03-control/try-catch.mjs — osnovajs syntax at tests/conformance/03-control/try-catch.mjs:6
+failed 03-control/uncaught-throw.mjs — osnovajs syntax at tests/conformance/03-control/uncaught-throw.mjs:5
+unsupported 04-functions/callback.mjs — osnovajs syntax at tests/conformance/04-functions/callback.mjs:5
+unsupported 04-functions/closed-recursion.mjs — osnovajs syntax at tests/conformance/04-functions/closed-recursion.mjs:5
+failed 04-functions/contract-contradicted.mjs — osnovajs syntax at tests/conformance/04-functions/contract-contradicted.mjs:8
+unsupported 04-functions/default-parameter.mjs — osnovajs syntax at tests/conformance/04-functions/default-parameter.mjs:5
+unsupported 04-functions/loop-instead-of-recursion.mjs — osnovajs syntax at tests/conformance/04-functions/loop-instead-of-recursion.mjs:4
+failed 04-functions/no-callers-no-contract.mjs — osnovajs syntax at tests/conformance/04-functions/no-callers-no-contract.mjs:4
+unsupported 04-functions/one-function-two-kinds.mjs — osnovajs syntax at tests/conformance/04-functions/one-function-two-kinds.mjs:9
+unsupported 04-functions/rest-and-spread.mjs — osnovajs binding at tests/conformance/04-functions/rest-and-spread.mjs:5
+unsupported 04-functions/two-callers.mjs — osnovajs syntax at tests/conformance/04-functions/two-callers.mjs:8
+failed 04-functions/unbounded-recursion.mjs — osnovajs syntax at tests/conformance/04-functions/unbounded-recursion.mjs:5
+unsupported 05-records/destructuring.mjs — osnovajs binding at tests/conformance/05-records/destructuring.mjs:5
+unsupported 05-records/element-of-array-is-shared.mjs — osnovajs syntax at tests/conformance/05-records/element-of-array-is-shared.mjs:4
+unsupported 05-records/field-added-after-creation.mjs — osnovajs syntax at tests/conformance/05-records/field-added-after-creation.mjs:7
+failed 05-records/key-from-unknown-text.mjs — osnovajs syntax at tests/conformance/05-records/key-from-unknown-text.mjs:8
+unsupported 05-records/keys-in-order.mjs — osnovajs syntax at tests/conformance/05-records/keys-in-order.mjs:14
+unsupported 05-records/literal.mjs — osnovajs syntax at tests/conformance/05-records/literal.mjs:5
+unsupported 05-records/method-in-literal.mjs — osnovajs syntax at tests/conformance/05-records/method-in-literal.mjs:12
+unsupported 05-records/nested.mjs — osnovajs syntax at tests/conformance/05-records/nested.mjs:5
+unsupported 05-records/shared-reference.mjs — osnovajs syntax at tests/conformance/05-records/shared-reference.mjs:8
+unsupported 05-records/spread-copy.mjs — osnovajs syntax at tests/conformance/05-records/spread-copy.mjs:9
+unsupported 06-classes/chained-mutation.mjs — osnovajs syntax at tests/conformance/06-classes/chained-mutation.mjs:6
+unsupported 06-classes/class-expression.mjs — osnovajs syntax at tests/conformance/06-classes/class-expression.mjs:4
+failed 06-classes/detached-method.mjs — osnovajs syntax at tests/conformance/06-classes/detached-method.mjs:4
+unsupported 06-classes/extends-and-super.mjs — osnovajs syntax at tests/conformance/06-classes/extends-and-super.mjs:5
+unsupported 06-classes/fields-and-method.mjs — osnovajs syntax at tests/conformance/06-classes/fields-and-method.mjs:4
+unsupported 06-classes/flag-on-prototype.mjs — osnovajs syntax at tests/conformance/06-classes/flag-on-prototype.mjs:6
+unsupported 06-classes/getter-and-setter.mjs — osnovajs syntax at tests/conformance/06-classes/getter-and-setter.mjs:5
+unsupported 06-classes/instanceof.mjs — osnovajs syntax at tests/conformance/06-classes/instanceof.mjs:6
+unsupported 06-classes/private-field.mjs — osnovajs syntax at tests/conformance/06-classes/private-field.mjs:4
+unsupported 06-classes/static-method.mjs — osnovajs syntax at tests/conformance/06-classes/static-method.mjs:4
+unsupported 06-classes/two-classes-in-one-array.mjs — osnovajs syntax at tests/conformance/06-classes/two-classes-in-one-array.mjs:5
+unsupported 07-arrays/array-of-arrays.mjs — osnovajs syntax at tests/conformance/07-arrays/array-of-arrays.mjs:5
+failed 07-arrays/checked-index-may-be-fraction.mjs — osnovajs syntax at tests/conformance/07-arrays/checked-index-may-be-fraction.mjs:8
+unsupported 07-arrays/checked-integer-index.mjs — osnovajs syntax at tests/conformance/07-arrays/checked-integer-index.mjs:7
+unsupported 07-arrays/clear-by-length.mjs — osnovajs syntax at tests/conformance/07-arrays/clear-by-length.mjs:5
+failed 07-arrays/constant-index-outside.mjs (open) — osnovajs syntax at tests/conformance/07-arrays/constant-index-outside.mjs:4
+unsupported 07-arrays/for-of.mjs — osnovajs syntax at tests/conformance/07-arrays/for-of.mjs:4
+unsupported 07-arrays/literal-and-index.mjs — osnovajs syntax at tests/conformance/07-arrays/literal-and-index.mjs:5
+unsupported 07-arrays/loop-index.mjs — osnovajs syntax at tests/conformance/07-arrays/loop-index.mjs:5
+unsupported 07-arrays/push-a-known-number-of-times.mjs — osnovajs syntax at tests/conformance/07-arrays/push-a-known-number-of-times.mjs:5
+unsupported 07-arrays/push-with-clamped-count.mjs — osnovajs syntax at tests/conformance/07-arrays/push-with-clamped-count.mjs:5
+failed 07-arrays/push-without-bound.mjs — osnovajs syntax at tests/conformance/07-arrays/push-without-bound.mjs:5
+unsupported 07-arrays/queue-with-shift.mjs — osnovajs syntax at tests/conformance/07-arrays/queue-with-shift.mjs:6
+unsupported 07-arrays/sort-with-comparator.mjs — osnovajs syntax at tests/conformance/07-arrays/sort-with-comparator.mjs:4
+failed 07-arrays/unknown-index.mjs — osnovajs syntax at tests/conformance/07-arrays/unknown-index.mjs:8
+unsupported 08-typed-arrays/checked-length.mjs — osnovajs syntax at tests/conformance/08-typed-arrays/checked-length.mjs:4
+unsupported 08-typed-arrays/fill-and-set.mjs — osnovajs syntax at tests/conformance/08-typed-arrays/fill-and-set.mjs:4
+unsupported 08-typed-arrays/float32-precision.mjs — osnovajs syntax at tests/conformance/08-typed-arrays/float32-precision.mjs:5
+unsupported 08-typed-arrays/uint8-wraps.mjs — osnovajs syntax at tests/conformance/08-typed-arrays/uint8-wraps.mjs:5
+failed 08-typed-arrays/unknown-length.mjs — osnovajs syntax at tests/conformance/08-typed-arrays/unknown-length.mjs:5
+unsupported 08-typed-arrays/view-shares-memory.mjs — osnovajs syntax at tests/conformance/08-typed-arrays/view-shares-memory.mjs:5
+failed 09-missing-values/certain-failure.mjs — osnovajs syntax at tests/conformance/09-missing-values/certain-failure.mjs:4
+unsupported 09-missing-values/find-checked.mjs — osnovajs syntax at tests/conformance/09-missing-values/find-checked.mjs:7
+failed 09-missing-values/find-unchecked.mjs — osnovajs syntax at tests/conformance/09-missing-values/find-unchecked.mjs:8
+unsupported 09-missing-values/map-get-checked.mjs — osnovajs syntax at tests/conformance/09-missing-values/map-get-checked.mjs:5
+failed 09-missing-values/map-get-unchecked.mjs (open) — osnovajs syntax at tests/conformance/09-missing-values/map-get-unchecked.mjs:4
+unsupported 09-missing-values/nullish-and-or.mjs — osnovajs syntax at tests/conformance/09-missing-values/nullish-and-or.mjs:6
+unsupported 09-missing-values/optional-chaining.mjs — osnovajs syntax at tests/conformance/09-missing-values/optional-chaining.mjs:7
+failed 10-folding/loop-that-never-ends.mjs — osnovajs syntax at tests/conformance/10-folding/loop-that-never-ends.mjs:4
+unsupported 10-folding/sine-table.mjs — osnovajs syntax at tests/conformance/10-folding/sine-table.mjs:7
+unsupported 10-folding/size-from-closed-code.mjs — osnovajs syntax at tests/conformance/10-folding/size-from-closed-code.mjs:5
+unsupported 10-folding/table-then-unknown-input.mjs — osnovajs syntax at tests/conformance/10-folding/table-then-unknown-input.mjs:4
+unsupported 10-folding/text-built-in-a-loop.mjs — osnovajs syntax at tests/conformance/10-folding/text-built-in-a-loop.mjs:4
+unsupported 11-modules/cycle/main.mjs — osnovajs syntax at tests/conformance/11-modules/cycle/main.mjs:5
+unsupported 11-modules/default-export/main.mjs — osnovajs syntax at tests/conformance/11-modules/default-export/main.mjs:4
+unsupported 11-modules/live-binding/main.mjs — osnovajs syntax at tests/conformance/11-modules/live-binding/main.mjs:6
+unsupported 11-modules/named-import/main.mjs — osnovajs syntax at tests/conformance/11-modules/named-import/main.mjs:4
+unsupported 11-modules/same-name-in-two-modules/main.mjs — osnovajs syntax at tests/conformance/11-modules/same-name-in-two-modules/main.mjs:5
+unsupported 12-environment/clock.mjs — osnovajs syntax at tests/conformance/12-environment/clock.mjs:7
+failed 12-environment/global-without-contract.mjs — osnovajs binding at tests/conformance/12-environment/global-without-contract.mjs:4
+failed 12-environment/module-without-contract.mjs — osnovajs syntax at tests/conformance/12-environment/module-without-contract.mjs:4
+unsupported 12-environment/output-only.mjs — osnovajs syntax at tests/conformance/12-environment/output-only.mjs:5
+unsupported 12-environment/random.mjs — osnovajs syntax at tests/conformance/12-environment/random.mjs:7
+unsupported 12-environment/timer-runs-after-the-loop.mjs — osnovajs syntax at tests/conformance/12-environment/timer-runs-after-the-loop.mjs:7
+unsupported 13-ownership/borrowed-twice.mjs — osnovajs syntax at tests/conformance/13-ownership/borrowed-twice.mjs:6
+failed 13-ownership/buffer-not-released.mjs (open) — osnovajs syntax at tests/conformance/13-ownership/buffer-not-released.mjs:6
+unsupported 13-ownership/buffer-released.mjs — osnovajs syntax at tests/conformance/13-ownership/buffer-released.mjs:5
+unsupported 13-ownership/other-names.mjs — osnovajs syntax at tests/conformance/13-ownership/other-names.mjs:6
+failed 13-ownership/released-on-one-path.mjs (open) — osnovajs syntax at tests/conformance/13-ownership/released-on-one-path.mjs:6
+failed 13-ownership/released-twice.mjs — osnovajs syntax at tests/conformance/13-ownership/released-twice.mjs:5
+failed 13-ownership/stored-and-still-used.mjs (open) — osnovajs syntax at tests/conformance/13-ownership/stored-and-still-used.mjs:6
+unsupported 13-ownership/texture-released.mjs — osnovajs syntax at tests/conformance/13-ownership/texture-released.mjs:6
+failed 13-ownership/used-after-release.mjs — osnovajs syntax at tests/conformance/13-ownership/used-after-release.mjs:6
+unsupported 14-budget/long-closed-loop.mjs — osnovajs syntax at tests/conformance/14-budget/long-closed-loop.mjs:5
+unsupported 14-budget/work-follows-the-input.mjs (open) — osnovajs syntax at tests/conformance/14-budget/work-follows-the-input.mjs:5
+unsupported 15-dynamic/arguments-object.mjs (open) — osnovajs binding at tests/conformance/15-dynamic/arguments-object.mjs:8
+failed 15-dynamic/delete-field.mjs (open) — osnovajs syntax at tests/conformance/15-dynamic/delete-field.mjs:6
+failed 15-dynamic/eval.mjs — osnovajs syntax at tests/conformance/15-dynamic/eval.mjs:3
+failed 15-dynamic/function-from-text.mjs — osnovajs syntax at tests/conformance/15-dynamic/function-from-text.mjs:3
+unsupported 15-dynamic/key-from-closed-list.mjs — osnovajs syntax at tests/conformance/15-dynamic/key-from-closed-list.mjs:8
+failed 15-dynamic/method-chosen-by-text.mjs — osnovajs syntax at tests/conformance/15-dynamic/method-chosen-by-text.mjs:13
+failed 15-dynamic/proxy.mjs — osnovajs syntax at tests/conformance/15-dynamic/proxy.mjs:3
+unsupported 15-dynamic/typeof-narrowing.mjs — osnovajs syntax at tests/conformance/15-dynamic/typeof-narrowing.mjs:8

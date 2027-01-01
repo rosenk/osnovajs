@@ -17,3 +17,20 @@ See the [syntax checks](../README.md#reproduce-the-syntax-checks),
 [function diagnostics](../README.md#diagnose-unknown-functions) and
 [optional type comparison](../README.md#optional-type-reference) for reproduction.
 The [historical notes in Bulgarian](history.bg.md) record earlier milestones.
+
+## JavaScript conformance
+
+Run `python3 tests/conformance.py` from the repository root with the
+compiler in `target/osnovajs` and Osnova on PATH. The runner builds and
+executes native programs for output cases. It checks acceptance and
+diagnostic ownership, code and marked source line for the other cases.
+A frontend limitation on a positive example counts as unsupported.
+An incorrect rejection diagnostic counts as failed. Open decisions are
+included in the total and shown separately. Only decided cases affect
+the exit status. See the [fixtures](../tests/conformance/README.md),
+[baseline](reports/conformance-before.txt) and [current report](reports/conformance.txt).
+
+Use `python3 tests/scalars.py` for direct checks of binary64 output,
+lexical scope, function hoisting and invalid inputs. The optional
+`python3 tests/number_reference.py` compares 600 reproducibly generated
+decimal literals with Node. Neither comparison is part of compilation.

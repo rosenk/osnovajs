@@ -96,9 +96,29 @@ fn compile(file: []u8, src: []u8, output: []u8) -> unit / {HostIO, HostWait, Fai
 where src.len <= 4096 {
     let mut tokens = [32768]0u8;
     let size = lex(file, src, mut tokens);
-    let table = tokens[0..size];
-    let entries = size / 8;
+    let mut ordered = [32768]0u8;
+    let moved = declaration_first(src,tokens[0..size],mut ordered);
+    let length = if moved > 0 and moved <= size { raw(mut tokens,0,ordered[0..moved]) } else { size };
+    let count = if length <= tokens.len { length } else { size };
+    let table = tokens[0..count];
+    let entries = table.len / 8;
     let n = if entries > 0 and matches(src,table,entries - 1,";") { entries - 1 } else { entries };
+    let function = matches(src,table,0,"function");
+    let first = offset(table,if function { 1 } else { 4 });
+    let begin = if first <= src.len { first } else { 0 };
+    let line = for i in 0..begin with n = 1 { if src[i] == '\n' { n +% 1 } else { n } };
+    let start = for i in 0..begin with p = 0 where p <= begin { if src[i] == '\n' { i + 1 } else { p } };
+    let col = begin - start + 1;
+    if n >= 6 and (matches(src,table,0,"console") or matches(src,table,0,"let") or matches(src,table,0,"const")) {
+        let mut text = [4096]0u8;
+        pause();
+        let len = scalar_logs(file,src,table,mut text);
+        if len > 0 and len < text.len {
+            let mut packet = [6144]0u8;
+            let used = text_package(mut packet,file,text[0..len],line,col);
+            if used < packet.len { return write_all(output,packet[0..used]); }
+        }
+    }
     if n >= 12 and n <= 4096 and (matches(src,table,0,"const") and (matches(src,table,3,"{") or matches(src,table,3,"(")) or
         matches(src,table,0,"function") and matches(src,table,8,".") and
         (matches(src,table,13,"{") or matches(src,table,14,"{"))) {
@@ -108,16 +128,11 @@ where src.len <= 4096 {
         return statement_package(file,src,table,n,output);
     }
     if n < 6 or n > 4096 { return reject(file,src,0,"[syntax]: expected console.log(expression)"); }
-    let function = matches(src,table,0,"function");
     let total = if function { closed_call(file,src,table,n) } else {
         console_call(file,src,table,0);
         expect_token(file,src,table,n - 1,")");
         closed_expression(file,src,table,4,n - 1)
     };
-    let first = offset(table,if function { 1 } else { 4 });
-    let begin = if first <= src.len { first } else { 0 };
-    let line = for i in 0..begin with n = 1 { if src[i] == '\n' { n +% 1 } else { n } };
-    let start = for i in 0..begin with p = 0 where p <= begin { if src[i] == '\n' { i + 1 } else { p } };
     let mut data = [1536]0u8;
     let size = package_bytes(mut data, file, total, line, begin - start + 1);
     if size >= data.len { return reject(file, src, begin, "[capacity]: packageBytes capacity exceeded"); }

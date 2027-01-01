@@ -34,7 +34,7 @@ for bad in [
     "console.log(1 ++ 2);",
     "console.log(1];",
     "console.log(/*",
-    "console.log(9007199254740991+1);",
+    "console.log(-2 ** 2);",
 ]:
     p.write_text(bad)
     out = p.with_suffix(".osnc")

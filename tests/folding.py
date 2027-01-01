@@ -36,6 +36,9 @@ with tempfile.TemporaryDirectory() as directory:
         ("function f(a,b){return b} console.log(f(3,0))", 0),
         (f"function f({names}){{return p15+p1}} console.log(f({values}))", 16),
         ("console.log(2 + 3 * 4)", 14),
+        ("console.log(1 ** 2)", 1),
+        ("console.log(9007199254740991 + 1)", 9007199254740992),
+        ("console.log(4503599627370496 * 2)", 9007199254740992),
         ("function twice(x){return x*2} console.log(twice(3*7));", 42),
         ("function f(x){return x+x} console.log(f((1+2)*(3+4)));", 42),
         ("function f(x){return x} console.log(f(2+5*8));", 42),
@@ -126,7 +129,6 @@ with tempfile.TemporaryDirectory() as directory:
             "function f(x){log(x); return x} console.log(f(1))",
             "function console(x){return x} console.log(console(1))",
             "function f(x){return x} console.log(f(1)); alert(1)",
-            "console.log(1 ** 2)",
             "console.log(1 * * 2)",
             "console.log(2 + () * 4)",
         ]

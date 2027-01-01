@@ -3,16 +3,33 @@
 [Compiler reports and development history](docs/README.md)
 
 A static, strict-only JavaScript compiler targeting Osnova Core packages
-(`.osnc`). The compiler is written in Osnova. The numeric subset
-accepts one `console.log(...)` containing a closed expression, or one
-function declaration followed by a direct call inside `console.log`.
+(`.osnc`). The compiler is written in Osnova. The compiler can fold a sequence of single-argument `console.log` calls
+with closed scalar expressions and simple initialized `let` and `const`
+bindings in lexical blocks. The inputs are statically known. Output
+bytes are stored in the package and written by its entry point.
+
+Decimal literals use binary64 with ties to even. The bounded reader accepts
+at most 64 bytes per literal, an explicit exponent of magnitude at most
+80, and a decimal point fitting 40 integer and 160 fractional places.
+The printer selects the shortest decimal in the rounding interval.
+It preserves negative zero for console output. String concatenation
+converts either zero to `0`. String literals with escapes are unsupported.
+The scalar path handles addition, subtraction, multiplication, division,
+strict numeric equality, less-than, unary minus and the Math functions
+`round`, `floor` and `trunc`. Remainder accepts safe integers. Bitwise OR
+and unsigned right shift require magnitudes below 2^53. Exponentiation
+accepts integer bases and exponents from 0 to 64 when intermediate
+products stay exact. Output must fit in 4095 bytes.
+
+A separate integer subset accepts one function declaration followed by
+a direct call inside `console.log`.
 
 ```js
 function twice(x) { return x * 2; }
 console.log(twice(21));
 ```
 
-The function can have up to 16 distinct simple parameters and one
+The declaration can precede or follow the call. The function can have up to 16 distinct simple parameters and one
 return expression. Each parameter requires one argument. Defaults,
 rest parameters, nested calls and captures are unsupported.
 Arguments may be closed expressions built from nonnegative decimal
@@ -315,7 +332,7 @@ operator values or JavaScript semantics.
 On three.core.js the current tree matches 142369 of 142369 records with
 0 extras. A Linux x86-64 run took 0.19 seconds with 8860 KiB peak RSS.
 The [compiler trust report](docs/trust.json) gives a stack bound of
-7776 bytes, zero Grow and Busy, and finite per-region bounds.
+7840 bytes, zero Grow and Busy, and finite per-region bounds.
 RSS is a measurement on this input, not a proven total bound.
 
 ## Expression inventory
