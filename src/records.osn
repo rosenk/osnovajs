@@ -69,8 +69,8 @@ fn closed_record(s: []u8, tree: []u8, root: u64) -> bool / {HostIO} {
 
 // Evaluate only reads and scalar operations. Assignments, calls, computed
 // keys and returning a record would require alias or escape analysis.
-fn record_result(s: []u8, tree: []u8, mut types: []u8, body: u64, id: u64, root: u64) -> u8 / {HostIO}
-where tree.len <= 4194304 {
+fn record_result(s: []u8, tree: []u8, mut types: []u8, body: u64, id: u64, roots: []u64) -> u8 / {HostIO}
+where tree.len <= 4194304, roots.len <= 16 {
     if body >= 262144 or body >= types.len or body < 2 { return 6u8; }
     let stmt = body - 1;
     let first = subtree(tree,stmt);
@@ -78,7 +78,13 @@ where tree.len <= 4194304 {
     let at = body * 16;
     if at > tree.len or tree.len - at < 16 or first >= stmt or stmt - first > 256 { return 6u8; }
     if k != 25u8 and not (k == 32u8 and peek(s,little_u32(tree,at + 4)) != '{') { return 26u8; }
-    if not closed_record(s,tree,root) { return 27u8; }
+    let mut valid = true;
+    for j in 0..roots.len {
+        pause();
+        let root = roots[j];
+        if not scalar(instance_literal(tree,root)) and not closed_record(s,tree,root) { valid = false; }
+    }
+    if not valid { return 27u8; }
     let mut refs = [256]262144;
     let mut error = 0u8;
     for i in first..stmt {
@@ -86,9 +92,21 @@ where tree.len <= 4194304 {
         let slot = i -% first;
         if error == 0u8 and i < types.len and i < 262144 and slot < 256 {
             let kind = peek(tree,i * 16);
-            if kind == 2u8 and same_key(s,tree,i,id) {
-                refs[slot] = root;
-                types[i] = 30u8;
+            if kind == 2u8 {
+                let mut selected = 262144;
+                for j in 0..roots.len {
+                    if same_key(s,tree,i,id +% j *% 2) {
+                        selected = if selected == 262144 { roots[j] } else { 262145 };
+                    }
+                }
+                let node = selected;
+                let t = instance_literal(tree,node);
+                if node >= 262144 { error = 8u8; }
+                else if scalar(t) { types[i] = t; }
+                else {
+                    refs[slot] = node;
+                    types[i] = 30u8;
+                }
             } else if kind == 3u8 { types[i] = 30u8; }
             else if (kind == 21u8 or kind == 13u8) and slot >= 2 and i >= 2 and
                 subtree(tree,i - 1) == i - 1 and subtree(tree,i - 2) == subtree(tree,i) {
@@ -181,4 +199,81 @@ fn forwarded_record(s: []u8, tree: []u8, call: u64) -> bool {
         subtree(tree,call - 5) != id + 1 or peek(tree,id * 16) != 8u8 { return false; }
     let a = little_u32(tree,at - 44);
     a <= s.len and 5 <= s.len - a and equal(s[a..a + 5],"const") and same_key(s,tree,id,call - 1)
+}
+
+// A mixed call stores its call node above the scalar and single-record
+// ranges. Only fresh aggregates and scalar literals supply this evidence.
+fn mixed_call(tree: []u8, first: u64, call: u64) -> bool {
+    let mut cursor = call;
+    let mut aggregate = false;
+    let mut valid = true;
+    for j in 0..16 {
+        let i = cursor -% 1;
+        if i > first and i < call {
+            let k = peek(tree,i *% 16);
+            if k == 16u8 or k == 14u8 { aggregate = true; }
+            else if not scalar(instance_literal(tree,i)) { valid = false; }
+            cursor = subtree(tree,i);
+        }
+    }
+    valid and aggregate and cursor == first +% 1
+}
+
+fn same_arguments(s: []u8, tree: []u8, a: u64, b: u64) -> bool / {HostIO} {
+    if a < 281474976710656 or b < 281474976710656 { return false; }
+    if a < 562949953421312 and b < 562949953421312 {
+        return same_record(s,tree,a - 281474976710656,b - 281474976710656);
+    }
+    if a < 562949953421312 or b < 562949953421312 { return false; }
+    let left = a - 562949953421312;
+    let right = b - 562949953421312;
+    let x = subtree(tree,left);
+    let y = subtree(tree,right);
+    let mut l = left;
+    let mut r = right;
+    let mut ok = true;
+    for j in 0..16 {
+        pause();
+        let m = l -% 1;
+        let n = r -% 1;
+        if m > x and n > y {
+            let k = peek(tree,m *% 16);
+            if k != peek(tree,n *% 16) { ok = false; }
+            else if k == 16u8 or k == 14u8 {
+                if not same_record(s,tree,m,n) { ok = false; }
+            }
+            l = subtree(tree,m);
+            r = subtree(tree,n);
+        }
+    }
+    ok and l == x +% 1 and r == y +% 1
+}
+
+fn record_parameters(s: []u8, tree: []u8, mut types: []u8, body: u64, id: u64, start: u64, arg: u64) -> u8 / {HostIO}
+where tree.len <= 4194304 {
+    if start <= id or start - id > 33 or (start - id) % 2 != 1 { return 6u8; }
+    let count = (start - id) / 2;
+    if count == 0 or count > 16 { return 6u8; }
+    let mut roots = [16]0;
+    let call = arg -% 562949953421312;
+    let first = subtree(tree,call);
+    let mut cursor = call;
+    let mut valid = true;
+    for j in 0..count {
+        pause();
+        let param = id +% j *% 2;
+        if peek(tree,param *% 16) != 8u8 or peek(tree,param *% 16 +% 16) != 22u8 or
+            subtree(tree,param +% 1) != param { valid = false; }
+        if arg < 562949953421312 {
+            if count != 1 { valid = false; }
+            roots[0] = arg -% 281474976710656;
+        } else {
+            let node = cursor -% 1;
+            if node <= first or node >= call { valid = false; }
+            if j < count { roots[count - j - 1] = node; }
+            cursor = subtree(tree,node);
+        }
+    }
+    if not valid or arg >= 562949953421312 and cursor != first +% 1 { return 6u8; }
+    record_result(s,tree,mut types,body,id,roots[0..count])
 }

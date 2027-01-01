@@ -49,6 +49,7 @@
           "local_step: region here payload: at most 8 bytes (0.0078125 KiB)",
           "local_body: region here payload: at most 10792 bytes (10.5390625 KiB)",
           "local_body: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "local_body: region here payload: at most 8 bytes (0.0078125 KiB)",
           "decimal: region here payload: at most 8 bytes (0.0078125 KiB)",
           "error_number: region here payload: at most 24 bytes (0.0234375 KiB)",
           "main: region here payload: at most 512 bytes (0.5 KiB)",
@@ -70,10 +71,14 @@
           "record_field: region here payload: at most 16 bytes (0.015625 KiB)",
           "closed_record: region here payload: at most 8 bytes (0.0078125 KiB)",
           "closed_record: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "record_result: region here payload: at most 2056 bytes (2.0078125 KiB)",
+          "record_result: region here payload: at most 2064 bytes (2.015625 KiB)",
+          "record_result: region here payload: at most 8 bytes (0.0078125 KiB)",
           "same_record: region here payload: at most 8 bytes (0.0078125 KiB)",
           "dense_array: region here payload: at most 8 bytes (0.0078125 KiB)",
           "array_slot: region here payload: at most 0 bytes (0 KiB)",
+          "mixed_call: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "same_arguments: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "record_parameters: region here payload: at most 144 bytes (0.140625 KiB)",
           "integer_atom: region here payload: at most 8 bytes (0.0078125 KiB)",
           "loop_body: region here payload: at most 8 bytes (0.0078125 KiB)",
           "array_body: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -114,7 +119,7 @@
       {
         "title": "program",
         "lines": [
-          "version 13bfb18054273bd171a58106fce2745e",
+          "version a2066c3ef9de85444712e00b513f52df",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -129,7 +134,7 @@
         ]
       }
     ],
-    "version": "13bfb18054273bd171a58106fce2745e",
+    "version": "a2066c3ef9de85444712e00b513f52df",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 7808,
@@ -246,6 +251,11 @@
         "bytes": 24
       },
       {
+        "function": "local_body",
+        "region": "here",
+        "bytes": 8
+      },
+      {
         "function": "decimal",
         "region": "here",
         "bytes": 8
@@ -353,7 +363,12 @@
       {
         "function": "record_result",
         "region": "here",
-        "bytes": 2056
+        "bytes": 2064
+      },
+      {
+        "function": "record_result",
+        "region": "here",
+        "bytes": 8
       },
       {
         "function": "same_record",
@@ -369,6 +384,21 @@
         "function": "array_slot",
         "region": "here",
         "bytes": 0
+      },
+      {
+        "function": "mixed_call",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "same_arguments",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "record_parameters",
+        "region": "here",
+        "bytes": 144
       },
       {
         "function": "integer_atom",

@@ -81,7 +81,8 @@ fn argument_types(tree: []u8, types: []u8, first: u64, call: u64) -> u64 {
         }
     }
     if cursor != first + 1 { return 0; } // Compound callee or too many arguments.
-    if valid and packed != 0 { packed } else { 6 }
+    if valid and packed != 0 { return packed; }
+    if mixed_call(tree,first,call) { 562949953421312 + call } else { 6 }
 }
 
 // The reverse walk reaches a call before its callee. A member call or
@@ -101,8 +102,7 @@ where args.len == 65536 {
             if prev == 7 { return (); }
             if vector == 6 or prev == 6 { args[h] = 6; }
             else if prev != 0 and prev != vector {
-                if prev < 281474976710656 or vector < 281474976710656 or
-                    not same_record(s,tree,prev - 281474976710656,vector - 281474976710656) { args[h] = 7; }
+                if not same_arguments(s,tree,prev,vector) { args[h] = 7; }
             }
             else { args[h] = vector; }
             roles[first] = 1u8;
@@ -193,8 +193,8 @@ where tree.len <= 4194304, i < 262144, args.len == 65536 {
     if arg == 7 { return 13u8; }
     if arg == 0 or arg == 6 or arg == 8 { return 6u8; }
     if arg >= 281474976710656 {
-        if body != f + 4 or tree[p + 16] != 8u8 or tree[p + 32] != 22u8 or subtree(tree,i - 2) != body { return 26u8; }
-        return record_result(s,tree,mut types,i - 1,f + 1,arg - 281474976710656);
+        if subtree(tree,i - 2) != body { return 26u8; }
+        return record_parameters(s,tree,mut types,i - 1,f + 1,body,arg);
     }
     local_body(s,tree,mut types,i - 1,f + 1,arg)
 }

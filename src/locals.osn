@@ -160,7 +160,11 @@ where tree.len <= 4194304 {
                 types[body - 4] = 30u8;
                 types[body - 3] = 30u8;
                 types[body - 2]
-            } else { record_result(s,tree,mut types,body,first,start - 3) };
+            } else {
+                let root = start - 3;
+                let roots = [1]root;
+                record_result(s,tree,mut types,body,first,roots)
+            };
             if scalar(result) {
                 for j in first..start {
                     pause();

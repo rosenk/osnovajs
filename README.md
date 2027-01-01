@@ -198,7 +198,7 @@ python3 tests/folding.py
 python3 tests/diagnostics.py
 cargo build --locked --manifest-path tests/oxc/Cargo.toml --target-dir target
 python3 tests/compare.py --strict tests/operators.js tests/pattern.js tests/templates.js \
-  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js tests/locals.js tests/flow.js tests/results.js tests/parameters.js tests/weighted.js tests/score.js tests/arrows.js tests/independent.js tests/record_shapes.js tests/record_bindings.js tests/numeric_results.js tests/fields.js
+  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js tests/locals.js tests/flow.js tests/results.js tests/parameters.js tests/weighted.js tests/score.js tests/arrows.js tests/independent.js tests/record_shapes.js tests/record_bindings.js tests/numeric_results.js tests/fields.js tests/mixed.js
 ```
 
 For a larger comparison supply local ES modules with distinct basenames.
@@ -271,8 +271,9 @@ iterations. Nested control flow, `break` and `continue` remain unresolved.
 The inventory reports incompatible scalar results separately from an
 unknown binding, including in conditional and logical expressions.
 
-A function can read a fresh record or array literal passed as its only
-argument, or bound in a single declaration before its return. Every
+A function can receive up to 16 fresh record, array and scalar literals
+in any order. It can also read a record or array bound in a single
+declaration before its return. Every
 direct call must agree on ordered field names, nested shapes, primitive
 types and array lengths. For example, `p => p.pos.x + p.pos.y` can infer
 a Number from `{pos:{x:1,y:2}}`. Each record supports up to 32 unique

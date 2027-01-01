@@ -119,6 +119,14 @@ with tempfile.TemporaryDirectory() as directory:
                 r[3] == ("number" if count == 3 else "unknown") for r in rows
             ), rows
 print("Argument order, arity, escapes and call chain checks passed")
+score = read(Path("tests/score.js"))
+assert score[0][3:] == ["number", "fully-typed"], score
+mixed = read(Path("tests/mixed.js"))
+assert [r[3] for r in mixed] == [
+    "number", "string", "null", *["unknown"] * 7,
+], mixed
+assert all(r[4] == "fully-typed" for r in mixed[:3])
+print("Mixed argument order, shape, arity and escape checks passed")
 fields = read(Path("tests/fields.js"))
 expected_fields = {0: "number", 1: "boolean", 2: "number", 3: "string",
                    5: "number", 19: "boolean", 22: "boolean"}
