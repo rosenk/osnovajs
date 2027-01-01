@@ -19,19 +19,19 @@ aspect examples passed failed unsupported
 18-vectors 10 10 0 0
 19-text 10 7 1 2
 20-collections 15 4 0 11
-21-simulation 8 6 0 2
+21-simulation 8 8 0 0
 22-patterns 10 2 1 7
-total 204 114 23 67
-runtime 98 57 2 39
+total 204 116 23 65
+runtime 98 59 2 37
 open 0 0 0 0
-decided 204 114 23 67
+decided 204 116 23 65
 failures by first mismatch
 0 wrong output
 14 wrong tool
 7 wrong code
 2 wrong location
 unsupported by diagnostic
-8 indexed read
+6 indexed read
 5 cannot compile call to `push()`
 5 function call
 4 import declaration
@@ -68,7 +68,7 @@ unsupported by diagnostic
 1 template literal
 1 while statement
 runtime unsupported by diagnostic
-7 indexed read
+5 indexed read
 3 cannot compile call to `createBuffer()`
 3 cannot compile call to `isInteger()`
 3 cannot compile call to `push()`
@@ -169,8 +169,6 @@ unsupported 20-collections/search.mjs — osnovajs unsupported at tests/conforma
 unsupported 20-collections/set.mjs — osnovajs unsupported at tests/conformance/20-collections/set.mjs:12 — cannot compile call to `has()`
 unsupported 20-collections/slice-concat-reverse.mjs — osnovajs unsupported at tests/conformance/20-collections/slice-concat-reverse.mjs:12 — cannot compile call to `slice()`
 unsupported 20-collections/sort-records.mjs — osnovajs unsupported at tests/conformance/20-collections/sort-records.mjs:14 — cannot compile call to `slice()`
-unsupported 21-simulation/next-gate.mjs — osnovajs unsupported at tests/conformance/21-simulation/next-gate.mjs:8 — indexed read
-unsupported 21-simulation/state-machine.mjs — osnovajs unsupported at tests/conformance/21-simulation/state-machine.mjs:12 — indexed read
 unsupported 22-patterns/entities.mjs — osnovajs unsupported at tests/conformance/22-patterns/entities.mjs:18 — array literal
 unsupported 22-patterns/event-handlers.mjs — osnovajs unsupported at tests/conformance/22-patterns/event-handlers.mjs:10 — cannot compile call to `push()`
 unsupported 22-patterns/frames-by-timer.mjs — osnovajs unsupported at tests/conformance/22-patterns/frames-by-timer.mjs:8 — indexed read

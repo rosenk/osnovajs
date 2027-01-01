@@ -65,11 +65,11 @@ fn array_fill(mut buf: []u8, at: u64, id: u64, arr: u64, source: u64, state: u64
     io_span(mut buf,p,file,row,col)
 }
 
-fn scaled_counter(mut buf: []u8, at: u64, id: u64, base: u64, owner: u64, stride: u64) -> u64 {
+fn scaled_counter(mut buf: []u8, at: u64, id: u64, owner: u64, stride: u64) -> u64 {
     let mut p = io_var(mut buf,at,1,id);
     p = byte(mut buf,p,3);
     p = byte(mut buf,p,2);
-    p = io_var(mut buf,p,0,base +% owner +% 4096);
+    p = io_var(mut buf,p,0,owner +% 4096);
     integer_atom(mut buf,p,stride,64)
 }
 

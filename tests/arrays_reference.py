@@ -6,6 +6,8 @@ import tempfile
 root = Path("tests/conformance")
 lengths = [[v] for v in ("-1", "-0", "0.1", "2.5", "5", "16", "64", "65", "NaN", "Infinity")]
 programs = {
+    "21-simulation/next-gate.mjs": [[v] for v in ("-10", "0", "1", "3", "4.5", "10", "NaN", "Infinity")],
+    "21-simulation/state-machine.mjs": [[v] for v in ("", "s", "sf", "sxsfs", "😀sЖfs", "sfs" * 20)],
     "21-simulation/best-time.mjs": [[v] for v in ("0", "12.5", "-10", "NaN", "Infinity")],
     "21-simulation/height-lookup.mjs": [[v] for v in ("-3", "0", "1.25", "7.25", "14", "16", "NaN", "Infinity")],
     "21-simulation/accumulator.mjs": [

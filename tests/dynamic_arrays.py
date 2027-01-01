@@ -97,3 +97,17 @@ console.log(score ?? 7);
 """, {"0": "7\n0\n", "-1": "7\n7\n", "10": "7\n10\n"})
 print("Optional numbers, local parameter writes and clamped offsets passed")
 check("function get(){return xs[0];}console.log(get());const xs=[n];", reject="frontend")
+
+check("""
+const xs = [4, 9, 2, 9];
+function first(x) {
+  for (let j = 0; j < xs.length; j++) {
+    if (xs[j] === x) return j;
+  }
+  return -1;
+}
+let hit = first(n);
+console.log(hit);
+console.log(first(4));
+console.log(first(7));
+""", {"9": "1\n0\n-1\n", "3": "-1\n0\n-1\n"})

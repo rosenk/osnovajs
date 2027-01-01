@@ -140,10 +140,14 @@ fn index_guard(s: []u8, tree: []u8, arr: u64, index: u64) -> bool / {HostIO} {
 fn argument_loop(s: []u8, tree: []u8, root: u64, head: u64, step: u64,
     bindings: []u64, types: []u8) -> bool / {HostIO}
 where bindings.len == 4096, types.len == 4096 {
-    if head < 4 or head >= root or root >= 4096 or step != head + 6 or
+    if head < 4 or head >= root or root >= 4096 { return false; }
+    let capped = step == head + 10 and peek(tree,(head + 8) * 16) == 28u8 and
+        peek(tree,(head + 7) * 16) == 26u8 and same_key(s,tree,head,head + 5) and
+        peek(tree,(head + 6) * 16) == 9u8 and equal(scalar_op(s,node_end(tree,head + 4),node_start(tree,head + 5)),"&&");
+    if not capped and step != head + 6 or
         subtree(tree,root) != head - 4 or peek(tree,(head - 3) * 16) != 9u8 or
         read_number(spelling(s,tree,head - 3)) != 0.0 or not same_key(s,tree,head - 4,head) or
-        not same_key(s,tree,head,head + 5) or peek(tree,(head + 3) * 16) != 21u8 or
+        not same_key(s,tree,head,step -% 1) or peek(tree,(head + 3) * 16) != 21u8 or
         not equal(spelling(s,tree,head + 2),"length") or
         not equal(scalar_op(s,node_end(tree,head),node_start(tree,head + 1)),"<") { return false; }
     let mut found = false;

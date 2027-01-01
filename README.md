@@ -124,6 +124,14 @@ bike simulation and text switches with Node.
 Functions may end in a string `switch` with literal cases, one numeric literal
 or numeric record field returned per arm, and a final default.
 
+A function scanning a numeric array from index zero can return the first
+matching index from a terminal `if` in the loop and return `-1` on a miss.
+Only the prefix up to the first match evaluates the predicate. A caller
+can use `i >= 0 ? xs[i] : fallback` with that result and the same array.
+The runtime also supports mutable text states, strict equality with
+string literals and comparison of a command-line argument's indexed
+UTF-16 unit with an ASCII character in a length-bounded loop.
+
 Runtime control flow supports blocks, `if` with optional `else`, `while`
 and `for` with a postfix increment or a positive integer literal step (`i += 3`). Numeric and boolean mutable bindings
 in control flow use Core cells. The loop tests its condition every turn

@@ -5,7 +5,7 @@
       {
         "title": "proved for every run",
         "lines": [
-          "others wait for at most 974327 calls",
+          "others wait for at most 981871 calls",
           "open at one time: at most 1 File",
           "stack: at most 7968 bytes",
           "asks the system only for: write, read, close, open"
@@ -96,7 +96,7 @@
           "lower_increment: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower_member: region here payload: at most 16 bytes (0.015625 KiB)",
           "lower_args: region here payload: at most 160 bytes (0.15625 KiB)",
-          "lower: region here payload: at most 983160 bytes (960.1171875 KiB)",
+          "lower: region here payload: at most 1015928 bytes (992.1171875 KiB)",
           "lower: region here payload: at most 24 bytes (0.0234375 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 24 bytes (0.0234375 KiB)",
@@ -114,6 +114,9 @@
           "method_fields: region here payload: at most 8 bytes (0.0078125 KiB)",
           "method_call: region here payload: at most 16 bytes (0.015625 KiB)",
           "optional_cells: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "search_array: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "start_search: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "search_pending: region here payload: at most 8 bytes (0.0078125 KiB)",
           "list_binding: region here payload: at most 0 bytes (0 KiB)",
           "list_item: region here payload: at most 8 bytes (0.0078125 KiB)",
           "loop_body: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -276,7 +279,7 @@
       {
         "title": "program",
         "lines": [
-          "version 21fec02187147c44e2bb7e27ea087114",
+          "version d4b2754eb232f2d599b2141b07596733",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -291,11 +294,11 @@
         ]
       }
     ],
-    "version": "21fec02187147c44e2bb7e27ea087114",
+    "version": "d4b2754eb232f2d599b2141b07596733",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 7968,
-    "pace_calls": 974327,
+    "pace_calls": 981871,
     "regions": [
       {
         "function": "main",
@@ -670,7 +673,7 @@
       {
         "function": "lower",
         "region": "here",
-        "bytes": 983160
+        "bytes": 1015928
       },
       {
         "function": "lower",
@@ -754,6 +757,21 @@
       },
       {
         "function": "optional_cells",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "search_array",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "start_search",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "search_pending",
         "region": "here",
         "bytes": 8
       },
