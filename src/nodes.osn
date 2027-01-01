@@ -415,7 +415,7 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                             fn_root[level] = root;
                         } else if in_loop { tag = 110; }
                         else if prec >= 2 and prec <= 16 { () }
-                        else if letter(c) {
+                        else if letter(c) or c == '#' {
                             if prev == 127 { tag = 128; }
                             else if prev == 128 { k = 8; wrap = 75; wrapper_at = namespace_at; wrapper_root = pos; tag = 118; }
                             else if prev == 130 { k = 3; wrap = 76; wrapper_at = meta_at; wrapper_root = meta_root; }
@@ -683,7 +683,7 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                     let offset = pos;
                     let origin = root;
                     let left = base;
-                    let kind = k;
+                    let kind = if c == '#' and k == 3 { 82 } else { k };
                     if kind > 0 and kind <= 255 and left <= s.len and origin <= offset {
                         if offset <= out.len and 16 <= out.len - offset {
                             let after = node(mut out, offset, kind, if link { a } else { left }, b, if link { offset } else { origin });
@@ -695,7 +695,7 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                                 } else { reject(file, s, a, "[capacity]: nodeCount capacity exceeded"); }
                             } else if link {
                                 if after <= out.len and 16 <= out.len - after {
-                                    pos = node(mut out, after, 21, left, b, origin);
+                                    pos = node(mut out, after, if kind == 82 { 83 } else { 21 }, left, b, origin);
                                 } else { reject(file, s, a, "[capacity]: nodeCount capacity exceeded"); }
                             }
                         } else { reject(file, s, a, "[capacity]: nodeCount capacity exceeded"); }

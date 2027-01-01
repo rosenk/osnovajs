@@ -7,6 +7,22 @@ with tempfile.TemporaryDirectory(dir="target") as folder:
     base = Path(folder)
     source, packet, exe = base / "input.js", base / "out.osnc", base / "out"
     for src, output in [
+        ("class C{get x(){return 3;}}console.log(new C().x);", "3\n"),
+        ("class C{#x=1;bump(){this.#x+=1;return this.#x;}}const a=new C();const b=new C();"
+         "console.log(a.bump());console.log(a.bump());console.log(b.bump());", "2\n3\n2\n"),
+        ("class C{get x(){return this.v*2;}set x(n){this.v=n/2;}}const a=new C();a.x=6;console.log(a.x);", "6\n"),
+        ("class C{}const a=new C();const b=new C();C.prototype.flag=true;a.flag=false;"
+         "console.log(a.flag);console.log(b.flag);", "false\ntrue\n"),
+        ("class P{constructor(n){this.x=n;}add(y){this.x+=y;return this;}value(){return this.x;}}"
+         "const a=new P(3);const b=new P(6);console.log(a.add(4).value());console.log(b.value());", "7\n6\n"),
+        ("class A{constructor(n){this.n=n;}get(){return this.n;}}class B extends A{}"
+         "const b=new B(6);console.log(b.get());console.log(b instanceof A);console.log(new A(2) instanceof B);", "6\ntrue\nfalse\n"),
+        ("class M{static f(x){return x*2;}f(x){return x*3;}}console.log(M.f(4));console.log(new M().f(4));", "8\n12\n"),
+        ("class A{constructor(n){this.n=n;}}class B extends A{constructor(n){super(n);this.m=2;}"
+         "sum(){return this.m+this.n;}}console.log(new B(4).sum());", "6\n"),
+        ("class A{f(){return 4;}}class B{f(){return 2;}}function sum(xs){let n=0;"
+         "for(const x of xs)n+=x.f();return n;}console.log(sum([new A(),new B()]));", "6\n"),
+        ("class C{value(){return 7;}}const f=new C().value;console.log(f());", "7\n"),
         ("const a={v:1,p:{x:2}};const b={...a};b.v=5;const c=b.p;c.x=3;console.log(a.v);console.log(b.v);console.log(a.p.x);", "1\n5\n3\n"),
         ("const a={v:1};const b=a;b.v=5;console.log(a.v);", "5\n"),
         ("const a={v:1};const b={v:1};b.v=5;console.log(a.v);", "1\n"),
@@ -43,7 +59,12 @@ with tempfile.TemporaryDirectory(dir="target") as folder:
         if got != output:
             raise AssertionError((src, got, output))
         packet.unlink()
-    for src in ["const a={__proto__:{v:1}};console.log(a.v);",
+    for src in ["class C{f(){return this.f();}}console.log(new C().f());",
+                "class C{get x(){return 3;}}const c=new C();c.x=7;console.log(c.x);",
+                "class C{#n=2;get(){return this.#m;}}console.log(new C().get());",
+                "class C{constructor(x){this.x=x;}}console.log(new C().x);",
+                "class C extends Missing{}console.log(1);",
+                "const a={__proto__:{v:1}};console.log(a.v);",
                 "const a={v:1};a.v+=3;console.log(a.v);",
                 "const a={get v(){return 1;}};console.log(a.v);",
                 "if(true)throw 1;console.log(2)", "if(true)while(true){}console.log(2)",
@@ -61,6 +82,7 @@ with tempfile.TemporaryDirectory(dir="target") as folder:
     base = Path(folder)
     source, packet = base / "scope.js", base / "scope.osnc"
     for src, effect, site in [
+        ("class C{f(){\nreturn this.x;}}const f=new C().f;console.log(f());", "TypeError", "2:8"),
         ("const x=1; {console.log(x);let x=2;}", "ReferenceError", "1:25"),
         ("const rate=1;\n{ rate=3; }", "TypeError", "2:3"),
         ("{let rate=1;}\nconsole.log(rate);\nconst rate=2;", "ReferenceError", "2:13"),

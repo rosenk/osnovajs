@@ -43,6 +43,13 @@
           "direct_result: region here payload: at most 8 bytes (0.0078125 KiB)",
           "publish_returns: region here payload: at most 8 bytes (0.0078125 KiB)",
           "solve_constraints: region here payload: at most 2555912 bytes (2496.0078125 KiB)",
+          "simple_class: region here payload: at most 16 bytes (0.015625 KiB)",
+          "closed_method: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "closed_callee: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "inherited_method: region here payload: at most 16 bytes (0.015625 KiB)",
+          "derives_from: region here payload: at most 16 bytes (0.015625 KiB)",
+          "prototype_slot: region here payload: at most 16 bytes (0.015625 KiB)",
+          "initialize_private: region here payload: at most 16 bytes (0.015625 KiB)",
           "field_token: region here payload: at most 8 bytes (0.0078125 KiB)",
           "exit_constraint: region here payload: at most 16 bytes (0.015625 KiB)",
           "doc_start: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -177,10 +184,13 @@
           "compile: region here payload: at most 4112 bytes (4.015625 KiB)",
           "compile: region here payload: at most 1536 bytes (1.5 KiB)",
           "compile: region here payload: at most 6144 bytes (6 KiB)",
-          "scalar_logs: region here payload: at most 7935032 bytes (7749.0546875 KiB)",
+          "scalar_logs: region here payload: at most 8210480 bytes (8018.046875 KiB)",
+          "scalar_logs: region here payload: at most 16 bytes (0.015625 KiB)",
           "scalar_logs: region here payload: at most 8 bytes (0.0078125 KiB)",
           "scalar_logs: region here payload: at most 16 bytes (0.015625 KiB)",
           "scalar_logs: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "scalar_logs: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "scalar_logs: region here payload: at most 16 bytes (0.015625 KiB)",
           "scalar_logs: region here payload: at most 16 bytes (0.015625 KiB)",
           "missing_function: region here payload: at most 102680 bytes (100.2734375 KiB)",
           "emit_record: region here payload: at most 10576 bytes (10.328125 KiB)",
@@ -208,7 +218,7 @@
       {
         "title": "program",
         "lines": [
-          "version ecb65c2c293546b2c2494e5f8d3d965d",
+          "version c069f36dc8e01107d261caaba731bf7c",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -223,7 +233,7 @@
         ]
       }
     ],
-    "version": "ecb65c2c293546b2c2494e5f8d3d965d",
+    "version": "c069f36dc8e01107d261caaba731bf7c",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 7904,
@@ -308,6 +318,41 @@
         "function": "solve_constraints",
         "region": "here",
         "bytes": 2555912
+      },
+      {
+        "function": "simple_class",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "closed_method",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "closed_callee",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "inherited_method",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "derives_from",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "prototype_slot",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "initialize_private",
+        "region": "here",
+        "bytes": 16
       },
       {
         "function": "field_token",
@@ -982,7 +1027,12 @@
       {
         "function": "scalar_logs",
         "region": "here",
-        "bytes": 7935032
+        "bytes": 8210480
+      },
+      {
+        "function": "scalar_logs",
+        "region": "here",
+        "bytes": 16
       },
       {
         "function": "scalar_logs",
@@ -998,6 +1048,16 @@
         "function": "scalar_logs",
         "region": "here",
         "bytes": 8
+      },
+      {
+        "function": "scalar_logs",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "scalar_logs",
+        "region": "here",
+        "bytes": 16
       },
       {
         "function": "scalar_logs",

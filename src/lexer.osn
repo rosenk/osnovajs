@@ -102,7 +102,7 @@ where s.len <= 2097152, used <= out.len {
                     let starts_block = block_start;
                     condition = false;
                     block_start = false;
-                    if letter(c) { word = true; }
+                    if letter(c) or c == '#' and letter(b) { word = true; }
                     else if digit(c) or c == '.' and digit(b) {
                         number = true;
                         hex = c == '0' and (b == 'x' or b == 'X');

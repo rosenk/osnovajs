@@ -1,0 +1,165 @@
+use std/host { HostIO, pause }
+use std/text { equal }
+
+// A named declaration or an anonymous class assigned to a module binding.
+// Allow ordinary methods and instance accessors. Reject computed names,
+// dynamic bases and nonliteral initializers before skipping the declaration at evaluation.
+fn simple_class(s: []u8, tree: []u8, c: u64, id: u64) -> bool / {HostIO} {
+    if c == 0 or c >= 4096 or id >= c or
+        peek(tree,(c - 1) * 16) != 35u8 { return false; }
+    let first = subtree(tree,c - 1);
+    if first != id + 1 and (first != id + 2 or peek(tree,(id + 1) * 16) != 2u8) { return false; }
+    let mut cursor = c - 1;
+    let mut valid = true;
+    for j in 0..64 {
+        let end = cursor;
+        if end > first and end < c {
+            pause();
+            let member = end - 1;
+            let key = subtree(tree,member);
+            let name = spelling(s,tree,key);
+            let prefix = scalar_op(s,node_start(tree,member),node_start(tree,key));
+            if peek(tree,member * 16) == 71u8 {
+                if member < 2 or key >= member or member != key + 2 or peek(tree,key * 16) != 82u8 or
+                    node_start(tree,member) != node_start(tree,key) or
+                    peek(tree,(member - 1) * 16) != 9u8 or first != id + 1 or
+                    not field_gap(s,node_end(tree,key),node_start(tree,member - 1),true) { valid = false; }
+            } else if key >= member or member < 2 or peek(tree,member * 16) != 36u8 or
+                peek(tree,key * 16) != 3u8 or name.len == 0 or name.len > 64 or
+                peek(tree,(member - 1) * 16) != 33u8 or subtree(tree,member - 1) != key + 1 or
+                peek(tree,(member - 2) * 16) != 17u8 or
+                node_start(tree,member) != node_start(tree,key) and not equal(prefix,"static") and
+                not equal(prefix,"get") and not equal(prefix,"set") {
+                valid = false;
+            }
+            cursor = key;
+        }
+    }
+    valid and cursor == first
+}
+
+// Walk backwards to select the last definition, as in a JavaScript class.
+// A missing key requests the constructor.
+fn closed_method(s: []u8, tree: []u8, c: u64, key: u64, shared: bool, write: bool) -> u64 / {HostIO} {
+    if c == 0 or c >= 4096 { return 0; }
+    let first = subtree(tree,c - 1);
+    let mut cursor = c - 1;
+    let mut found = 0;
+    let mut accessor = false;
+    for j in 0..64 {
+        let end = cursor;
+        if found == 0 and end > first and end >= 2 {
+            pause();
+            let id = subtree(tree,end - 1);
+            let prefix = scalar_op(s,node_start(tree,end - 1),node_start(tree,id));
+            let is_static = equal(prefix,"static");
+            let ctor = equal(spelling(s,tree,id),"constructor");
+            if peek(tree,(end - 1) *% 16) == 36u8 and shared == is_static and (if key == 4096 { ctor } else { (shared or not ctor) and same_key(s,tree,id,key) }) {
+                if equal(prefix,"get") or equal(prefix,"set") {
+                    accessor = true;
+                    if write == equal(prefix,"set") { found = end - 2; }
+                } else if not accessor { found = end - 2; }
+            }
+            cursor = id;
+        }
+    }
+    if found == 0 and accessor { 4096 } else { found }
+}
+
+fn is_accessor(s: []u8, tree: []u8, method: u64) -> bool {
+    if method == 0 or method >= 4096 { return false; }
+    let member = method + 1;
+    let prefix = scalar_op(s,node_start(tree,member),node_start(tree,subtree(tree,member)));
+    equal(prefix,"get") or equal(prefix,"set")
+}
+
+// Callee and argument subtrees can all start with the same identifier.
+fn closed_callee(tree: []u8, call: u64) -> u64 {
+    let first = subtree(tree,call);
+    let mut cursor = call;
+    for j in 0..16 {
+        let root = cursor -% 1;
+        if root < call and subtree(tree,root) > first { cursor = subtree(tree,root); }
+    }
+    let root = cursor -% 1;
+    if root < call and subtree(tree,root) == first { root } else { 4096 }
+}
+
+
+// Only previously initialized class bindings can be bases. Bound lookup
+// and fail closed if the chain does not fit, even for default constructors.
+fn inherited_method(s: []u8, tree: []u8, bases: []u64, c: u64, key: u64, shared: bool, write: bool) -> u64 / {HostIO}
+where bases.len == 4096 {
+    let mut current = c;
+    let mut found = 0;
+    for depth in 0..16 {
+        let cls = current;
+        if cls > 0 and cls < 4096 and found == 0 {
+            pause();
+            found = closed_method(s,tree,cls,key,shared,write);
+            current = bases[cls];
+        }
+    }
+    if found == 0 and current != 0 { 4096 } else { found }
+}
+
+fn derives_from(bases: []u64, c: u64, target: u64) -> bool
+where bases.len == 4096 {
+    let mut current = c;
+    let mut matches = false;
+    for depth in 0..16 {
+        let cls = current;
+        if cls != 0 and cls < 4096 {
+            if cls == target { matches = true; }
+            current = bases[cls];
+        }
+    }
+    matches
+}
+
+fn prototype_slot(s: []u8, tree: []u8, keys: []u64, lengths: []u64, prototypes: []u64, bases: []u64, c: u64, key: u64) -> u64 / {HostIO}
+where keys.len == 16384, lengths.len == 128, prototypes.len == 4096, bases.len == 4096 {
+    let mut result = 16384;
+    let mut current = c;
+    for depth in 0..16 {
+        let cls = current;
+        if cls > 0 and cls < 4096 and result == 16384 {
+            pause();
+            let proto = prototypes[cls];
+            if proto < 128 {
+                let slot = field_slot(s,tree,keys,proto,lengths[proto],key);
+                if slot < 16384 and slot < proto * 128 +% lengths[proto] { result = slot; }
+            }
+            current = bases[cls];
+        }
+    }
+    result
+}
+
+// Private fields are initialized for each new receiver before its
+// constructor. The supported subset has a single declaring class.
+fn initialize_private(s: []u8, tree: []u8, c: u64, obj: u64, mut keys: []u64, mut kinds: []u8, mut items: []u64) -> u64 / {HostIO}
+where keys.len == 16384, kinds.len == 16384, items.len == 16384 {
+    if c == 0 or c >= 4096 or obj >= 128 { return 129; }
+    let first = subtree(tree,c - 1);
+    let mut cursor = c - 1;
+    let mut count = 0;
+    for j in 0..64 {
+        let end = cursor;
+        if end > first and end >= 2 and end < c {
+            pause();
+            let key = subtree(tree,end - 1);
+            if peek(tree,(end - 1) * 16) == 71u8 {
+                let v = read_number(spelling(s,tree,end - 2));
+                let n = count;
+                let slot = field_slot(s,tree,keys,obj,n,key);
+                if n < 128 and slot < 16384 and slot == obj * 128 + n and v == v {
+                    keys[slot] = key; kinds[slot] = 1u8; items[slot] = v.bits();
+                    count = n + 1;
+                } else { count = 129; }
+            }
+            cursor = key;
+        }
+    }
+    count
+}

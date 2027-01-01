@@ -11,17 +11,28 @@ bytes are stored in the package and written by its entry point.
 The closed-expression evaluator follows control flow in the syntax tree.
 It supports boolean branches, simple counted loops with literal bounds,
 dense array iteration, `break`, `continue` and early function returns
-across nested loops. Direct calls accept up to 16 simple parameters and
-one active call at a time.
+across nested loops. Direct calls accept up to 16 simple parameters.
+Distinct functions may call one another. Each function has one set of
+local slots, so recursive calls are rejected.
+
+For closed inputs the evaluator can construct instances, call ordinary
+and static methods, and evaluate instance getters and setters. Method
+calls keep their receiver. A detached method reading a property of
+`this` can instead produce an unhandled `TypeError` at that read.
+The subset includes named base classes, leading `super(...)` calls,
+`instanceof`, shared prototype data and numeric private fields in base
+classes without subclasses. Class lookup is bounded to 16 levels and
+64 members per class. These operations are folded during compilation.
 
 Dense arrays and ordinary records retain identity across aliases. For
 example, after `const b = a`, writing `b.v = 5` also changes `a.v`.
 A single spread such as `const b = { ...a }` copies the fields while
 sharing nested objects. The evaluator supports static named fields,
 dot reads, and simple assignments through a name. Slots can hold numbers,
-booleans, arrays and records. Accessors, computed keys and prototype
-changes are outside this subset. The evaluator allows up to 128 arrays
-and records in total, 128 slots per object and 65,536 node visits.
+booleans, arrays and records. Object literal accessors, computed keys
+and replacing an object's prototype are outside this subset. The evaluator
+allows 128 allocations in total across arrays, records, class instances
+and prototype objects, 128 slots per object and 65,536 node visits.
 These limits apply to compile-time evaluation. See the [conformance
 report](docs/reports/conformance.txt) for unsupported cases.
 
@@ -312,6 +323,8 @@ first descendant index. Stop at the parent's subtree boundary.
 | | | 79 | ExportDefaultDeclaration |
 | | | 80 | BigIntLiteral |
 | | | 81 | Elision |
+| | | 82 | PrivateIdentifier |
+| | | 83 | PrivateFieldExpression |
 
 The node buffer holds 262144 records including the root. The nesting and
 operator stacks each hold 1024 entries. Input above 2097152 bytes fails
