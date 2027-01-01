@@ -1,0 +1,56 @@
+use std/bytes { little_u32 }
+use std/fail { Fail }
+use std/host { HostIO, pause }
+use std/text { equal }
+
+// Partition a token stream into explicit-semicolon statements and block
+// declarations. This is a structural index, not a syntax acceptance test.
+fn outline(file: []u8, src: []u8, tokens: []u8, mut out: []u8) -> size: u64 / {HostIO, Fail[CompileError]}
+where src.len <= 2097152, tokens.len <= 2097152, size <= out.len {
+    let mut pos = 0;
+    let mut begin = 0;
+    let mut fresh = true;
+    let mut prefix = true;
+    let mut body = false;
+    let mut depth = 0;
+    for block in 0..(tokens.len + 8191) / 8192 {
+        pause();
+        for j in 0..1024 {
+            let at = block *% 8192 +% j *% 8;
+            if at <= tokens.len and 8 <= tokens.len - at {
+                let a = little_u32(tokens, at);
+                let b = little_u32(tokens, at + 4);
+                if a < b and b <= src.len {
+                    let text = src[a..b];
+                    if fresh { begin = a; fresh = false; prefix = true; body = false; }
+                    if prefix {
+                        if text.len <= 8 {
+                            body = equal(text, "class") or equal(text, "function") or equal(text, "if") or
+                                equal(text, "for") or equal(text, "while") or equal(text, "switch") or begin == a and equal(text, "{");
+                            prefix = equal(text, "export") or equal(text, "default") or equal(text, "async");
+                        } else { prefix = false; }
+                    }
+                    let c = src[a];
+                    let single = b == a + 1;
+                    if c == '}' or single and (c == ')' or c == ']') {
+                        if depth > 0 { depth = depth - 1; }
+                    }
+                    if single and (c == '{' or c == '(' or c == '[') or
+                        (c == 96u8 or c == '}') and src[b - 1] == '{' {
+                        depth = depth +% 1;
+                    }
+                    if depth == 0 and single and (c == ';' or c == '}' and body) {
+                        if pos <= out.len and 8 <= out.len - pos and begin <= a {
+                            pos = span_pair(mut out, pos, begin, b);
+                            fresh = true;
+                        } else { reject(file, src, a, "[A2]: statement capacity exceeded"); }
+                    }
+                }
+            }
+        }
+    }
+    if not fresh and begin <= src.len {
+        reject(file, src, begin, "[syntax]: outline requires an explicit statement terminator");
+    }
+    if pos <= out.len { pos } else { 0 }
+}

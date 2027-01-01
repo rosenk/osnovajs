@@ -1,7 +1,8 @@
+use std/bytes { little_u32 }
 use std/env { arg }
 use std/fail { Fail, fail }
 use std/fs { read_all, write_all }
-use std/host { DiskError, HostIO, HostWait, print_error }
+use std/host { DiskError, HostIO, HostWait, pause, print_text, print_error }
 use std/option { Option }
 use std/text { equal }
 
@@ -24,9 +25,17 @@ fn error_number(n: u64) -> unit / {HostIO} {
 }
 
 fn reject(file: []u8, src: []u8, at: u64, message: []u8) -> unit / {HostIO, Fail[CompileError]}
-where at <= src.len, src.len <= 4096 {
-    let line = for i in 0..at with n = 1 { if src[i] == '\n' { n +% 1 } else { n } };
-    let start = for i in 0..at with p = 0 where p <= at { if src[i] == '\n' { i + 1 } else { p } };
+where at <= src.len, src.len <= 2097152 {
+    let mut line = 1;
+    let mut start = 0;
+    for block in 0..(at + 1023) / 1024 {
+        pause();
+        for j in 0..1024 {
+            let i = block *% 1024 +% j;
+            if i < at and src[i] == 10u8 { line = line +% 1; start = i + 1; }
+        }
+    }
+    let base = if start <= at { start } else { at };
     print_error("error");
     print_error(message);
     print_error("\n --> ");
@@ -34,15 +43,21 @@ where at <= src.len, src.len <= 4096 {
     print_error(":");
     error_number(line);
     print_error(":");
-    error_number(at - start + 1);
+    error_number(at - base + 1);
     print_error("\n  | ");
-    let end = for i in at..src.len with stop = src.len where at <= stop, stop <= src.len {
-        if stop == src.len and src[i] == '\n' { i } else { stop }
+    let left = if at - base > 80 { at - 80 } else { base };
+    let end = for j in 0..80 with stop = at where stop <= src.len, at <= stop {
+        if stop < src.len and src[stop] != 10u8 and src[stop] != 13u8 { stop + 1 } else { stop }
     };
-    print_error(src[start..end]);
-    print_error("\n  | ");
-    for i in start..at {
-        if src[i] == 9u8 { print_error("\t"); } else { print_error(" "); }
+    if left <= at {
+        print_error(src[left..end]);
+        print_error("\n  | ");
+        for j in 0..80 {
+            let i = left + j;
+            if i < at {
+                if src[i] == 9u8 { print_error("\t"); } else { print_error(" "); }
+            }
+        }
     }
     print_error("^\n");
     fail(CompileError::Rejected)
@@ -50,75 +65,77 @@ where at <= src.len, src.len <= 4096 {
 
 fn blank(c: u8) -> bool { c == ' ' or c == '\n' or c == 13u8 or c == 9u8 }
 
-fn skip(src: []u8, at: u64) -> end: u64
-where at <= src.len, src.len <= 4096, end <= src.len {
-    for i in at..src.len with pos = at where pos <= src.len {
-        if i == pos and blank(src[i]) { i + 1 } else { pos }
-    }
-}
-
 fn digit(c: u8) -> bool { '0' <= c and c <= '9' }
+
+fn decimal_literal(file: []u8, src: []u8, a: u64, b: u64) -> u64 / {HostIO, Fail[CompileError]}
+where a < b, b <= src.len, src.len <= 4096 {
+    if not digit(src[a]) or src[a] == '0' and a + 1 < b {
+        reject(file, src, a, "[syntax]: expected a decimal integer");
+    }
+    if b - a > 16 { reject(file, src, a, "[A4]: integer exceeds the safe range"); }
+    let mut value = 0;
+    for j in 0..16 {
+        let i = a + j;
+        if i < b {
+            let d = u64(src[i]) -% 48;
+            if d > 9 { reject(file, src, i, "[syntax]: expected a decimal digit"); }
+            else if value <= 900719925474099 and (value < 900719925474099 or d <= 1) {
+                value = value * 10 + d;
+            } else { reject(file, src, i, "[A4]: integer exceeds the safe range"); }
+        }
+    }
+    value
+}
 
 fn compile(file: []u8, src: []u8, output: []u8) -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]}
 where src.len <= 4096 {
-    let first = skip(src, 0);
-    let prefix = "console.log(";
-    let matched = for i in 0..prefix.len with pos = first where pos <= src.len {
-        if pos == first + i and pos < src.len and src[pos] == prefix[i] { pos + 1 } else { pos }
-    };
-    if matched != first + prefix.len {
-        return reject(file, src, matched, "[syntax]: expected console.log(...)");
-    }
-    let begin = skip(src, matched);
+    let mut tokens = [32768]0u8;
+    let size = lex(file, src, mut tokens);
     let mut total = 0;
-    let mut current = 0;
-    let mut reading = false;
-    let mut ended = false;
+    let mut depth = 0;
+    let mut need_value = true;
     let mut closed = false;
     let mut semi = false;
-    let mut zero = false;
-    let mut bad = src.len;
-    let mut overflow = false;
-    for i in begin..src.len {
-        let c = src[i];
-        if bad < src.len {
-            ()
-        } else if blank(c) {
-            if reading { ended = true; }
-        } else if closed {
-            if c != ';' or semi { bad = i; }
-            semi = true;
-        } else if digit(c) {
-            let d = u64(c) -% 48;
-            if ended or zero {
-                bad = i;
-            } else if current > 900719925474099 or current == 900719925474099 and d > 1 {
-                bad = i;
-                overflow = true;
-            } else if d <= 9 {
-                current = current * 10 + d;
-                reading = true;
-                zero = current == 0;
-            } else { bad = i; }
-        } else if reading and (c == '+' or c == ')') {
-            if total > 9007199254740991 or current > 9007199254740991 - total {
-                bad = i;
-                overflow = true;
-            } else {
-                total = total + current;
-                current = 0;
-                reading = false;
-                zero = false;
-                ended = false;
-                closed = c == ')';
+    let mut first = 0;
+    for block in 0..(size + 1023) / 1024 {
+        pause();
+        for j in 0..128 {
+            let at = block *% 1024 +% j *% 8;
+            if at <= size and 8 <= size - at {
+                let a = little_u32(tokens, at);
+                let b = little_u32(tokens, at + 4);
+                if a < b and b <= src.len {
+                    let token = src[a..b];
+                    let c = src[a];
+                    let one = a + 1 == b;
+                    if at < 32 {
+                        if token.len > 7 or not (at == 0 and equal(token, "console") or at == 8 and one and c == '.' or
+                            at == 16 and equal(token, "log") or at == 24 and one and c == '(') {
+                            reject(file, src, a, "[syntax]: expected console.log(...)");
+                        }
+                    } else if closed {
+                        if semi or not one or c != ';' { reject(file, src, a, "[syntax]: unexpected token after call"); }
+                        semi = true;
+                    } else if need_value {
+                        if at == 32 { first = a; }
+                        if one and c == '(' { depth = depth +% 1; }
+                        else {
+                            let value = decimal_literal(file, src, a, b);
+                            if total <= 9007199254740991 and value <= 9007199254740991 - total {
+                                total = total + value;
+                            } else { reject(file, src, a, "[A4]: cannot prove exact integer sum"); }
+                            need_value = false;
+                        }
+                    } else if one and c == '+' { need_value = true; }
+                    else if one and c == ')' {
+                        if depth == 0 { closed = true; } else { depth = depth - 1; }
+                    } else { reject(file, src, a, "[syntax]: expected + or )"); }
+                }
             }
-        } else { bad = i; }
+        }
     }
-    if bad < src.len {
-        if overflow { return reject(file, src, bad, "[A4]: cannot prove exact integer sum"); }
-        return reject(file, src, bad, "[syntax]: expected a decimal integer, + or )");
-    }
-    if not closed { return reject(file, src, src.len, "[syntax]: expected )"); }
+    if not closed { return reject(file, src, src.len, "[syntax]: expected console.log(expression)"); }
+    let begin = if first <= src.len { first } else { 0 };
     let line = for i in 0..begin with n = 1 { if src[i] == '\n' { n +% 1 } else { n } };
     let start = for i in 0..begin with p = 0 where p <= begin { if src[i] == '\n' { i + 1 } else { p } };
     let mut data = [1536]0u8;
@@ -132,6 +149,19 @@ fn main() -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]} {
     let mut b = [256]0u8;
     if arg(1, mut a) is Some(file) {
         if arg(2, mut b) is Some(output) {
+            if equal(file, "--tokens") or equal(file, "--outline") {
+                let mut input = [2097153]0u8;
+                let n = read_all(output, mut input);
+                if n > 2097152 { return reject(output, "", 0, "[A2]: sourceBytes capacity exceeded"); }
+                let mut spans = [2097152]0u8;
+                let size = lex(output, input[0..n], mut spans);
+                if equal(file, "--outline") {
+                    let mut statements = [524288]0u8;
+                    let bytes = outline(output, input[0..n], spans[0..size], mut statements);
+                    return print_text(statements[0..bytes]);
+                }
+                return print_text(spans[0..size]);
+            }
             if output.len < 5 or not equal(output[output.len - 5..output.len], ".osnc") or equal(file, output) {
                 print_error("expected a separate .osnc output path\n");
                 return fail(CompileError::Rejected);
@@ -142,6 +172,6 @@ fn main() -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]} {
             return compile(file, input[0..n], output);
         }
     }
-    print_error("usage: osnovajs input.js output.osnc (pathBytes <= 256)\n");
+    print_error("usage: osnovajs input.js output.osnc | osnovajs --tokens|--outline input.js\n");
     fail(CompileError::Rejected)
 }

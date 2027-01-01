@@ -1,0 +1,37 @@
+use std/bytes { little_u32 }
+use std/fail { Result, catch }
+use std/host { HostIO }
+use std/test { Test }
+
+fn lexical_goals() -> unit / {Test, HostIO} {
+    let mut tokens = [256]0u8;
+    let src = "x / 2; /* a */ return /[a/b]+/i;";
+    match catch { lex("goals.js", src, mut tokens) } {
+        Result::Ok(size) => {
+            Test::equal(size, 56);
+            Test::equal(little_u32(tokens, 8), 2);
+            Test::equal(little_u32(tokens, 12), 3);
+            Test::equal(little_u32(tokens, 40), 22);
+            Test::equal(little_u32(tokens, 44), 31);
+        },
+        Result::Err(_) => Test::check(false),
+    }
+}
+
+fn module_boundaries() -> unit / {Test, HostIO} {
+    let mut tokens = [512]0u8;
+    let mut statements = [64]0u8;
+    let src = "export const x = `a${{k:1}.k}`; export { x };";
+    match catch {
+        let n = lex("module.js", src, mut tokens);
+        outline("module.js", src, tokens[0..n], mut statements)
+    } {
+        Result::Ok(size) => {
+            Test::equal(size, 16);
+            Test::equal(little_u32(statements, 4), 31);
+            Test::equal(little_u32(statements, 8), 32);
+            Test::equal(little_u32(statements, 12), src.len);
+        },
+        Result::Err(_) => Test::check(false),
+    }
+}
