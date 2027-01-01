@@ -33,11 +33,12 @@ fn report_number(n: u64) -> unit / {HostIO} {
 
 fn scalar(t: u8) -> bool { 0u8 < t and t <= 5u8 }
 
+// On normal completion comparisons yield booleans. A string operand
+// forces concatenation even when the other operand requires coercion.
+// These facts say nothing about effects, exceptions or call safety.
 fn binary_type(src: []u8, lhs: u8, rhs: u8) -> u8 {
     if lhs == 14u8 and rhs == 1u8 or lhs == 1u8 and rhs == 14u8 { return field_operation(src); }
-    if lhs >= 14u8 or rhs >= 14u8 { return 12u8; }
-    if not scalar(lhs) { return lhs; }
-    if not scalar(rhs) { return rhs; }
+    if lhs == 19u8 or rhs == 19u8 { return 19u8; }
     if src.len > 64 { return 12u8; }
     let first = for i in 0..src.len with p = 0 { if i == p and blank(src[i]) { i + 1 } else { p } };
     if first < src.len {
@@ -46,19 +47,23 @@ fn binary_type(src: []u8, lhs: u8, rhs: u8) -> u8 {
         if c == '/' and (d == '/' or d == '*') { return 12u8; }
         if c == '=' or c == '!' or c == '<' and d != '<' or c == '>' and d != '>' { return 3u8; }
         if c == '+' and (lhs == 2u8 or rhs == 2u8) { return 2u8; }
+        if lhs >= 14u8 or rhs >= 14u8 { return 12u8; }
+        if not scalar(lhs) { return lhs; }
+        if not scalar(rhs) { return rhs; }
         if lhs == 1u8 and rhs == 1u8 and not letter(c) { return 1u8; }
     }
     12u8
 }
 
 fn unary_type(t: []u8, arg: u8) -> u8 {
-    if arg >= 14u8 { return 12u8; }
-    if not scalar(arg) { return arg; }
+    if arg == 19u8 { return arg; }
     if t.len >= 6 and equal(t[0..6],"typeof") { return 2u8; }
     if t.len >= 4 and equal(t[0..4],"void") { return 5u8; }
     if t.len > 0 {
         let c = t[0];
         if c == '!' { return 3u8; }
+        if arg >= 14u8 { return 12u8; }
+        if not scalar(arg) { return arg; }
         if arg == 1u8 and (c == '-' or c == '+' or c == '~') { return 1u8; }
     }
     12u8

@@ -15,7 +15,7 @@ fn local_slot(s: []u8, tree: []u8, keys: []u64, id: u64) -> u64 {
 
 // Only an entire expression statement can assign a local. No writes
 // hidden in short-circuit expressions or nested functions are applied.
-fn local_expression(s: []u8, tree: []u8, mut types: []u8, keys: []u64, values: []u8, begin: u64, end: u64)
+fn local_expression(s: []u8, tree: []u8, mut types: []u8, keys: []u64, values: []u8, begin: u64, end: u64, finishing: bool)
     -> u8 / {HostIO}
 where tree.len <= 4194304 {
     if begin >= end or end > 262144 or end > types.len { return 8u8; }
@@ -31,11 +31,17 @@ where tree.len <= 4194304 {
                     if k == 2u8 {
                         let h = local_slot(s,tree,keys,i);
                         if h < values.len and scalar(values[h]) { types[i] = values[h]; }
+                        else if finishing { types[i] = 8u8; }
                         else { error = 8u8; }
                     } else if k == 5u8 or k == 6u8 or k == 9u8 or k == 10u8 or k == 11u8 or k == 26u8 or
                         k == 28u8 or k == 29u8 or k == 31u8 {
                         let t = classify(s,tree,types,i);
                         if scalar(t) { types[i] = t; } else if t == 19u8 { error = t; } else { error = 12u8; }
+                    } else if finishing and (k == 12u8 or k == 4u8 or k == 21u8 or k == 3u8 or k == 13u8) {
+                        // An opaque final operand may still participate in a
+                        // comparison or string concatenation. Do not assign
+                        // this tag to any local or use it to authorize a call.
+                        types[i] = 9u8;
                     } else if k == 12u8 or k == 4u8 or k == 21u8 { error = 9u8; }
                     else if k == 14u8 or k == 15u8 or k == 16u8 { error = 10u8; }
                     else { error = 17u8; }
@@ -55,10 +61,14 @@ where tree.len <= 4194304 {
     let k = tree[at];
     let begin = little_u32(tree,at + 12);
     if k == 25u8 and begin == root { return 5u8; }
+    // A final result fixed by syntax needs no guesses about callees.
+    // Never take this shortcut for assignments or initializers that
+    // could affect later statements.
+    if k == 25u8 and root < types.len and scalar(types[root]) { return types[root]; }
     if k != 23u8 and k != 32u8 and k != 25u8 { return 7u8; }
     if begin >= root or root == 0 or at < 16 { return 8u8; }
     if k == 25u8 or k == 32u8 and tree[at - 16] != 27u8 {
-        return local_expression(s,tree,mut types,keys,values,begin,root);
+        return local_expression(s,tree,mut types,keys,values,begin,root,k == 25u8);
     }
     let base = begin * 16;
     if base > tree.len or tree.len - base < 16 or little_u32(tree,at - 4) != begin { return 17u8; }
@@ -84,7 +94,7 @@ where tree.len <= 4194304 {
         mutable = true;
     }
     let next = if begin + 1 == root - 1 and mutable { 5u8 }
-        else { local_expression(s,tree,mut types,keys,values,begin + 1,root - 1) };
+        else { local_expression(s,tree,mut types,keys,values,begin + 1,root - 1,false) };
     if not scalar(next) { return next; }
     keys[h] = begin + 1;
     values[h] = next;

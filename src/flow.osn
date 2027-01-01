@@ -51,7 +51,7 @@ where tree.len <= 4194304 {
     let slot = local_slot(s,tree,keys,step - 1);
     if slot >= keys.len or slot >= values.len or slot >= writable.len { return 7u8; }
     if keys[slot] != first + 1 or writable[slot] == 0u8 or values[slot] != 1u8 { return 7u8; }
-    local_expression(s,tree,mut types,keys,values,begin,test + 1)
+    local_expression(s,tree,mut types,keys,values,begin,test + 1,false)
 }
 
 // The two arms begin with independent copies of the incoming bindings.
@@ -88,7 +88,7 @@ where tree.len <= 4194304, keys.len == 256, values.len == 256, writable.len == 2
             let cond = if kind == 48u8 {
                 counter_test(s,tree,mut types,mut ids,mut branch,mut writes,first,end - 1)
             } else if subtree(tree,end - 1) == first {
-                local_expression(s,tree,mut types,ids,branch,first,end)
+                local_expression(s,tree,mut types,ids,branch,first,end,false)
             } else { 7u8 };
             if not scalar(cond) { error = cond; }
         }

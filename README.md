@@ -177,7 +177,7 @@ python3 tests/folding.py
 python3 tests/diagnostics.py
 cargo build --locked --manifest-path tests/oxc/Cargo.toml --target-dir target
 python3 tests/compare.py --strict tests/operators.js tests/pattern.js tests/templates.js \
-  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js tests/locals.js tests/flow.js
+  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js tests/locals.js tests/flow.js tests/results.js
 ```
 
 For a larger comparison supply local ES modules with distinct basenames.
@@ -244,6 +244,12 @@ argument of the same scalar type. Exports, escaping references, duplicate
 bindings, hash collisions, mixed arguments and unsupported bodies leave
 the result unknown. The index has 65536 slots and compares up to 64 bytes
 per name. A reference to `eval` disables this inference for the module.
+Some operators determine a result type on normal completion even with
+an unresolved operand. For example, `"item: " + render()` returns a
+string if it completes. A comparison or logical negation yields a
+Boolean. The inventory can use these facts in a return expression
+without inferring the type of `render` or authorizing its execution.
+
 A field read such as `this.radius` requires a receiver contract. For
 plain class methods with no parameters, a comparison with a Number has
 a Boolean result on normal completion. Likewise, successful arithmetic
@@ -258,8 +264,9 @@ After the corpus comparison, pass the same paths to
 OXC. The optional `--baseline FILE` checks for regressions in typed counts
 and unknown function lines against a previous `types --json` inventory. On the two
 Three.js modules the baseline is 22/1944 for core and 1/544 for module.
-The current inventory reports 25/1944 and 1/544 respectively. The three
-additional results are Sphere.isEmpty, Timer.getDelta and Timer.getElapsed.
+The current inventory reports 27/1944 and 2/544 respectively. Those
+counts describe return types on normal completion, not the number of
+functions that can be emitted as executable Core.
 
 ## License
 

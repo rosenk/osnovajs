@@ -82,6 +82,19 @@ with tempfile.TemporaryDirectory() as directory:
     case.write_text("function f(x) { x = 's'; return x; } f(1);")
     assert read(case)[0][3] == "string"
 print("Direct call inventory checks passed")
+results = read(Path("tests/results.js"))
+assert [r[3] for r in results] == [
+    "string",
+    "string",
+    "string",
+    "boolean",
+    "boolean",
+    "boolean",
+    "string",
+    "undefined",
+    *["unknown"] * 9,
+    "boolean",
+], results
 flow = Path("tests/flow.js")
 source = flow.read_bytes()
 expected = {
