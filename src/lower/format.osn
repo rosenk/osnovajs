@@ -29,7 +29,7 @@ fn printable(k: u8) -> bool {
 }
 
 fn write_part(mut buf: []u8, at: u64, ids: []u64, kind: u8, value: u64, width: u64,
-    id: u64, row: u64, col: u64) -> u64 where ids.len == 29 {
+    id: u64, row: u64, col: u64) -> u64 where ids.len == 31 {
     let mut p = io_var(mut buf,at,1,id +% 8192);
     if kind == 2u8 or kind == 4u8 {
         p = io_call(mut buf,p,if kind == 4u8 { ids[5] } else { ids[7] },1);

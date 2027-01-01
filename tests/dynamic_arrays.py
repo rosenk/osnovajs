@@ -111,3 +111,25 @@ console.log(hit);
 console.log(first(4));
 console.log(first(7));
 """, {"9": "1\n0\n-1\n", "3": "-1\n0\n-1\n"})
+
+check("""
+const keys = new Set([0, -0, n, n]);
+console.log(keys.size);
+console.log(keys.has(n));
+keys.add(-n);
+console.log(keys.size);
+""", {"-0": "1\ntrue\n1\n", "NaN": "2\ntrue\n2\n", "2": "2\ntrue\n3\n"})
+check("""
+const keys = new Set();
+console.log(keys.has(n));
+keys.add(n);
+console.log(keys.size);
+console.log(keys.has(n));
+""", {"NaN": "false\n1\ntrue\n", "2": "false\n1\ntrue\n"})
+check("const s = new Set([1]); if (n > 0) s.add(n); console.log(s.size);", reject="frontend")
+check("const s = new Set([{x:n}]); console.log(s.size);", reject="frontend")
+for count in (64, 65):
+    items = ",".join(str(i % 7) for i in range(count))
+    check(f"const s = new Set([{items}]); console.log(s.size);",
+          {"0": "7\n"}, reject="frontend" if count > 64 else None)
+print("Numeric Set membership, duplicate keys and insertion limits passed")

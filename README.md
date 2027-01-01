@@ -112,6 +112,13 @@ is checked by Osnova at the `push` site.
 Run `python3 tests/dynamic_arrays.py` for boundary and rejection cases.
 Run `python3 tests/arrays_reference.py` for an optional comparison with Node.
 
+Numeric sets support `new Set()`, a numeric array literal as initializer,
+standalone `add(value)` statements, `has(value)` and `size`. Insertions must
+be unconditional and outside loops and functions. Queries consider up to
+64 insertions, including duplicates, within the translation budget.
+Membership uses SameValueZero, so NaN matches itself and both zeros match.
+Membership tests compare against each insertion. Size compares each pair.
+
 Straight-line lists support single-element `push`, `pop`, `shift`, literal
 indices and iteration over records. Membership must be known during
 translation. Element values can depend on input. Empty removals and

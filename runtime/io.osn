@@ -491,3 +491,12 @@ fn js_char_code(index: u64, position: f64) -> f64 / {HostIO, HostWait, Fail[Inpu
     }
     fail(InputError::TypeError)
 }
+
+// SameValueZero treats both signed zeros as equal and NaN as its own key.
+fn js_set_match(hit: bool, a: f64, b: f64) -> bool {
+    hit or a == b or a != a and b != b
+}
+
+fn js_set_count(count: f64, duplicate: bool) -> f64 {
+    if duplicate { count } else { count + 1.0 }
+}

@@ -1,0 +1,65 @@
+use numbers { byte }
+use std/host { HostIO, pause }
+
+// The insertion sequence is fixed. Each entry keeps the value captured
+// when it was inserted. A zero query means size, otherwise test membership.
+// Return the number of emitted bindings and the last byte in out.
+fn set_query(mut buf: []u8, at: u64, first: u64, count: u64, query: u64,
+    links: []u64, values: []u64, ids: []u64, start: u64, row: u64, col: u64,
+    mut out: []u64) -> u64 / {HostIO}
+where links.len == 4096, values.len == 4096, ids.len == 31, out.len == 1 {
+    if count > 64 { return 0; }
+    let mut p = at;
+    let mut next = first;
+    let mut used = 0;
+    let mut total = start;
+    if query == 0 {
+        p = number_binding(mut buf,p,start,0);
+        used = 1;
+    }
+    let steps = if query == 0 { count } else { 1 };
+    for i in 0..steps {
+        pause();
+        let item = next;
+        let mut needle = query;
+        if query == 0 {
+            if item > 0 and item < 4096 {
+                needle = values[item];
+                next = links[item];
+            } else { return 0; }
+        }
+        let mut cursor = first;
+        let limit = if query == 0 { i } else { count };
+        if used > 0 { p = io_span(mut buf,p,ids[10],row,col); }
+        p = io_var(mut buf,p,1,start +% used);
+        p = byte(mut buf,p,0);
+        p = byte(mut buf,p,4);
+        p = byte(mut buf,p,0);
+        used = used +% 1;
+        for j in 0..limit {
+            pause();
+            let slot = cursor;
+            if slot > 0 and slot < 4096 {
+                p = io_span(mut buf,p,ids[10],row,col);
+                p = io_var(mut buf,p,1,start +% used);
+                p = io_call(mut buf,p,ids[29],3);
+                p = io_var(mut buf,p,0,start +% used -% 1);
+                p = io_var(mut buf,p,0,needle);
+                p = io_var(mut buf,p,0,values[slot]);
+                used = used +% 1;
+                cursor = links[slot];
+            } else { return 0; }
+        }
+        if query == 0 {
+            p = io_span(mut buf,p,ids[10],row,col);
+            p = io_var(mut buf,p,1,start +% used);
+            p = io_call(mut buf,p,ids[30],2);
+            p = io_var(mut buf,p,0,total);
+            p = io_var(mut buf,p,0,start +% used -% 1);
+            total = start +% used;
+            used = used +% 1;
+        }
+    }
+    out[0] = p;
+    used
+}
