@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 
 ROOT = Path("tests/conformance")
+CONTRACTS = Path("contracts")
 
 
 def invoke(*args):
@@ -15,6 +16,21 @@ def invoke(*args):
 
 def takes_args(lines):
     return any("args" in line[7:].split() for line in lines if line.startswith("// env:"))
+
+
+def host_calls(rights):
+    """Expand the rights of a fixture into the calls of the system.
+
+    A right names a contract. Its `host` line lists the calls that Osnova
+    reports for the services of this contract.
+    """
+    calls = set()
+    for right in rights:
+        contract = CONTRACTS / f"{right}.txt"
+        lines = contract.read_text().splitlines() if contract.is_file() else []
+        host = [line.split()[1:] for line in lines if line.startswith("host ")]
+        calls.update(host[0] if host else ["write" if right == "output" else right])
+    return calls
 
 
 def check(path, work, lines, expectation):
@@ -66,8 +82,7 @@ def check(path, work, lines, expectation):
         if trust.returncode:
             return "failed", "trust rejected"
         cert = json.loads(trust.stdout)[0]
-        actual = {"output" if op == "write" else op for op in cert["outside"]}
-        if actual != set(rights) or cert["rights"]:
+        if set(cert["outside"]) != host_calls(rights) or cert["rights"]:
             return "failed", "unexpected rights"
     if kind == "run":
         want = "".join(s[11:] + "\n" for s in lines if s.startswith("// stdout: ")).encode()
