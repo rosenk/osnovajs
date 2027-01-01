@@ -15,23 +15,23 @@ aspect examples passed failed unsupported
 14-budget 2 0 0 2
 15-dynamic 8 4 2 2
 16-input 20 11 1 8
-17-math 11 4 0 7
+17-math 11 5 0 6
 18-vectors 10 5 0 5
 19-text 10 0 2 8
 20-collections 15 1 1 13
 21-simulation 8 2 0 6
 22-patterns 10 1 1 8
-total 204 82 26 96
-runtime 98 25 5 68
+total 204 83 26 95
+runtime 98 26 5 67
 open 0 0 0 0
-decided 204 82 26 96
+decided 204 83 26 95
 failures by first mismatch
 0 wrong output
 17 wrong tool
 7 wrong code
 2 wrong location
 unsupported by diagnostic
-54 method call
+53 method call
 11 indexed read
 4 function call
 4 import declaration
@@ -51,7 +51,7 @@ unsupported by diagnostic
 1 template literal
 1 unexpected token in closed function or console.log(...)
 runtime unsupported by diagnostic
-46 method call
+45 method call
 10 indexed read
 3 while statement
 2 class declaration
@@ -135,10 +135,9 @@ failed 16-input/unbounded-array.mjs — wrong tool (expected osnova): osnovajs u
 unsupported 17-math/exponent-and-logarithm.mjs — osnovajs unsupported at tests/conformance/17-math/exponent-and-logarithm.mjs:10 — method call
 unsupported 17-math/integer-conversions.mjs — osnovajs unsupported at tests/conformance/17-math/integer-conversions.mjs:16 — method call
 unsupported 17-math/inverse-trigonometry.mjs — osnovajs unsupported at tests/conformance/17-math/inverse-trigonometry.mjs:11 — method call
-unsupported 17-math/roots-and-powers.mjs — osnovajs unsupported at tests/conformance/17-math/roots-and-powers.mjs:12 — method call
+unsupported 17-math/roots-and-powers.mjs — osnovajs unsupported at tests/conformance/17-math/roots-and-powers.mjs:13 — method call
 unsupported 17-math/seeded-sequence.mjs — osnovajs unsupported at tests/conformance/17-math/seeded-sequence.mjs:12 — method call
 unsupported 17-math/text-to-number.mjs — osnovajs unsupported at tests/conformance/17-math/text-to-number.mjs:9 — indexed read
-unsupported 17-math/trigonometry.mjs — osnovajs unsupported at tests/conformance/17-math/trigonometry.mjs:10 — method call
 unsupported 18-vectors/bounding-box.mjs — osnovajs unsupported at tests/conformance/18-vectors/bounding-box.mjs:15 — method call
 unsupported 18-vectors/colour-to-hex.mjs — osnovajs unsupported at tests/conformance/18-vectors/colour-to-hex.mjs:10 — method call
 unsupported 18-vectors/matrix-product.mjs — osnovajs unsupported at tests/conformance/18-vectors/matrix-product.mjs:9 — indexed read

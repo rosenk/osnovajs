@@ -82,7 +82,11 @@ where tree.len <= 65536 {
         let method = if k == 12u8 { closed_callee(tree,i) } else { 0 };
         let member = method > 0 and method < i and peek(tree,method * 16) == 21u8 and
             not equal(spelling(s,tree,subtree(tree,method)),"console");
-        let priority = if k == 39u8 or k == 34u8 or k == 58u8 or k == 60u8 { 5 }
+        // An unknown Math method is more specific than an earlier
+        // supported call in the same expression or module.
+        let unknown_math = member and method > 0 and equal(spelling(s,tree,subtree(tree,method)),"Math") and
+            math_method(spelling(s,tree,method -% 1)) == 0u8;
+        let priority = if unknown_math { 6 } else if k == 39u8 or k == 34u8 or k == 58u8 or k == 60u8 { 5 }
             else if member or k == 50u8 or k == 51u8 or k == 54u8 or k == 43u8 or k == 46u8 { 4 }
             else if k == 15u8 or k == 13u8 or k == 57u8 or k == 37u8 { 3 }
             else if k == 14u8 or k == 16u8 { 2 }

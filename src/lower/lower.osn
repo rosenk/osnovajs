@@ -159,7 +159,8 @@ fn math_method(key: []u8) -> u8 {
     else if equal(key,"round") { 32u8 } else if equal(key,"trunc") { 33u8 }
     else if equal(key,"sign") { 34u8 } else if equal(key,"abs") { 35u8 }
     else if equal(key,"sqrt") { 36u8 } else if equal(key,"min") { 37u8 }
-    else if equal(key,"max") { 38u8 } else if equal(key,"sin") { 39u8 } else if equal(key,"cos") { 40u8 } else { 0u8 }
+    else if equal(key,"max") { 38u8 } else if equal(key,"sin") { 39u8 } else if equal(key,"cos") { 40u8 }
+    else if equal(key,"tan") { 44u8 } else { 0u8 }
 }
 
 // Operands have already been evaluated in source order. Reduce from
@@ -1055,7 +1056,7 @@ where table.len == 3, functions.len == 262144, ids.len == 20, tree.len <= 65536,
                     p = math_extreme(mut buf,p,tree,types,values,serial,ids,method,i,row,col);
                 } else if callee < r and subtree(tree,callee) == f {
                     let call = types[callee];
-                    if call >= 30u8 and call <= 40u8 and types[r] == 1u8 {
+                    if (call >= 30u8 and call <= 40u8 or call == 44u8) and types[r] == 1u8 {
                         types[i] = 1u8;
                         p = io_var(mut buf,p,1,id);
                         p = io_call(mut buf,p,ids[14],2);

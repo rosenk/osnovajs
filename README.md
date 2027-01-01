@@ -40,7 +40,11 @@ The compiler emits Core operations for binary64 arithmetic, comparisons,
 `Number`, `Number.isNaN`, and selection between values in a log call.
 Runtime numeric calls include `Number.isFinite`, `Math.min`, `Math.max`,
 `Math.abs`, `Math.sqrt`, `Math.floor`, `Math.ceil`, `Math.trunc`,
-`Math.round`, `Math.sign`, `Math.sin` and `Math.cos`. A `const` object pattern can bind these methods and `Math.PI` under local names. Numeric and boolean fields of plain
+`Math.round`, `Math.sign`, `Math.sin`, `Math.cos` and `Math.tan`.
+A `const` object pattern can bind these methods and `Math.PI` under local
+names. Run `python3 tests/tangent_reference.py` for the optional Node
+comparison near poles, at large angles and at binary64 boundaries.
+Numeric and boolean fields of plain
 objects share updates through aliases inside loops.
 String output supports direct arguments, unescaped literals and their
 concatenation. String length counts UTF-16 code units for valid UTF-8.
@@ -143,8 +147,9 @@ These limits apply to compile-time evaluation. See the [conformance
 report](docs/reports/conformance.txt) for unsupported cases.
 
 Decimal literals use binary64 with ties to even. The bounded reader accepts
-at most 64 bytes per literal, an explicit exponent of magnitude at most
-80, and a decimal point fitting 40 integer and 160 fractional places.
+at most 64 bytes per literal and covers the binary64 exponent range,
+including subnormal values. Underflow rounds to signed zero and overflow
+to signed infinity.
 The printer selects the shortest decimal in the rounding interval.
 It preserves negative zero for console output. String concatenation
 converts either zero to `0`. String literals with escapes are unsupported.

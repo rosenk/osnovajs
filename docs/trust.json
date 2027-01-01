@@ -44,7 +44,7 @@
           "scaled_digits: region here payload: at most 8 bytes (0.0078125 KiB)",
           "scaled_digits: region here payload: at most 8 bytes (0.0078125 KiB)",
           "number_text: region here payload: at most 2448 bytes (2.390625 KiB)",
-          "read_number: region here payload: at most 488 bytes (0.4765625 KiB)",
+          "read_number: region here payload: at most 960 bytes (0.9375 KiB)",
           "read_number: region here payload: at most 8 bytes (0.0078125 KiB)",
           "read_number: region here payload: at most 8 bytes (0.0078125 KiB)",
           "array_new: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -247,7 +247,7 @@
       {
         "title": "program",
         "lines": [
-          "version 69152aa1cb6a0cc1f1eb8a24abed6af6",
+          "version aed2a4ba6009bc4c3142c158f616d025",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -262,7 +262,7 @@
         ]
       }
     ],
-    "version": "69152aa1cb6a0cc1f1eb8a24abed6af6",
+    "version": "aed2a4ba6009bc4c3142c158f616d025",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 7872,
@@ -381,7 +381,7 @@
       {
         "function": "read_number",
         "region": "here",
-        "bytes": 488
+        "bytes": 960
       },
       {
         "function": "read_number",

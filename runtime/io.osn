@@ -1,4 +1,3 @@
-use std/math { sin64, cos64 }
 use std/env { arg }
 use std/fail { Fail, fail }
 use std/host { HostIO, HostWait, print_text }
@@ -124,8 +123,7 @@ fn js_math(op: u64, x: f64) -> f64 {
     let a = f64::from_bits(x.bits() & 9223372036854775807);
     if op == 5 { return a; }
     if op == 6 { return x.sqrt(); }
-    if op == 9 { return js_trig(x,false); }
-    if op == 10 { return js_trig(x,true); }
+    if op == 9 or op == 10 or op == 14 { return js_trig(x,op); }
     if x != x or x == 0.0 { return x; }
     if op == 4 { return if x < 0.0 { -1.0 } else { 1.0 }; }
     if a >= 4503599627370496.0 { return x; }
@@ -175,10 +173,103 @@ fn js_arc(r: f64, tail: f64, cosine: bool) -> f64 {
     1.0 - split - (0.5 * z - split - correction)
 }
 
-fn js_trig(x: f64, cosine: bool) -> f64 {
-    if x == 0.0 { return if cosine { 1.0 } else { x }; }
-    let a = f64::from_bits(x.bits() & 9223372036854775807);
-    if a != a or a > 800000.0 { return if cosine { cos64(x) } else { sin64(x) }; }
+// Evaluate tan on a reduced interval using the fdlibm coefficients.
+// For an odd quadrant, correct the rounded reciprocal with the residual
+// from the polynomial. Near pi/4 use the tangent subtraction identity.
+fn js_tangent(angle: f64, tail: f64, reciprocal: bool) -> f64 {
+    let a = f64::from_bits(angle.bits() & 9223372036854775807);
+    let reflect = a.bits() >> 32 >= 1072010280;
+    let sign = if angle < 0.0 { -1.0 } else { 1.0 };
+    let delta = 0.7853981633974483 - a;
+    let rest = 0.00000000000000003061616997868383 - sign * tail;
+    let x = if reflect { delta + rest } else { angle };
+    let y = if reflect { 0.0 } else { tail };
+    let z = x * x;
+    let w = z * z;
+    let odd_hi = 0.00007817944429395571 + w * -0.000018558637485527546;
+    let odd_mid = 0.0035920791075913124 + w * (0.0005880412408202641 + w * odd_hi);
+    let odd = 0.13333333333320124 + w * (0.021869488294859542 + w * odd_mid);
+    let even_hi = 0.00007140724913826082 + w * 0.00002590730518636337;
+    let even_mid = 0.0014562094543252903 + w * (0.0002464631348184699 + w * even_hi);
+    let even = 0.05396825397622605 + w * (0.0088632398235993 + w * even_mid);
+    let cube = z * x;
+    let correction = y + z * (cube * (odd + z * even) + y) + 0.333333333333334091986 * cube;
+    let value = x + correction;
+    if reflect {
+        let v = if reciprocal { -1.0 } else { 1.0 };
+        return sign * (v - 2.0 * (x - (value * value / (value + v) - correction)));
+    }
+    if not reciprocal { return value; }
+    let head = f64::from_bits(value.bits() & 18446744069414584320);
+    let error = correction - (head - x);
+    let inv = -1.0 / value;
+    let top = f64::from_bits(inv.bits() & 18446744069414584320);
+    top + inv * (1.0 + top * head + top * error)
+}
+
+// Fractional base-2^24 digits of 2/pi after four alignment zeroes.
+// Computed from pi = 16 atan(1/5) - 4 atan(1/239) at 430 decimal digits.
+fn phase_digit(i: u64) -> u64 {
+    if i < 7 { return if i < 3 { if i < 1 { 0 } else { if i < 2 { 0 } else { 0 } } } else { if i < 5 { if i < 4 { 0 } else { 10680707 } } else { if i < 6 { 7228996 } else { 1387004 } } }; }
+    if i < 14 { return if i < 10 { if i < 8 { 2578385 } else { if i < 9 { 16069853 } else { 12639074 } } } else { if i < 12 { if i < 11 { 9804092 } else { 4427841 } } else { if i < 13 { 16666979 } else { 11263675 } } }; }
+    if i < 21 { return if i < 17 { if i < 15 { 12935607 } else { if i < 16 { 2387514 } else { 4345298 } } } else { if i < 19 { if i < 18 { 14681673 } else { 3074569 } } else { if i < 20 { 13734428 } else { 16653803 } } }; }
+    if i < 28 { return if i < 24 { if i < 22 { 1880361 } else { if i < 23 { 10960616 } else { 8533493 } } } else { if i < 26 { if i < 25 { 3062596 } else { 8710556 } } else { if i < 27 { 7349940 } else { 6258241 } } }; }
+    if i < 35 { return if i < 31 { if i < 29 { 3772886 } else { if i < 30 { 3769171 } else { 3798172 } } } else { if i < 33 { if i < 32 { 8675211 } else { 12450088 } } else { if i < 34 { 3874808 } else { 9961438 } } }; }
+    if i < 42 { return if i < 38 { if i < 36 { 366607 } else { if i < 37 { 15675153 } else { 9132554 } } } else { if i < 40 { if i < 39 { 7151469 } else { 3571407 } } else { if i < 41 { 2607881 } else { 12013382 } } }; }
+    if i < 49 { return if i < 45 { if i < 43 { 4155038 } else { if i < 44 { 6285869 } else { 7677882 } } } else { if i < 47 { if i < 46 { 13102053 } else { 15825725 } } else { if i < 48 { 473591 } else { 9065106 } } }; }
+    if i < 56 { return if i < 52 { if i < 50 { 15363067 } else { if i < 51 { 6271263 } else { 9264392 } } } else { if i < 54 { if i < 53 { 5636912 } else { 4652155 } } else { if i < 55 { 7056368 } else { 13614112 } } }; }
+    0
+}
+
+Value struct Angle { quadrant: u64, high: f64, low: f64 }
+
+// Keep only the digits around the binary point of x * 2/pi. All
+// four products and the incoming carry fit in 51 bits. Two guard
+// digits absorb the unknown carry from the discarded portion.
+fn large_angle(x: f64) -> Angle {
+    let e = (x.bits() >> 52) -% 1003;
+    let base = e / 24;
+    let shift = e % 24;
+    let mantissa = x.bits() & 4503599627370495 | 4503599627370496;
+    let lo = mantissa << shift;
+    let hi = mantissa >> 48 -% shift;
+    let mut digits = [9]0;
+    let mut carry = 0;
+    for j in 0..9 {
+        let i = 8 - j;
+        let k = base +% i;
+        let sum = carry +% (lo & 16777215) *% phase_digit(k) +% (lo >> 24 & 16777215) *% phase_digit(k +% 1)
+            +% (hi & 16777215) *% phase_digit(k +% 2) +% (hi >> 24) *% phase_digit(k +% 3);
+        digits[i] = sum & 16777215;
+        carry = sum >> 24;
+    }
+    let up = digits[1] >= 8388608;
+    let q = if up { digits[0] +% 1 } else { digits[0] };
+    // Complement before converting to floating point near a pole.
+    let mut part = 0.0;
+    for j in 0..6 {
+        let v = digits[8 - j];
+        let digit = if up { 16777215 -% v } else { v };
+        part = (f64(digit) + part) / 16777216.0;
+    }
+    let top = if up { 16777215 -% digits[1] } else { digits[1] };
+    let next = if up { 16777215 -% digits[2] } else { digits[2] };
+    let a = f64(top) / 16777216.0;
+    let b = f64(next) / 281474976710656.0;
+    let c = part / 281474976710656.0;
+    // The leading 24-bit factors have an exact binary64 product.
+    let head = a * 1.5707963109016418;
+    let mid = b * 1.5707963109016418;
+    let rest = (a + b) * 0.000000015893254773528196 + c * 1.5707963267948966;
+    let r = head + mid;
+    let tail = head - r + mid + rest;
+    let sum = r + tail;
+    let residual = r - sum + tail;
+    if up { Angle { quadrant:q, high:-sum, low:-residual } }
+    else { Angle { quadrant:q, high:sum, low:residual } }
+}
+
+fn small_angle(a: f64) -> Angle {
     let n = u64(a * 0.6366197723675814 + 0.5);
     let high = a - f64(n) * 1.5707963267341256;
     // Subtract two more non-overlapping chunks near multiples of pi/2.
@@ -188,9 +279,24 @@ fn js_trig(x: f64, cosine: bool) -> f64 {
     let fine = reduced - small;
     let low = f64(n) * 0.00000000000000000000000000000008478427660368899 - (reduced - fine - small) - (high - reduced - middle);
     let r = fine - low;
+    Angle { quadrant:n, high:r, low:fine - r - low }
+}
+
+fn js_trig(x: f64, op: u64) -> f64 {
+    let cosine = op == 10;
+    if x == 0.0 { return if cosine { 1.0 } else { x }; }
+    let a = f64::from_bits(x.bits() & 9223372036854775807);
+    if a != a or a.bits() == 9218868437227405312 { return f64::from_bits(9221120237041090560); }
+    let angle = if a > 800000.0 { large_angle(a) } else { small_angle(a) };
+    let n = angle.quadrant;
+    let r = angle.high;
+    if op == 14 {
+        let tangent = js_tangent(r,angle.low,n % 2 == 1);
+        return if x < 0.0 { -tangent } else { tangent };
+    }
     let offset = if cosine { 1 } else { 0 };
     let q = (n +% offset) % 4;
-    let v = js_arc(r,fine - r - low,q % 2 == 1);
+    let v = js_arc(r,angle.low,q % 2 == 1);
     let flip = q >= 2;
     let negative = x < 0.0 and not cosine;
     if flip != negative { -v } else { v }
