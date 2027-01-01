@@ -68,6 +68,10 @@ and call other methods. Recursive method expansion, inheritance, and
 dynamic method lookup are unsupported. The 4096-node translation budget
 includes expanded function and method bodies.
 
+Run `python3 tests/call_size.py` to [measure package growth](docs/reports/call-size.txt)
+for one and 100 calls. The test builds and runs both variants of each
+function. Expansion currently repeats the body at each call site.
+
 Runtime translation uses the compile command's 4096-node tree storage
 and constant argument indices from 2 through 4096. Osnova provides
 the arguments on Linux and Windows. The reader examines the first 4096
