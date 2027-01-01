@@ -36,6 +36,10 @@
           "infer_module: region here payload: at most 1376264 bytes (1344.0078125 KiB)",
           "infer_module: region here payload: at most 8 bytes (0.0078125 KiB)",
           "field_token: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "data_record: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "projection: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "reader_function: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "record_main: region here payload: at most 8 bytes (0.0078125 KiB)",
           "arm_result: region here payload: at most 8216 bytes (8.0234375 KiB)",
           "flow_step: region here payload: at most 2840 bytes (2.7734375 KiB)",
           "class_index: region here payload: at most 0 bytes (0 KiB)",
@@ -100,6 +104,7 @@
           "nodes: region here payload: at most 8 bytes (0.0078125 KiB)",
           "nodes: region here payload: at most 48 bytes (0.046875 KiB)",
           "compile: region here payload: at most 34304 bytes (33.5 KiB)",
+          "emit_record: region here payload: at most 10512 bytes (10.265625 KiB)",
           "statement_package: region here payload: at most 2088 bytes (2.0390625 KiB)",
           "closed_call: region here payload: at most 2216 bytes (2.1640625 KiB)",
           "closed_expression: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -122,7 +127,7 @@
       {
         "title": "program",
         "lines": [
-          "version bd78f12c8d177e532e50b3991495e1ac",
+          "version e045f8584d4ecc4a16a82c542f5a12cc",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -137,7 +142,7 @@
         ]
       }
     ],
-    "version": "bd78f12c8d177e532e50b3991495e1ac",
+    "version": "e045f8584d4ecc4a16a82c542f5a12cc",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 7808,
@@ -185,6 +190,26 @@
       },
       {
         "function": "field_token",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "data_record",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "projection",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "reader_function",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "record_main",
         "region": "here",
         "bytes": 8
       },
@@ -507,6 +532,11 @@
         "function": "compile",
         "region": "here",
         "bytes": 34304
+      },
+      {
+        "function": "emit_record",
+        "region": "here",
+        "bytes": 10512
       },
       {
         "function": "statement_package",

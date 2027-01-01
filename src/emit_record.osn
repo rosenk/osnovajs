@@ -1,0 +1,173 @@
+use std/fail { Fail }
+use std/fs { write_all }
+use std/host { DiskError, HostIO, HostWait, pause }
+use std/text { equal }
+
+// One constructor and an ordered field name table encode a Core struct.
+// VarIds 0, 1 and 2 are the object, the read result and the parameter.
+fn data_record(mut buf: []u8, at: u64, count: u64, line: u64, col: u64) -> u64
+where count <= 32 {
+    let mut p = byte(mut buf,at,0);
+    p = name(mut buf,p,"Record");
+    p = fill_bytes(mut buf,p,10,0);
+    p = word(mut buf,p,1);
+    p = name(mut buf,p,"Record");
+    p = word(mut buf,p,count);
+    for j in 0..count {
+        p = byte(mut buf,p,2);
+        p = byte(mut buf,p,64);
+        p = byte(mut buf,p,0);
+    }
+    p = word(mut buf,p,count);
+    for j in 0..count {
+        p = byte(mut buf,p,u8(j + 3));
+        p = fill_bytes(mut buf,p,3,0);
+    }
+    p = word(mut buf,p,0);
+    location(mut buf,p,line,col)
+}
+
+fn projection(mut buf: []u8, at: u64, id: u8, slot: u64, line: u64, col: u64) -> u64 {
+    let mut p = binding(mut buf,at,15,id);
+    p = byte(mut buf,p,1); // Part::At
+    p = word(mut buf,p,0);
+    p = word(mut buf,p,slot);
+    location(mut buf,p,line,col)
+}
+
+// The second function accepts a record by value and returns its field.
+// It has no effects or preconditions.
+fn reader_function(mut buf: []u8, at: u64, label: []u8, slot: u64, line: u64, col: u64) -> u64 {
+    let mut p = word(mut buf,at,0);
+    p = name(mut buf,p,label);
+    p = word(mut buf,p,0);
+    p = word(mut buf,p,1);
+    p = byte(mut buf,p,2);
+    p = fill_bytes(mut buf,p,3,0);
+    p = byte(mut buf,p,8); // Type::Enum(0, [])
+    p = fill_bytes(mut buf,p,16,0);
+    p = byte(mut buf,p,2);
+    p = byte(mut buf,p,64);
+    p = byte(mut buf,p,0);
+    p = word(mut buf,p,0);
+    p = fill_bytes(mut buf,p,57,0);
+    p = fill_bytes(mut buf,p,10,0);
+    p = projection(mut buf,p,2,slot,line,col);
+    location(mut buf,p,line,col)
+}
+
+fn record_main(mut buf: []u8, at: u64, values: []u64, slot: u64, call: bool, line: u64, col: u64) -> u64
+where values.len <= 32 {
+    let mut p = signature(mut buf,at,"(entry)",true);
+    p = fill_bytes(mut buf,p,10,0);
+    p = binding(mut buf,p,1,0);
+    p = byte(mut buf,p,28); // Ctor
+    p = fill_bytes(mut buf,p,24,0);
+    p = word(mut buf,p,values.len);
+    for j in 0..values.len { p = integer_atom(mut buf,p,values[j],64); }
+    p = location(mut buf,p,line,col);
+    p = binding(mut buf,p,1,1);
+    if call {
+        p = byte(mut buf,p,30);
+        p = word(mut buf,p,1);
+        p = word(mut buf,p,0);
+        p = word(mut buf,p,1);
+        p = binding(mut buf,p,0,0);
+        p = location(mut buf,p,line,col);
+    } else { p = projection(mut buf,p,0,slot,line,col); }
+    p = unit_expr(mut buf,p,line,col);
+    for i in 0..3 with pos = p { location(mut buf,pos,line,col) }
+}
+
+// Two statement forms discard the selected value, but preserve the
+// constructor, projection and optional user function in the Core tree.
+fn emit_record(file: []u8, src: []u8, tokens: []u8, n: u64, output: []u8)
+    -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]}
+where src.len <= 4096, n <= 4096 {
+    let call = matches(src,tokens,0,"function");
+    if n < 12 { return reject(file,src,src.len,"[syntax]: incomplete record projection"); }
+    let a = offset(tokens,1);
+    let b = token_end(tokens,1);
+    if not (a < b and b <= src.len and b - a <= 64) { return reject(file,src,0,"[binding]: invalid name"); }
+    let label = src[a..b];
+    if not binding_name(label) { return reject(file,src,a,"[binding]: expected a simple name"); }
+    let parameter = if call { 3 } else { 1 };
+    let x = offset(tokens,parameter);
+    let y = token_end(tokens,parameter);
+    if not (x < y and y <= src.len and y - x <= 64) { return reject(file,src,a,"[binding]: invalid parameter"); }
+    let arg = src[x..y];
+    if not binding_name(arg) { return reject(file,src,x,"[binding]: expected a simple parameter"); }
+    let close = if matches(src,tokens,10,";") { 11 } else { 10 };
+    let first = if call { close + 3 } else { 3 };
+    let end = if call { n - 1 } else { n - 4 };
+    let selected = if call { 9 } else { n - 1 };
+    if call {
+        expect_token(file,src,tokens,2,"(");
+        expect_token(file,src,tokens,4,")");
+        expect_token(file,src,tokens,5,"{");
+        expect_token(file,src,tokens,6,"return");
+        expect_token(file,src,tokens,7,arg);
+        let after = token_end(tokens,6);
+        let before = offset(tokens,7);
+        if after <= before and before <= src.len and has_break(src[after..before]) {
+            return reject(file,src,after,"[syntax]: line break terminates return");
+        }
+        expect_token(file,src,tokens,8,".");
+        expect_token(file,src,tokens,close,"}");
+        expect_token(file,src,tokens,close + 1,label);
+        expect_token(file,src,tokens,close + 2,"(");
+        expect_token(file,src,tokens,n - 1,")");
+    } else {
+        expect_token(file,src,tokens,2,"=");
+        expect_token(file,src,tokens,end,";");
+        expect_token(file,src,tokens,n - 3,label);
+        expect_token(file,src,tokens,n - 2,".");
+    }
+    if first >= end or end > 4096 { return reject(file,src,src.len,"[syntax]: expected a record literal"); }
+    expect_token(file,src,tokens,first,"{");
+    let mut fields = [256]0;
+    let count = record_argument(file,src,tokens,first,end,mut fields,0);
+    if count > 32 { return reject(file,src,a,"[capacity]: at most 32 fields per Core record"); }
+    let pos = offset(tokens,selected);
+    let stop = token_end(tokens,selected);
+    if not (pos < stop and stop <= src.len and stop - pos <= 64) { return reject(file,src,a,"[binding]: expected a field name"); }
+    let key = src[pos..stop];
+    let mut values = [32]0;
+    let mut field = count;
+    for j in 0..count {
+        pause();
+        let token = fields[j] % 4096;
+        if matches(src,tokens,token,key) { field = j; }
+        if matches(src,tokens,token + 2,"{") {
+            reject(file,src,pos,"[syntax]: nested runtime records are unsupported");
+        }
+        values[j] = statement_number(file,src,tokens,token + 2);
+    }
+    if field == count { return reject(file,src,pos,"[binding]: no such field in the record"); }
+    let line = for i in 0..pos with l = 1 { if src[i] == 10u8 { l +% 1 } else { l } };
+    let start = for i in 0..pos with v = 0 where v <= pos { if src[i] == 10u8 { i + 1 } else { v } };
+    let col = pos - start + 1;
+    let mut buf = [8192]0u8;
+    let mut p = raw(mut buf,0,"OSNC\x01\0\0\0DATA");
+    p = word(mut buf,p,0);
+    p = word(mut buf,p,1);
+    p = data_record(mut buf,p,count,line,col);
+    p = word(mut buf,p,0);
+    p = word(mut buf,p,if call { 2 } else { 1 });
+    p = record_main(mut buf,p,values[0..count],field,call,line,col);
+    if call { p = reader_function(mut buf,p,label,field,line,col); }
+    p = word(mut buf,p,count + 3);
+    p = name(mut buf,p,if call { "input" } else { label });
+    p = name(mut buf,p,"result");
+    p = name(mut buf,p,arg);
+    for j in 0..count {
+        pause();
+        let token = fields[j] % 4096;
+        let left = offset(tokens,token);
+        let right = token_end(tokens,token);
+        if left < right and right <= src.len { p = name(mut buf,p,src[left..right]); }
+    }
+    p = package_tail(mut buf,p,file,false);
+    if p >= buf.len { return reject(file,src,pos,"[capacity]: packageBytes capacity exceeded"); }
+    write_all(output,buf[0..p])
+}

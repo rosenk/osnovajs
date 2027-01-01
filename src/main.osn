@@ -94,6 +94,11 @@ where src.len <= 4096 {
     let table = tokens[0..size];
     let entries = size / 8;
     let n = if entries > 0 and matches(src,table,entries - 1,";") { entries - 1 } else { entries };
+    if n >= 12 and n <= 4096 and (matches(src,table,0,"const") and matches(src,table,3,"{") or
+        matches(src,table,0,"function") and matches(src,table,8,".") and
+        (matches(src,table,13,"{") or matches(src,table,14,"{"))) {
+        return emit_record(file,src,table,n,output);
+    }
     if n >= 6 and n <= 4096 and (matches(src,table,0,"const") or matches(src,table,0,"for")) {
         return statement_package(file,src,table,n,output);
     }

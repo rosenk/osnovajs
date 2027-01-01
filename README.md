@@ -49,6 +49,36 @@ and a direct write to standard output. The package uses no standard
 library functions or imports. The compiler itself uses the standard
 library for its own file and command-line operations.
 
+## Runtime record projections
+
+Two statement forms preserve the record in Core v1. The expression
+statement discards its result, as in the original JavaScript.
+
+```js
+const point = {x: 40, y: 2};
+point.y;
+```
+
+```js
+function project(point) { return point.y; }
+project({x: 40, y: 2});
+```
+
+The second form emits a separate function taking the record by value.
+The frontend uses the existing Core struct representation, constructor,
+field projection and direct call. No standard library or host operation
+is required. The record must have 1 to 32 distinct simple keys and
+nonnegative decimal safe integer literals. Nested runtime records,
+mutation, multiple calls and returning the whole object are unsupported.
+The `console.log` subset above still folds closed expressions.
+
+```sh
+target/osnovajs tests/projection.js target/projection.osnc
+osnova print target/projection.osnc
+osnova run target/projection.osnc
+python3 tests/core_records.py
+```
+
 ## Who checks a package?
 
 1. `osnovajs input.js output.osnc` infers types, refinements, bounds and
@@ -64,7 +94,7 @@ library for its own file and command-line operations.
    normal outcome. Run `osnova build` for the chosen target only after
    checking the package. The commands remain separate.
 
-Three standalone statement forms exercise this boundary. Each program
+Three additional standalone statement forms exercise this boundary. Each program
 discards its result. A constant-sized `Uint8Array`, `Uint16Array` or `Float32Array` requires a valid index
 in this strict subset. A synchronous empty counted loop has a literal
 upper bound. A property read from a binding initialized to `null` requires
@@ -205,7 +235,7 @@ python3 tests/folding.py
 python3 tests/diagnostics.py
 cargo build --locked --manifest-path tests/oxc/Cargo.toml --target-dir target
 python3 tests/compare.py --strict tests/operators.js tests/pattern.js tests/templates.js \
-  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js tests/locals.js tests/flow.js tests/results.js tests/parameters.js tests/weighted.js tests/score.js tests/typed_score.js tests/typed_arrays.js tests/arrows.js tests/independent.js tests/record_shapes.js tests/record_bindings.js tests/numeric_results.js tests/fields.js tests/mixed.js
+  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js tests/locals.js tests/flow.js tests/results.js tests/parameters.js tests/weighted.js tests/score.js tests/typed_score.js tests/typed_arrays.js tests/arrows.js tests/independent.js tests/record_shapes.js tests/record_bindings.js tests/numeric_results.js tests/fields.js tests/mixed.js tests/field_read.js tests/projection.js
 ```
 
 For a larger comparison supply local ES modules with distinct basenames.
