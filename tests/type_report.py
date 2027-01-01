@@ -2,7 +2,9 @@
 
 import argparse
 from collections import Counter
+import hashlib
 import json
+import struct
 from pathlib import Path
 import subprocess
 import tempfile
@@ -10,9 +12,72 @@ import tempfile
 parser = argparse.ArgumentParser()
 parser.add_argument("sources", type=Path, nargs="*")
 parser.add_argument("--baseline", type=Path, help="previous types --json output")
+parser.add_argument("--expressions", type=Path, help="directory written by type_reference.cjs")
 args = parser.parse_args()
 if not __debug__:
     raise RuntimeError("run without -O to validate results")
+
+
+def compare_expressions(paths, directory):
+    """Match all TS positions, including unpaired and repeated spans."""
+    names = {1: "number", 2: "string", 3: "boolean", 4: "null", 5: "undefined",
+             23: "array", 24: "record", 25: "function", 26: "class"}
+    if not paths or len({p.name for p in paths}) != len(paths):
+        raise ValueError("supply sources with distinct reference basenames")
+    tags = subprocess.check_output(["target/osnovajs", "--expression-types", *paths])
+    cursor = 0
+    total = Counter()
+    conflicts = []
+    columns = ["positions", "inferred", "agree", "conflict", "unverified",
+               "missing", "both-unknown", "unmatched", "ambiguous"]
+    manifest = json.loads((directory / "sources.json").read_text())
+    print("expressions", *columns)
+    for path in paths:
+        data = path.read_bytes()
+        if manifest[path.name] != hashlib.sha256(data).hexdigest():
+            raise ValueError(f"{path}: stale expression reference")
+        nodes = subprocess.check_output(["target/osnovajs", "--nodes", path])
+        spans = {}
+        for _, a, b, _ in struct.iter_unpack("<4I", nodes):
+            actual = spans.setdefault((a, b), set())
+            tag = tags[cursor]
+            cursor += 1
+            if tag:
+                actual.add(names[tag])
+        counts = Counter()
+        for a, b, reference in json.loads((directory / (path.name + ".json")).read_text()):
+            assert 0 <= a <= b <= len(data)
+            counts["positions"] += 1
+            facts = spans.get((a, b))
+            if facts is None:
+                counts["unmatched"] += 1
+            elif len(facts) > 1:
+                counts["ambiguous"] += 1
+            if not facts or len(facts) != 1:
+                counts["both-unknown" if reference == "?" else "missing"] += 1
+                continue
+            ours, = facts
+            counts["inferred"] += 1
+            if reference == "?":
+                counts["unverified"] += 1
+            elif reference.split(":")[0] == ours:
+                counts["agree"] += 1
+            else:
+                counts["conflict"] += 1
+                conflicts.append((path.name, a, b, ours, reference[:80]))
+        assert counts["positions"] == counts["inferred"] + counts["missing"] + counts["both-unknown"]
+        assert counts["inferred"] == counts["agree"] + counts["conflict"] + counts["unverified"]
+        print(path.name, *(counts[k] for k in columns))
+        total.update(counts)
+    assert cursor == len(tags), (cursor, len(tags))
+    print("total", *(total[k] for k in columns))
+    if conflicts:
+        raise AssertionError(f"{len(conflicts)} expression conflicts: {conflicts[:10]}")
+
+
+if args.expressions:
+    compare_expressions(args.sources, args.expressions)
+    raise SystemExit(0)
 
 
 def read(path):

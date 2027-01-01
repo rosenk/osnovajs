@@ -144,3 +144,14 @@ for calls, expected in [
     assert row[2:] == ([] if expected is None else [str(src.index("(p)") + 1) + "=class:Point"]), row
     assert row[0] == (expected or "unknown"), (calls, row)
 print("Nominal arguments, conflicting constructors and escaped functions passed")
+
+for body, expected in [
+    ("const n=4, b=n; return choose(b);", "number"),
+    ("const n='x', b=n; return choose(b);", "string"),
+    ("let n=4, b=n; b=external; return choose(b);", "unknown"),
+    ("{const n=4;} return choose(n);", "unknown"),
+    ("const n=4, b=()=>n; return choose(b);", "unknown"),
+]:
+    rows = facts("function choose(x){return x;} function compute(){" + body + "}")
+    assert rows[0][0] == expected, (body, rows)
+print("Local initializer edges into direct calls passed")

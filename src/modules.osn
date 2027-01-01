@@ -149,15 +149,22 @@ where tree.len <= 4194304 {
     changed
 }
 
-fn visit_module(file: []u8, data: []u8, tree: []u8, mut table: []u8, report: bool) -> bool / {HostIO}
+fn visit_module(file: []u8, data: []u8, tree: []u8, mut table: []u8, report: bool, expressions: bool) -> bool / {HostIO}
 where tree.len <= 4194304 {
     let mut types = [262144]0u8;
     let mut results = [262144]0u8;
     pause();
     let mut nominal = [262144]0;
-    solve_constraints(data,tree,mut types,mut results,file,table,mut nominal);
+    pause();
+    let mut seeds = [262144]0u8;
+    let mut edges = [262144]0;
+    prepare_expressions(data,tree,mut seeds,mut edges);
+    pause();
+    solve_constraints(data,tree,mut types,mut results,file,table,mut nominal,edges);
     if report {
-        report_types(file,data,tree,types,results,table.len > 1,nominal);
+        pause();
+        if expressions { expression_report(data,tree,mut types,seeds,edges); }
+        else { report_types(file,data,tree,types,results,table.len > 1,nominal); }
         return false;
     }
     export_constraints(data,tree,file,mut table,results)
@@ -184,7 +191,7 @@ where data.len <= 4194304 {
     pos
 }
 
-fn project_types() -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]} {
+fn project_types(expressions: bool) -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]} {
     let mut paths = [8192]0u8;
     let mut sizes = [32]0;
     let mut starts = [33]0;
@@ -238,7 +245,7 @@ fn project_types() -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]} 
                 let len = sizes[i];
                 if len > 0 and len <= 255 and pos <= paths.len and len <= paths.len - pos and
                     a <= b and b <= bytes.len and x <= y and y <= nodes_buf.len and y - x <= 4194304 {
-                    if visit_module(paths[pos..pos + len],bytes[a..b],nodes_buf[x..y],mut table,round == 33) { active = true; }
+                    if visit_module(paths[pos..pos + len],bytes[a..b],nodes_buf[x..y],mut table,round == 33,expressions) { active = true; }
                 }
             }
         }

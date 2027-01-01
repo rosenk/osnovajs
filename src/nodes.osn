@@ -368,7 +368,7 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                                 else if not index and params == 4u8 and c == '[' { 72 }
                                 else if params == 4u8 and c == '{' { 73 }
                                 else if index { 13 } else if c == '[' { 14 }
-                                else if c == '{' { if containers[slot] == 34u8 { 35 } else if prev == 105 or prev == 112 { 17 } else if prev == 106 or prev == 121 { 18 } else { 16 } }
+                                else if c == '{' { if containers[slot] == 34u8 { 35 } else if prev == 105 or prev == 112 { 17 } else if prev == 106 or prev == 121 or begin_stmt { 18 } else { 16 } }
                                 else if prev == 101 { 0 } else if params != 0u8 { 19 } else { 11 };
                             statements[slot + 1] = 0;
                             depth = slot + 1;

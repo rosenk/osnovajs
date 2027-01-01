@@ -316,6 +316,34 @@ The [compiler trust report](docs/trust.json) gives a stack bound of
 7840 bytes, zero Grow and Busy, and finite per-region bounds.
 RSS is a measurement on this input, not a proven total bound.
 
+## Expression inventory
+
+`--expression-types file.js ...` accepts the same explicit file list as
+`--project-types`. It emits one binary byte per node, in the postorder
+of `--nodes` for each input in argument order. Use the corresponding
+node's UTF-8 byte interval to identify a position.
+
+| Byte | Kind |
+| --- | --- |
+| 0 | Unknown or non-expression |
+| 1–5 | Number, string, boolean, null, undefined respectively |
+| 23, 24 | Array, record |
+| 25, 26 | Function, class |
+
+The solver builds parent links from the subtree boundaries. It links
+reads to earlier initializers in the same lexical scope and feeds the
+initializer evidence into direct calls. Writes, collisions and dynamic
+evaluation limit this inference. The expression report also follows
+assignment values, property names, member accesses, parentheses and
+sequence results for up to 32 rounds. A callee must be callable on
+successful invocation. This gives no guarantee that invocation succeeds.
+
+The type of a function expression is distinct from its return type.
+A noncomputed property declaration name denotes the initialized value,
+as in TypeScript. Computed keys are expressions in their own right.
+An object passed as a descriptor to `Object.defineProperties` does not
+establish the type of the corresponding property.
+
 ## Function result inventory
 
 ```sh
@@ -530,6 +558,20 @@ npm install --prefix target/reference-tools typescript@5.8.2 playwright@1.53.2
 target/reference-tools/node_modules/.bin/playwright install chromium
 NODE_PATH="$PWD/target/reference-tools/node_modules" node tests/type_reference.cjs "$GAME" --observe
 ```
+
+To compare individual expressions after producing the reference, run
+
+```sh
+python3 tests/type_report.py --expressions target/type-reference \
+  "$GAME"/src/*.js "$GAME"/node_modules/three/build/three.{core,module}.js
+```
+
+The test checks source hashes and joins exact byte ranges within each
+file. Every reference entry counts, including ranges with no matching
+node. Unmatched and ambiguous ranges are subsets of the unresolved
+positions. `unverified` counts inferred kinds without a reference kind.
+The comparison uses outer kinds for arrays, records and classes.
+A disagreement fails the test.
 
 Set `GAME` to the game checkout with installed Three.js. Omit
 `--observe` for static analysis only. The optional browser pass uses

@@ -27,6 +27,8 @@
         "lines": [
           "target LinuxX86_64",
           "stack: at most 7840 bytes (7.65625 KiB)",
+          "binding_edges: region here payload: at most 589832 bytes (576.0078125 KiB)",
+          "binding_edges: region here payload: at most 8 bytes (0.0078125 KiB)",
           "callback_vector: region here payload: at most 24 bytes (0.0234375 KiB)",
           "callback_vector: region here payload: at most 8 bytes (0.0078125 KiB)",
           "callback_edges: region here payload: at most 16 bytes (0.015625 KiB)",
@@ -50,6 +52,9 @@
           "projection: region here payload: at most 8 bytes (0.0078125 KiB)",
           "reader_function: region here payload: at most 8 bytes (0.0078125 KiB)",
           "record_main: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "descriptor_map: region here payload: at most 0 bytes (0 KiB)",
+          "prepare_expressions: region here payload: at most 2097152 bytes (2048 KiB)",
+          "propagate_expressions: region here payload: at most 8 bytes (0.0078125 KiB)",
           "arm_result: region here payload: at most 8216 bytes (8.0234375 KiB)",
           "flow_step: region here payload: at most 2840 bytes (2.7734375 KiB)",
           "class_index: region here payload: at most 0 bytes (0 KiB)",
@@ -85,7 +90,7 @@
           "import_constraints: region here payload: at most 16 bytes (0.015625 KiB)",
           "export_constraints: region here payload: at most 1048600 bytes (1024.0234375 KiB)",
           "export_constraints: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "visit_module: region here payload: at most 2621440 bytes (2560 KiB)",
+          "visit_module: region here payload: at most 4980736 bytes (4864 KiB)",
           "append_module: region here payload: at most 8 bytes (0.0078125 KiB)",
           "project_types: region here payload: at most 23626784 bytes (23073.03125 KiB)",
           "parameters: region here payload: at most 8200 bytes (8.0078125 KiB)",
@@ -162,7 +167,7 @@
       {
         "title": "program",
         "lines": [
-          "version 5ccca0c4a4a712d0becabd09175065e6",
+          "version bb9918732bd4fd5d6cbae952ccc548e2",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -177,12 +182,22 @@
         ]
       }
     ],
-    "version": "5ccca0c4a4a712d0becabd09175065e6",
+    "version": "bb9918732bd4fd5d6cbae952ccc548e2",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 7840,
     "pace_calls": 954239,
     "regions": [
+      {
+        "function": "binding_edges",
+        "region": "here",
+        "bytes": 589832
+      },
+      {
+        "function": "binding_edges",
+        "region": "here",
+        "bytes": 8
+      },
       {
         "function": "callback_vector",
         "region": "here",
@@ -295,6 +310,21 @@
       },
       {
         "function": "record_main",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "descriptor_map",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "prepare_expressions",
+        "region": "here",
+        "bytes": 2097152
+      },
+      {
+        "function": "propagate_expressions",
         "region": "here",
         "bytes": 8
       },
@@ -476,7 +506,7 @@
       {
         "function": "visit_module",
         "region": "here",
-        "bytes": 2621440
+        "bytes": 4980736
       },
       {
         "function": "append_module",

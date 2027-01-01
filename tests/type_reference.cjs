@@ -1,6 +1,7 @@
 // Independent test oracle. No JS engine is involved in building the compiler.
 const ts = require("typescript");
 const fs = require("node:fs");
+const { createHash } = require("node:crypto");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const root = fs.realpathSync(process.argv[2]);
@@ -80,9 +81,11 @@ for (const row of project.trimEnd().split("\n")) {
   }
 }
 if (inventory.size !== files.length || group.length) throw Error("incomplete project");
+const sources = {};
 for (const file of files) {
   const src = program.getSourceFile(file);
   const name = path.basename(file);
+  sources[name] = createHash("sha256").update(src.text).digest("hex");
   const offsets = new Uint32Array(src.text.length + 1);
   let byte = 0,
     index = 0;
@@ -389,6 +392,7 @@ function report(values) {
   for (const r of results.filter((r) => r.status === "conflict"))
     console.log(r.name, r.a, r.b, r.ours, r.reference, r.observed);
 }
+fs.writeFileSync(out + "/sources.json", JSON.stringify(sources));
 console.log("TypeScript only");
 report({});
 if (process.argv.includes("--observe"))

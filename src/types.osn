@@ -162,7 +162,7 @@ where tree.len <= 4194304, i < 262144 {
 fn type_report(file: []u8, s: []u8, tree: []u8) -> unit / {HostIO}
 where tree.len <= 4194304 {
     let mut empty = [1]0u8;
-    let unused = visit_module(file,s,tree,mut empty,true);
+    let unused = visit_module(file,s,tree,mut empty,true,false);
 }
 
 fn report_types(file: []u8, s: []u8, tree: []u8, types: []u8, results: []u8, project: bool, nominal: []u64) -> unit / {HostIO}
@@ -250,4 +250,33 @@ fn report_parameters(s: []u8, tree: []u8, types: []u8, body: u64, nominal: []u64
             print_text(type_name(types[j]));
         }
     }
+}
+
+// A byte per postorder node in --nodes order. Internal bookkeeping
+// (including a consumed reference) is never an expression type.
+fn expression_report(s: []u8, tree: []u8, mut types: []u8, seeds: []u8, edges: []u64) -> unit / {HostIO}
+where tree.len <= 4194304, edges.len == 262144 {
+    let n = tree.len / 16;
+    for block in 0..(n + 255) / 256 {
+        pause();
+        for j in 0..256 {
+            let i = block *% 256 +% j;
+            if i < n and i < types.len and i < 262144 {
+                let k = peek(tree,i * 16);
+                let t = types[i];
+                let expression = k == 2u8 or k >= 4u8 and k <= 6u8 or k >= 9u8 and k <= 16u8 or
+                    k == 21u8 or k >= 26u8 and k <= 31u8 or k == 55u8 or k == 57u8;
+                let seed = peek(seeds,i);
+                if seed == 255u8 { types[i] = 0u8; }
+                else if seed != 0u8 { types[i] = seed; }
+                else if k == 33u8 or k == 37u8 { types[i] = 25u8; }
+                else if k == 8u8 and peek(tree,i * 16 + 16) == 22u8 and known_kind(peek(types,i + 1)) {
+                    types[i] = peek(types,i + 1);
+                } else if not expression or not known_kind(t) { types[i] = 0u8; }
+            }
+        }
+    }
+    pause();
+    propagate_expressions(s,tree,mut types,edges);
+    if n <= types.len { print_text(types[0..n]); }
 }

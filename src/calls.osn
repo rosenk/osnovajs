@@ -22,7 +22,7 @@ fn bucket(name: []u8) -> slot: u64 where name.len <= 64, slot < 65536 {
 
 // A pass uses the preceding argument index. Newly discovered returns
 // become available at call sites on the next pass, in either source order.
-fn classify_module(s: []u8, tree: []u8, mut types: []u8, roles: []u8, args: []u64, returns: []u8, constants: []u8, mut exits: []u8, mut results: []u8) -> unit / {HostIO}
+fn classify_module(s: []u8, tree: []u8, mut types: []u8, roles: []u8, args: []u64, returns: []u8, constants: []u8, mut exits: []u8, mut results: []u8, edges: []u64) -> unit / {HostIO}
 where tree.len <= 4194304, args.len == 65536, returns.len == 65536, constants.len == 65536 {
     for block in 0..(tree.len + 511) / 512 {
         pause();
@@ -45,6 +45,15 @@ where tree.len <= 4194304, args.len == 65536, returns.len == 65536, constants.le
                         if label.len > 0 and label.len <= 64 {
                             let known = constants[bucket(label)];
                             if known_kind(known) { types[i] = known; }
+                        }
+                        // Earlier initializers in the same lexical scope
+                        // already have their current round's value.
+                        if i < edges.len {
+                            let init = edges[i] -% 1;
+                            if init < i and init < types.len {
+                                let value = operand(peek(tree,init * 16),types[init]);
+                                if known_kind(value) { types[i] = value; }
+                            }
                         }
                     } else if roles[i] == 1u8 {
                         // This reference is consumed as a callee, never
@@ -271,7 +280,7 @@ where tree.len <= 4194304, args.len == 65536, returns.len == 65536 {
 // Build the binding and call graph once. A round reads an immutable
 // snapshot of previous facts, then joins all incoming calls for each
 // binding before publishing any results. Unseeded cycles stay unknown.
-fn solve_constraints(s: []u8, tree: []u8, mut types: []u8, mut results: []u8, file: []u8, table: []u8, mut nominal: []u64) -> unit / {HostIO}
+fn solve_constraints(s: []u8, tree: []u8, mut types: []u8, mut results: []u8, file: []u8, table: []u8, mut nominal: []u64, edges: []u64) -> unit / {HostIO}
 where tree.len <= 4194304 {
     let mut instances = [262144]0u8;
     let mut exits = [262144]0u8;
@@ -291,7 +300,7 @@ where tree.len <= 4194304 {
     for round in 0..129 {
         if active {
             pause();
-            classify_module(s,tree,mut types,roles,args,returns,constants,mut exits,mut results);
+            classify_module(s,tree,mut types,roles,args,returns,constants,mut exits,mut results,edges);
             // Fresh receiver proofs depend only on the source. Keep them
             // across rounds and publish them before solving callers.
             if round == 0 { infer_instances(s,tree,mut types,mut instances,roles,blocked,mut nominal); }

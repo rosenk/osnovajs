@@ -1,0 +1,64 @@
+use std/host { HostIO, pause }
+use std/text { equal }
+
+// Use lexical scope and spelling together. Colliding declarations
+// invalidate their slot. A write anywhere with the same spelling
+// conservatively disables propagation for mutable bindings.
+fn binding_edges(s: []u8, tree: []u8, mut scopes: []u64, mut source: []u64) -> unit / {HostIO}
+where tree.len <= 4194304, scopes.len == 262144, source.len == 262144 {
+    let n = tree.len / 16;
+    let mut keys = [65536]0;
+    let mut written = [65536]false;
+    let mut safe = true;
+    for block in 0..(n + 31) / 32 {
+        pause();
+        for j in 0..32 {
+            let i = n -% 1 -% (block *% 32 +% j);
+            if i < n and i < 262144 {
+                let k = peek(tree,i * 16);
+                let p = scopes[i];
+                let owner = peek(tree,p *% 16);
+                let mut scope = p;
+                if p > i and p < 262144 and owner != 1u8 and owner != 17u8 and owner != 18u8 and
+                    owner != 33u8 and owner != 37u8 and owner != 35u8 and owner != 48u8 and
+                    owner != 49u8 and owner != 50u8 and owner != 61u8 and owner != 58u8 {
+                    scope = scopes[p];
+                }
+                scopes[i] = scope;
+                if k == 8u8 or k == 2u8 {
+                    let label = spelling(s,tree,i);
+                    if equal(label,"eval") { safe = false; }
+                    if label.len > 0 and label.len <= 64 {
+                        let hash = bucket(label);
+                        let slot = (scope *% 131 +% hash) % 65536;
+                        if k == 8u8 {
+                            if owner == 24u8 and source[i] > 0 and keys[slot] == 0 { keys[slot] = i + 1; }
+                            else { keys[slot] = 262145; }
+                        } else if owner == 30u8 or owner == 27u8 and subtree(tree,p) == i or
+                            owner == 72u8 or owner == 73u8 or owner == 74u8 or owner == 49u8 or owner == 50u8 {
+                            written[hash] = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if not safe { return (); }
+    for block in 0..(n + 63) / 64 {
+        pause();
+        for j in 0..64 {
+            let i = block *% 64 +% j;
+            if i < n and i < 262144 and peek(tree,i * 16) == 2u8 {
+                let label = spelling(s,tree,i);
+                if label.len > 0 and label.len <= 64 {
+                    let hash = bucket(label);
+                    let slot = (scopes[i] *% 131 +% hash) % 65536;
+                    let id = keys[slot] -% 1;
+                    if id < i and scopes[id] == scopes[i] and source[id] < i and not written[hash] and same_key(s,tree,id,i) {
+                        source[i] = source[id];
+                    }
+                }
+            }
+        }
+    }
+}
