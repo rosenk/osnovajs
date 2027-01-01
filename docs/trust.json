@@ -7,7 +7,7 @@
         "lines": [
           "others wait for at most 637396 calls",
           "open at one time: at most 1 File",
-          "stack: at most 7264 bytes",
+          "stack: at most 7808 bytes",
           "asks the system only for: write, read, close, open"
         ]
       },
@@ -26,7 +26,7 @@
         "title": "memory per activation",
         "lines": [
           "target LinuxX86_64",
-          "stack: at most 7264 bytes (7.09375 KiB)",
+          "stack: at most 7808 bytes (7.625 KiB)",
           "classify_module: region here payload: at most 0 bytes (0 KiB)",
           "argument_types: region here payload: at most 24 bytes (0.0234375 KiB)",
           "record_call: region here payload: at most 0 bytes (0 KiB)",
@@ -35,6 +35,7 @@
           "publish_returns: region here payload: at most 8 bytes (0.0078125 KiB)",
           "infer_module: region here payload: at most 1376264 bytes (1344.0078125 KiB)",
           "infer_module: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "field_token: region here payload: at most 8 bytes (0.0078125 KiB)",
           "arm_result: region here payload: at most 8216 bytes (8.0234375 KiB)",
           "flow_step: region here payload: at most 2840 bytes (2.7734375 KiB)",
           "class_index: region here payload: at most 0 bytes (0 KiB)",
@@ -93,12 +94,13 @@
           "nodes: region here payload: at most 48 bytes (0.046875 KiB)",
           "compile: region here payload: at most 34304 bytes (33.5 KiB)",
           "statement_package: region here payload: at most 2080 bytes (2.03125 KiB)",
-          "closed_call: region here payload: at most 152 bytes (0.1484375 KiB)",
+          "closed_call: region here payload: at most 2216 bytes (2.1640625 KiB)",
           "closed_expression: region here payload: at most 8 bytes (0.0078125 KiB)",
           "std/host::open: region here payload: at most 4096 bytes (4 KiB)",
-          "fold: region here payload: at most 16416 bytes (16.03125 KiB)",
+          "fold: region here payload: at most 16432 bytes (16.046875 KiB)",
           "decimal_literal: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "parameter_count: region here payload: at most 8 bytes (0.0078125 KiB)"
+          "parameter_count: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "record_argument: region here payload: at most 280 bytes (0.2734375 KiB)"
         ]
       },
       {
@@ -112,7 +114,7 @@
       {
         "title": "program",
         "lines": [
-          "version 975cac71b0d193b8aed7b5a39beb28c1",
+          "version 13bfb18054273bd171a58106fce2745e",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -127,10 +129,10 @@
         ]
       }
     ],
-    "version": "975cac71b0d193b8aed7b5a39beb28c1",
+    "version": "13bfb18054273bd171a58106fce2745e",
     "target": "LinuxX86_64",
     "profile": "default",
-    "stack_bytes": 7264,
+    "stack_bytes": 7808,
     "pace_calls": 637396,
     "regions": [
       {
@@ -170,6 +172,11 @@
       },
       {
         "function": "infer_module",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "field_token",
         "region": "here",
         "bytes": 8
       },
@@ -466,7 +473,7 @@
       {
         "function": "closed_call",
         "region": "here",
-        "bytes": 152
+        "bytes": 2216
       },
       {
         "function": "closed_expression",
@@ -481,7 +488,7 @@
       {
         "function": "fold",
         "region": "here",
-        "bytes": 16416
+        "bytes": 16432
       },
       {
         "function": "decimal_literal",
@@ -492,6 +499,11 @@
         "function": "parameter_count",
         "region": "here",
         "bytes": 8
+      },
+      {
+        "function": "record_argument",
+        "region": "here",
+        "bytes": 280
       }
     ],
     "outside": [

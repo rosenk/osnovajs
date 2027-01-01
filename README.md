@@ -14,7 +14,23 @@ The function can have up to 16 distinct simple parameters and one
 return expression. Each parameter requires one argument. Defaults,
 rest parameters, nested calls and captures are unsupported.
 Arguments may be closed expressions built from nonnegative decimal
-integers, addition, multiplication and parentheses. The return expression
+integers, addition, multiplication and parentheses. A parameter may also
+receive a nested record of nonnegative decimal integer literals.
+
+```js
+function score(point, scale) {
+    return (point.pos.x + point.pos.y) * scale;
+}
+console.log(score({pos: {x: 5, y: 2}}, 6));
+```
+
+Record keys must be distinct simple binding names within each record.
+The compiler rejects `__proto__`, computed keys, empty records, missing
+fields and nonnumeric leaves. Up to 256 total fields and 32 nesting levels
+are supported. The compiler resolves each dot access during folding.
+Only the resulting output and the Core program survive in the package.
+
+The return expression
 can refer to any parameter multiple times. All arguments are evaluated
 in source order, including unused ones. Every intermediate result must
 be an exact JavaScript safe integer.
@@ -182,7 +198,7 @@ python3 tests/folding.py
 python3 tests/diagnostics.py
 cargo build --locked --manifest-path tests/oxc/Cargo.toml --target-dir target
 python3 tests/compare.py --strict tests/operators.js tests/pattern.js tests/templates.js \
-  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js tests/locals.js tests/flow.js tests/results.js tests/parameters.js tests/weighted.js tests/arrows.js tests/independent.js tests/record_shapes.js tests/record_bindings.js tests/numeric_results.js tests/fields.js
+  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js tests/locals.js tests/flow.js tests/results.js tests/parameters.js tests/weighted.js tests/score.js tests/arrows.js tests/independent.js tests/record_shapes.js tests/record_bindings.js tests/numeric_results.js tests/fields.js
 ```
 
 For a larger comparison supply local ES modules with distinct basenames.
@@ -207,7 +223,7 @@ operator values or JavaScript semantics.
 On three.core.js the current tree matches 142369 of 142369 records with
 0 extras. A Linux x86-64 run took 0.19 seconds with 8860 KiB peak RSS.
 The [compiler trust report](docs/trust.json) gives a stack bound of
-7264 bytes, zero Grow and Busy, and finite per-region bounds.
+7808 bytes, zero Grow and Busy, and finite per-region bounds.
 RSS is a measurement on this input, not a proven total bound.
 
 ## Scalar return inventory

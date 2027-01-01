@@ -12,7 +12,16 @@ with tempfile.TemporaryDirectory() as directory:
     out = src.with_suffix(".osnc")
     names = ",".join(f"p{i}" for i in range(16))
     values = ",".join(str(i) for i in range(16))
+    fields = ",".join(f"k{i}:{i}" for i in range(256))
+    deep = "{p:" * 32 + "42" + "}" * 32
     exact = [
+        (Path("tests/score.js").read_text(), 42),
+        ("function f(a,b){return a.x*b.x} console.log(f({x:7},{x:6}))", 42),
+        ("function f(a){return a.p.x+a.x} console.log(f({x:2,p:{x:40}}))", 42),
+        ("function f(o){return o.x+o.x} console.log(f({x:21}))", 42),
+        ("function f(o){return o.x} console.log(f({x:9007199254740991}))", 9007199254740991),
+        ("function f(o){return o.k255} console.log(f({" + fields + "}))", 255),
+        ("function f(o){return o" + ".p" * 32 + "} console.log(f(" + deep + "))", 42),
         (Path("tests/weighted.js").read_text(), 42),
         ("function f(a,b){return a*b+a} console.log(f(6,6))", 42),
         ("function f(a,aa){return aa * 10 + a} console.log(f(2,4))", 42),
@@ -40,6 +49,19 @@ with tempfile.TemporaryDirectory() as directory:
         assert b"std/" not in out.read_bytes()
         out.unlink()
     rejected = [
+        ("function f(o){return o.y} console.log(f({x:1}))", "this field"),
+        ("function f(o){return o.x} console.log(f({x:1,x:2}))", "duplicate record"),
+        ("function f(o){return o.x} console.log(f({x:1,y:9007199254740992}))", "[precision]"),
+        ("function f(o){return o.x+1} console.log(f({x:9007199254740991}))", "[precision]"),
+        ("function f(o){return o} console.log(f({x:1}))", "got a record"),
+        ("function f(o){return o.x} console.log(f({x:{a:1}}))", "got a record"),
+        ("function f(o){return o.x} console.log(f({__proto__:1,x:1}))", "[binding]"),
+        ("function f(o){return o.x} console.log(f({[key]:1}))", "[binding]"),
+        ("function f(o){return o.x} console.log(f({x:1,y:run()}))", "[syntax]"),
+        ("function f(o){return o.x} console.log(f({x:1,y:2+3}))", "[syntax]"),
+        ("function f(o){return o.x} console.log(f({x:1},2))", "[binding]"),
+        ("function f(o){return o.k0} console.log(f({" + fields + ",a:1}))", "[capacity]"),
+        ("function f(o){return 1} console.log(f({p:" + deep + "}))", "[capacity]"),
         (
             "function f(a,b){return a + c} console.log(f(3,4))",
             "cannot infer a constant value",
