@@ -1,0 +1,47 @@
+// Emit a scalar comparison between a field and a safe integer literal.
+// Greater comparisons use the existing less comparisons in reverse order.
+fn comparison(mut buf: []u8, at: u64, op: u8, reverse: bool, value: u64, id: u8, line: u64, col: u64) -> u64 {
+    let mut p = byte(mut buf,at,3);
+    p = byte(mut buf,p,op);
+    if reverse {
+        p = integer_atom(mut buf,p,value,64);
+        p = binding(mut buf,p,0,id);
+    } else {
+        p = binding(mut buf,p,0,id);
+        p = integer_atom(mut buf,p,value,64);
+    }
+    location(mut buf,p,line,col)
+}
+
+fn truth_text(mut buf: []u8, at: u64, text: []u8, id: u8, written: u8, line: u64, col: u64) -> u64 {
+    let mut p = binding(mut buf,at,1,id);
+    p = byte(mut buf,p,8);
+    p = name(mut buf,p,text);
+    p = location(mut buf,p,line,col);
+    p = binding(mut buf,p,1,written);
+    p = byte(mut buf,p,27);
+    p = name(mut buf,p,"write");
+    p = word(mut buf,p,3);
+    p = integer_atom(mut buf,p,1,32);
+    p = binding(mut buf,p,0,id);
+    p = integer_atom(mut buf,p,text.len,64);
+    p = location(mut buf,p,line,col);
+    p = unit_expr(mut buf,p,line,col);
+    p = location(mut buf,p,line,col);
+    location(mut buf,p,line,col)
+}
+
+fn truth_start(mut buf: []u8, at: u64, base: u64, line: u64, col: u64) -> u64
+where base <= 36 {
+    let mut p = signature(mut buf,at,"(start)",true);
+    p = fill_bytes(mut buf,p,10,0);
+    p = binding(mut buf,p,1,u8(base));
+    p = byte(mut buf,p,30);
+    p = fill_bytes(mut buf,p,24,0);
+    p = location(mut buf,p,line,col);
+    p = byte(mut buf,p,2); // If
+    p = binding(mut buf,p,0,u8(base));
+    p = truth_text(mut buf,p,"true\n",u8(base + 1),u8(base + 2),line,col);
+    p = truth_text(mut buf,p,"false\n",u8(base + 3),u8(base + 4),line,col);
+    for j in 0..3 with pos = p { location(mut buf,pos,line,col) }
+}

@@ -79,6 +79,31 @@ osnova run target/projection.osnc
 python3 tests/core_records.py
 ```
 
+## Runtime record comparisons
+
+A single arrow function can compare one field against a nonnegative
+decimal safe integer literal. The call accepts the same flat records
+as the projections above.
+
+```js
+const ok = (f) => f.sun >= 18;
+console.log(ok({sun: 18}));
+```
+
+The supported operators are `===`, `<`, `<=`, `>` and `>=`. The last two
+reverse the operands of the existing Core v1 less-than operations.
+The function returns a boolean. The entry wrapper uses an existing
+conditional and host write to print `true` or `false` with a newline.
+The package contains no standard library reference. The declaration
+requires a parenthesized parameter and a terminating semicolon.
+
+```sh
+target/osnovajs tests/predicate.js target/predicate.osnc
+osnova print target/predicate.osnc
+osnova run target/predicate.osnc
+python3 tests/predicates.py
+```
+
 ## Who checks a package?
 
 1. `osnovajs input.js output.osnc` infers types, refinements, bounds and
@@ -235,7 +260,7 @@ python3 tests/folding.py
 python3 tests/diagnostics.py
 cargo build --locked --manifest-path tests/oxc/Cargo.toml --target-dir target
 python3 tests/compare.py --strict tests/operators.js tests/pattern.js tests/templates.js \
-  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js tests/locals.js tests/flow.js tests/results.js tests/parameters.js tests/weighted.js tests/score.js tests/typed_score.js tests/typed_arrays.js tests/arrows.js tests/independent.js tests/record_shapes.js tests/record_bindings.js tests/numeric_results.js tests/fields.js tests/mixed.js tests/field_read.js tests/projection.js
+  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js tests/locals.js tests/flow.js tests/results.js tests/parameters.js tests/weighted.js tests/score.js tests/typed_score.js tests/typed_arrays.js tests/arrows.js tests/independent.js tests/record_shapes.js tests/record_bindings.js tests/numeric_results.js tests/fields.js tests/mixed.js tests/field_read.js tests/projection.js tests/predicate.js
 ```
 
 For a larger comparison supply local ES modules with distinct basenames.

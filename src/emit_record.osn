@@ -35,9 +35,9 @@ fn projection(mut buf: []u8, at: u64, id: u8, slot: u64, line: u64, col: u64) ->
     location(mut buf,p,line,col)
 }
 
-// The second function accepts a record by value and returns its field.
+// The reader accepts a record by value and projects or compares a field.
 // It has no effects or preconditions.
-fn reader_function(mut buf: []u8, at: u64, label: []u8, slot: u64, line: u64, col: u64) -> u64 {
+fn reader_function(mut buf: []u8, at: u64, label: []u8, slot: u64, op: u8, reverse: bool, value: u64, temp: u8, line: u64, col: u64) -> u64 {
     let mut p = word(mut buf,at,0);
     p = name(mut buf,p,label);
     p = word(mut buf,p,0);
@@ -46,19 +46,35 @@ fn reader_function(mut buf: []u8, at: u64, label: []u8, slot: u64, line: u64, co
     p = fill_bytes(mut buf,p,3,0);
     p = byte(mut buf,p,8); // Type::Enum(0, [])
     p = fill_bytes(mut buf,p,16,0);
-    p = byte(mut buf,p,2);
-    p = byte(mut buf,p,64);
-    p = byte(mut buf,p,0);
+    if op != 0u8 { p = byte(mut buf,p,1); }
+    else {
+        p = byte(mut buf,p,2);
+        p = byte(mut buf,p,64);
+        p = byte(mut buf,p,0);
+    }
     p = word(mut buf,p,0);
     p = fill_bytes(mut buf,p,57,0);
     p = fill_bytes(mut buf,p,10,0);
+    if op != 0u8 { p = binding(mut buf,p,1,temp); }
     p = projection(mut buf,p,2,slot,line,col);
+    if op != 0u8 {
+        p = comparison(mut buf,p,op,reverse,value,temp,line,col);
+        p = location(mut buf,p,line,col);
+    }
     location(mut buf,p,line,col)
 }
 
-fn record_main(mut buf: []u8, at: u64, values: []u64, slot: u64, call: bool, line: u64, col: u64) -> u64
+fn record_main(mut buf: []u8, at: u64, values: []u64, slot: u64, call: bool, predicate: bool, line: u64, col: u64) -> u64
 where values.len <= 32 {
-    let mut p = signature(mut buf,at,"(entry)",true);
+    let mut p = at;
+    if predicate {
+        p = word(mut buf,p,0);
+        p = name(mut buf,p,"main");
+        p = fill_bytes(mut buf,p,16,0);
+        p = byte(mut buf,p,1);
+        p = word(mut buf,p,0);
+        p = fill_bytes(mut buf,p,57,0);
+    } else { p = signature(mut buf,at,"(entry)",true); }
     p = fill_bytes(mut buf,p,10,0);
     p = binding(mut buf,p,1,0);
     p = byte(mut buf,p,28); // Ctor
@@ -69,13 +85,17 @@ where values.len <= 32 {
     p = binding(mut buf,p,1,1);
     if call {
         p = byte(mut buf,p,30);
-        p = word(mut buf,p,1);
+        p = word(mut buf,p,if predicate { 2 } else { 1 });
         p = word(mut buf,p,0);
         p = word(mut buf,p,1);
         p = binding(mut buf,p,0,0);
         p = location(mut buf,p,line,col);
     } else { p = projection(mut buf,p,0,slot,line,col); }
-    p = unit_expr(mut buf,p,line,col);
+    if predicate {
+        p = byte(mut buf,p,0);
+        p = binding(mut buf,p,0,1);
+        p = location(mut buf,p,line,col);
+    } else { p = unit_expr(mut buf,p,line,col); }
     for i in 0..3 with pos = p { location(mut buf,pos,line,col) }
 }
 
@@ -84,24 +104,56 @@ where values.len <= 32 {
 fn emit_record(file: []u8, src: []u8, tokens: []u8, n: u64, output: []u8)
     -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]}
 where src.len <= 4096, n <= 4096 {
-    let call = matches(src,tokens,0,"function");
+    let predicate = matches(src,tokens,0,"const") and matches(src,tokens,3,"(");
+    let call = predicate or matches(src,tokens,0,"function");
     if n < 12 { return reject(file,src,src.len,"[syntax]: incomplete record projection"); }
     let a = offset(tokens,1);
     let b = token_end(tokens,1);
     if not (a < b and b <= src.len and b - a <= 64) { return reject(file,src,0,"[binding]: invalid name"); }
     let label = src[a..b];
     if not binding_name(label) { return reject(file,src,a,"[binding]: expected a simple name"); }
-    let parameter = if call { 3 } else { 1 };
+    let parameter = if predicate { 4 } else if call { 3 } else { 1 };
     let x = offset(tokens,parameter);
     let y = token_end(tokens,parameter);
     if not (x < y and y <= src.len and y - x <= 64) { return reject(file,src,a,"[binding]: invalid parameter"); }
     let arg = src[x..y];
     if not binding_name(arg) { return reject(file,src,x,"[binding]: expected a simple parameter"); }
     let close = if matches(src,tokens,10,";") { 11 } else { 10 };
-    let first = if call { close + 3 } else { 3 };
-    let end = if call { n - 1 } else { n - 4 };
+    let first = if predicate { 19 } else if call { close + 3 } else { 3 };
+    let end = if predicate { n - 2 } else if call { n - 1 } else { n - 4 };
     let selected = if call { 9 } else { n - 1 };
-    if call {
+    let mut op = 0u8;
+    let mut reverse = false;
+    let mut threshold = 0;
+    if predicate {
+        if equal(label,"console") { return reject(file,src,a,"[binding]: shadowed console"); }
+        expect_token(file,src,tokens,2,"=");
+        expect_token(file,src,tokens,5,")");
+        expect_token(file,src,tokens,6,"=>");
+        let after = token_end(tokens,5);
+        let before = offset(tokens,6);
+        if after <= before and before <= src.len and has_break(src[after..before]) {
+            return reject(file,src,before,"[syntax]: unexpected line break before =>");
+        }
+        expect_token(file,src,tokens,7,arg);
+        expect_token(file,src,tokens,8,".");
+        if matches(src,tokens,10,"===") { op = 14u8; }
+        else if matches(src,tokens,10,"<") { op = 15u8; }
+        else if matches(src,tokens,10,"<=") { op = 16u8; }
+        else if matches(src,tokens,10,">") { op = 15u8; reverse = true; }
+        else if matches(src,tokens,10,">=") { op = 16u8; reverse = true; }
+        else {
+            let at = offset(tokens,10);
+            return reject(file,src,if at <= src.len { at } else { src.len },"[syntax]: expected a numeric comparison");
+        }
+        threshold = statement_number(file,src,tokens,11);
+        expect_token(file,src,tokens,12,";");
+        console_call(file,src,tokens,13);
+        expect_token(file,src,tokens,17,label);
+        expect_token(file,src,tokens,18,"(");
+        expect_token(file,src,tokens,n - 2,")");
+        expect_token(file,src,tokens,n - 1,")");
+    } else if call {
         expect_token(file,src,tokens,2,"(");
         expect_token(file,src,tokens,4,")");
         expect_token(file,src,tokens,5,"{");
@@ -153,10 +205,11 @@ where src.len <= 4096, n <= 4096 {
     p = word(mut buf,p,1);
     p = data_record(mut buf,p,count,line,col);
     p = word(mut buf,p,0);
-    p = word(mut buf,p,if call { 2 } else { 1 });
-    p = record_main(mut buf,p,values[0..count],field,call,line,col);
-    if call { p = reader_function(mut buf,p,label,field,line,col); }
-    p = word(mut buf,p,count + 3);
+    p = word(mut buf,p,if predicate { 3 } else if call { 2 } else { 1 });
+    p = record_main(mut buf,p,values[0..count],field,call,predicate,line,col);
+    if predicate { p = truth_start(mut buf,p,count + 4,line,col); }
+    if call { p = reader_function(mut buf,p,label,field,op,reverse,threshold,u8(count + 3),line,col); }
+    p = word(mut buf,p,if predicate { count + 9 } else { count + 3 });
     p = name(mut buf,p,if call { "input" } else { label });
     p = name(mut buf,p,"result");
     p = name(mut buf,p,arg);
@@ -167,7 +220,15 @@ where src.len <= 4096, n <= 4096 {
         let right = token_end(tokens,token);
         if left < right and right <= src.len { p = name(mut buf,p,src[left..right]); }
     }
-    p = package_tail(mut buf,p,file,false);
+    if predicate {
+        p = name(mut buf,p,"field");
+        p = name(mut buf,p,"condition");
+        p = name(mut buf,p,"yes");
+        p = name(mut buf,p,"writtenYes");
+        p = name(mut buf,p,"no");
+        p = name(mut buf,p,"writtenNo");
+    }
+    p = package_tail(mut buf,p,file,predicate);
     if p >= buf.len { return reject(file,src,pos,"[capacity]: packageBytes capacity exceeded"); }
     write_all(output,buf[0..p])
 }
