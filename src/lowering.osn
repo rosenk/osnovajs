@@ -1,0 +1,78 @@
+use std/host { HostIO, pause }
+use std/text { equal }
+
+// Select existing runtime emitters only when the program tree consists
+// of their declaration and use. Other programs go through statement lowering.
+fn runtime_route(s: []u8, tree: []u8) -> u64 {
+    let n = tree.len / 16;
+    if n < 3 or n > 4096 { return 0; }
+    let last = n - 2;
+    let prev = subtree(tree,last) -% 1;
+    let k = peek(tree,last * 16);
+    if k == 48u8 and subtree(tree,last) == 0 and last > 0 and
+        peek(tree,(last - 1) * 16) == 18u8 and subtree(tree,last - 1) == last - 1 { return 3; }
+    if prev >= last or subtree(tree,prev) != 0 { return 0; }
+    let first = peek(tree,prev * 16);
+    let call = if first == 33u8 { last } else { prev };
+    if first == 33u8 and k == 32u8 or first == 32u8 and k == 33u8 {
+        let fn_node = if first == 33u8 { prev } else { last };
+        if equal(spelling(s,tree,subtree(tree,call)),"console") {
+            if fn_node >= 2 and subtree(tree,fn_node - 1) != subtree(tree,fn_node - 2) { return 0; }
+            return 1;
+        }
+        if first == 33u8 { return 2; }
+    }
+    if first == 23u8 and k == 32u8 and prev >= 2 {
+        let init = peek(tree,(prev - 2) * 16);
+        if init == 16u8 or init == 37u8 { return 2; }
+        if init == 6u8 or init == 15u8 and last > 0 and peek(tree,(last - 1) * 16) == 13u8 { return 3; }
+    }
+    0
+}
+
+fn missing_rule(k: u8) -> []u8 {
+    if k == 39u8 { return "[unsupported]: import declaration"; }
+    if k == 40u8 { return "[unsupported]: exported declaration"; }
+    if k == 34u8 { return "[unsupported]: class declaration"; }
+    if k == 33u8 { return "[unsupported]: function body"; }
+    if k == 37u8 { return "[unsupported]: arrow function"; }
+    if k == 47u8 { return "[unsupported]: if statement"; }
+    if k == 48u8 { return "[unsupported]: for statement"; }
+    if k == 50u8 { return "[unsupported]: for-of statement"; }
+    if k == 51u8 { return "[unsupported]: while statement"; }
+    if k == 58u8 { return "[unsupported]: switch statement"; }
+    if k == 60u8 { return "[unsupported]: try statement"; }
+    if k == 54u8 { return "[unsupported]: throw statement"; }
+    if k == 14u8 { return "[unsupported]: array literal"; }
+    if k == 16u8 { return "[unsupported]: record literal"; }
+    if k == 15u8 { return "[unsupported]: constructor call"; }
+    if k == 21u8 { return "[unsupported]: property read"; }
+    if k == 13u8 { return "[unsupported]: indexed read"; }
+    if k == 27u8 { return "[unsupported]: assignment"; }
+    if k == 12u8 { return "[unsupported]: function call"; }
+    if k == 57u8 { return "[unsupported]: template literal"; }
+    if k == 31u8 { return "[unsupported]: conditional expression"; }
+    if k == 43u8 or k == 46u8 { return "[unsupported]: destructuring"; }
+    if k == 28u8 { return "[unsupported]: logical expression"; }
+    if k == 30u8 { return "[unsupported]: update expression"; }
+    if k == 29u8 { return "[unsupported]: unary expression"; }
+    if k == 26u8 { return "[unsupported]: binary expression"; }
+    ""
+}
+
+fn unsupported_node(s: []u8, tree: []u8) -> u64 / {HostIO}
+where tree.len <= 65536 {
+    let mut best = 0;
+    let mut rank = 0;
+    for i in 0..tree.len / 16 {
+        pause();
+        let k = peek(tree,i * 16);
+        let label = missing_rule(k);
+        let priority = if k == 39u8 or k == 34u8 or k == 58u8 or k == 60u8 { 5 }
+            else if k == 50u8 or k == 51u8 or k == 54u8 or k == 43u8 or k == 46u8 { 4 }
+            else if k == 15u8 or k == 14u8 or k == 16u8 or k == 57u8 or k == 37u8 { 3 }
+            else if k == 12u8 and not equal(spelling(s,tree,subtree(tree,i)),"console") { 2 } else { 1 };
+        if label.len > 0 and priority > rank { best = i; rank = priority; }
+    }
+    best
+}

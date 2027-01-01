@@ -8,6 +8,15 @@ with closed scalar expressions and simple initialized `let` and `const`
 bindings in lexical blocks. The inputs are statically known. Output
 bytes are stored in the package and written by its entry point.
 
+The closed-expression evaluator follows control flow in the syntax tree.
+It supports boolean branches, simple counted loops with literal bounds,
+dense array iteration, `break`, `continue` and early function returns
+across nested loops. Direct calls accept up to 16 simple parameters and
+one active call at a time. Arrays retain identity across aliases. The
+evaluator allows up to 128 arrays of 128 elements and 65,536 node visits.
+These limits apply to compile-time evaluation. See the [conformance
+report](docs/reports/conformance.txt) for unsupported cases.
+
 Decimal literals use binary64 with ties to even. The bounded reader accepts
 at most 64 bytes per literal, an explicit exponent of magnitude at most
 80, and a decimal point fitting 40 integer and 160 fractional places.
@@ -340,7 +349,7 @@ operator values or JavaScript semantics.
 On three.core.js the current tree matches 142369 of 142369 records with
 0 extras. A Linux x86-64 run took 0.19 seconds with 8860 KiB peak RSS.
 The [compiler trust report](docs/trust.json) gives a stack bound of
-7840 bytes, zero Grow and Busy, and finite per-region bounds.
+7904 bytes, zero Grow and Busy, and finite per-region bounds.
 RSS is a measurement on this input, not a proven total bound.
 
 ## Expression inventory

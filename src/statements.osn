@@ -105,7 +105,7 @@ where src.len <= 4096, n <= 4096 {
     let mut optional = false;
     let mut width = 8u8;
     if looped {
-        if n != 16 { return reject(file,src,0,"[syntax]: expected a counted loop with an empty body"); }
+        if n != 16 { return reject(file,src,0,"[unsupported]: expected a counted loop with an empty body"); }
         expect_token(file,src,tokens,1,"(");
         expect_token(file,src,tokens,2,"let");
         expect_token(file,src,tokens,4,"=");
@@ -124,7 +124,7 @@ where src.len <= 4096, n <= 4096 {
         expect_token(file,src,tokens,2,"=");
         if array {
             if n != 13 or matches(src,tokens,4,label) {
-                return reject(file,src,a,"[syntax]: expected a typed array declaration and one index read");
+                return reject(file,src,a,"[unsupported]: expected a typed array declaration and one index read");
             }
             if matches(src,tokens,4,"Uint16Array") { width = 16u8; }
             else if matches(src,tokens,4,"Float32Array") { width = 32u8; }
@@ -141,7 +141,7 @@ where src.len <= 4096, n <= 4096 {
             index = statement_number(file,src,tokens,11);
             expect_token(file,src,tokens,12,"]");
         } else {
-            if n != 8 { return reject(file,src,a,"[syntax]: expected a nullable declaration and one field read"); }
+            if n != 8 { return reject(file,src,a,"[unsupported]: expected a nullable declaration and one field read"); }
             expect_token(file,src,tokens,3,"null");
             expect_token(file,src,tokens,4,";");
             expect_token(file,src,tokens,5,label);
@@ -150,7 +150,7 @@ where src.len <= 4096, n <= 4096 {
         }
     }
     let pos = offset(tokens,if looped { 3 } else if array { 11 } else { 7 });
-    if pos >= src.len { return reject(file,src,a,"[syntax]: missing statement"); }
+    if pos >= src.len { return reject(file,src,a,"[unsupported]: missing statement"); }
     let line = for i in 0..pos with l = 1 { if src[i] == 10u8 { l +% 1 } else { l } };
     let start = for i in 0..pos with v = 0 where v <= pos { if src[i] == 10u8 { i + 1 } else { v } };
     let col = pos - start + 1;
@@ -162,9 +162,9 @@ where src.len <= 4096, n <= 4096 {
         p = word(mut buf,p,1);
         let x = offset(tokens,7);
         let y = token_end(tokens,7);
-        if not (x < y and y <= src.len and y - x <= 64) { return reject(file,src,a,"[syntax]: expected a field name"); }
+        if not (x < y and y <= src.len and y - x <= 64) { return reject(file,src,a,"[unsupported]: expected a field name"); }
         let field = src[x..y];
-        if not binding_name(field) { return reject(file,src,x,"[syntax]: expected a simple field name"); }
+        if not binding_name(field) { return reject(file,src,x,"[unsupported]: expected a simple field name"); }
         p = nullable(mut buf,p,label,field,line,col);
     }
     p = word(mut buf,p,0);
@@ -189,6 +189,6 @@ where src.len <= 4096 {
     let a = offset(tokens,i);
     let b = token_end(tokens,i);
     if a < b and b <= src.len { return decimal_literal(file,src,a,b); }
-    reject(file,src,src.len,"[syntax]: missing integer");
+    reject(file,src,src.len,"[unsupported]: missing integer");
     0
 }

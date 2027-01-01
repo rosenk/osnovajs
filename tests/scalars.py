@@ -7,6 +7,20 @@ with tempfile.TemporaryDirectory(dir="target") as folder:
     base = Path(folder)
     source, packet, exe = base / "input.js", base / "out.osnc", base / "out"
     for src, output in [
+        ("function find(xs){for(const x of xs){if(x>2)return x;}return -1;}console.log(find([1,4,8]));console.log(find([]));", "4\n-1\n"),
+        ("function pick(n){for(let i=0;i<4;i++){for(let j=0;j<4;j++){if(j===n)return i*10+j;}}return 99;}console.log(pick(2));console.log(pick(6));", "2\n99\n"),
+        ("let n=0;for(let i=0;i<5;i++){if(i===2)break;else n+=i;}console.log(n);", "1\n"),
+        ("let n=0;for(let i=0;i<5;i++){if(i===2)continue;else n+=i;}console.log(n);", "8\n"),
+        ("let s=0;for(const x of [1,2,3]){if(x===2)break;s+=x;}console.log(s);", "1\n"),
+        ("let s=0;for(let i=0;i<3;i++){for(let j=0;j<2;j++){s+=1;}}console.log(s);", "6\n"),
+        ("const a=[];for(let i=0;i<4;i++){a.push([i,i+1]);}console.log(a[2][1]);", "3\n"),
+        ("const a=[1,2]; const b=a; b[1]=7; console.log(a[1]);", "7\n"),
+        ("console.log(1);if(false)console.log(2)", "1\n"),
+        ("let n=1;if(n>0){n+=2;}else{n=9;}console.log(n);", "3\n"),
+        ("let n=0;for(let i=4;i>0;--i)if(i!==2)n+=i;console.log(n);", "8\n"),
+        ("const a=[8,5,4,2];const b=a;b.push(7);console.log(a[0]);console.log(a[3]);console.log(a[4]);", "8\n2\n7\n"),
+        ("const a=[[8,7],[6,5]];console.log(a[0][1]);console.log(a[1][0]);", "7\n6\n"),
+        ("let s=0;for(const x of [3,2,1])s=s*10+x;console.log(s);", "321\n"),
         ("console.log(sum(4,5));function sum(a,b){return a+b;}", "9\n"),
         ("console.log(twice(8))\nfunction twice(x){return x*2;}", "16\n"),
         ("console.log((-2)**2);console.log(2**3**2)", "4\n512\n"),
@@ -23,8 +37,11 @@ with tempfile.TemporaryDirectory(dir="target") as folder:
         if got != output:
             raise AssertionError((src, got, output))
         packet.unlink()
-    for src in ["console.log(-2**2)", "console.log(1.2**11)", "let n=1;let n=2;console.log(2)",
-                "console.log(1);foo()", "console.log(1);if(false)console.log(2)"]:
+    for src in ["if(true)throw 1;console.log(2)", "if(true)while(true){}console.log(2)",
+                "for(let i=0;i<5;i++)throw i;console.log(2)","console.log([1,,2].length)", "console.log([1,2][1.5])",
+                "let s=0;for(let i=0;i<5;i++){i=0;s+=1;}console.log(s);",
+                "if(external)console.log(2);console.log(1);", "console.log(-2**2)", "console.log(1.2**11)", "let n=1;let n=2;console.log(2)",
+                "console.log(1);foo()"]:
         source.write_text(src)
         result = subprocess.run(["target/osnovajs", source, packet], capture_output=True)
         if not result.returncode or packet.exists() or b"error[" not in result.stderr:

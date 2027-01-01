@@ -13,7 +13,7 @@ where src.len <= 4096, 12 <= n, n <= 4096, body <= 7 {
     if not truth and not matches(src,tokens,literal,"false") {
         if not negate {
             let at = offset(tokens,literal);
-            return reject(file,src,if at <= src.len { at } else { src.len },"[syntax]: expected a boolean literal");
+            return reject(file,src,if at <= src.len { at } else { src.len },"[unsupported]: expected a boolean literal");
         }
         truth = statement_number(file,src,tokens,literal) != 0;
     }
@@ -25,9 +25,9 @@ where src.len <= 4096, 12 <= n, n <= 4096, body <= 7 {
         expect_token(file,src,tokens,first,"{");
         let mut fields = [256]0;
         let count = record_argument(file,src,tokens,first,end,mut fields,0,true);
-    } else if first != end { return reject(file,src,src.len,"[syntax]: incomplete call"); }
+    } else if first != end { return reject(file,src,src.len,"[unsupported]: incomplete call"); }
     let pos = offset(tokens,body);
-    if pos >= src.len { return reject(file,src,src.len,"[syntax]: missing boolean"); }
+    if pos >= src.len { return reject(file,src,src.len,"[unsupported]: missing boolean"); }
     let line = for i in 0..pos with l = 1 { if src[i] == 10u8 { l +% 1 } else { l } };
     let start = for i in 0..pos with v = 0 where v <= pos { if src[i] == 10u8 { i + 1 } else { v } };
     let col = pos - start + 1;

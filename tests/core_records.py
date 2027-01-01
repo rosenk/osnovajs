@@ -49,13 +49,13 @@ with tempfile.TemporaryDirectory() as directory:
         ("const point={x:1}; point.y;", "no such field"),
         ("const point={x:1,x:2}; point.x;", "duplicate record field"),
         ("const point={x:{y:1}}; point.x;", "nested runtime records"),
-        ("const point={x:1}; other.x;", "[syntax]"),
-        ("const point={x:1}; point.x=3;", "[syntax]"),
-        ("const point={x:1}; point[x];", "[syntax]"),
+        ("const point={x:1}; other.x;", "[unsupported]"),
+        ("const point={x:1}; point.x=3;", "[unsupported]"),
+        ("const point={x:1}; point[x];", "[unsupported]"),
         ("const point={" + fields + ",k32:32}; point.k32;", "[capacity]"),
         ("function pick(p){return\np.x} pick({x:1})", "line break"),
-        ("function pick(p){return q.x} pick({x:1})", "[syntax]"),
-        ("function pick(p){return p.x} other({x:1})", "[syntax]"),
+        ("function pick(p){return q.x} pick({x:1})", "[unsupported]"),
+        ("function pick(p){return p.x} other({x:1})", "[unsupported]"),
     ]:
         source.write_text(code)
         result = compile_js(source, package, False)

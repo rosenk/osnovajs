@@ -112,7 +112,7 @@ fn emit_record(file: []u8, src: []u8, tokens: []u8, n: u64, output: []u8)
 where src.len <= 4096, n <= 4096 {
     let predicate = matches(src,tokens,0,"const") and matches(src,tokens,3,"(");
     let call = predicate or matches(src,tokens,0,"function");
-    if n < 12 { return reject(file,src,src.len,"[syntax]: incomplete record projection"); }
+    if n < 12 { return reject(file,src,src.len,"[unsupported]: incomplete record projection"); }
     let a = offset(tokens,1);
     let b = token_end(tokens,1);
     if not (a < b and b <= src.len and b - a <= 64) { return reject(file,src,0,"[binding]: invalid name"); }
@@ -144,7 +144,7 @@ where src.len <= 4096, n <= 4096 {
         let after = token_end(tokens,close_arg);
         let before = offset(tokens,close_arg + 1);
         if after <= before and before <= src.len and has_break(src[after..before]) {
-            return reject(file,src,before,"[syntax]: unexpected line break before =>");
+            return reject(file,src,before,"[unsupported]: unexpected line break before =>");
         }
         let body = close_arg + 2;
         if empty or matches(src,tokens,body,"!") or matches(src,tokens,body,"true") or matches(src,tokens,body,"false") {
@@ -162,7 +162,7 @@ where src.len <= 4096, n <= 4096 {
         else if matches(src,tokens,10,">=") { op = 16u8; reverse = true; }
         else {
             let at = offset(tokens,10);
-            return reject(file,src,if at <= src.len { at } else { src.len },"[syntax]: expected a numeric comparison, && or ||");
+            return reject(file,src,if at <= src.len { at } else { src.len },"[unsupported]: expected a numeric comparison, && or ||");
         }
         if not logical { threshold = statement_number(file,src,tokens,11); }
         predicate_call(file,src,tokens,n,semi,label);
@@ -175,7 +175,7 @@ where src.len <= 4096, n <= 4096 {
         let after = token_end(tokens,6);
         let before = offset(tokens,7);
         if after <= before and before <= src.len and has_break(src[after..before]) {
-            return reject(file,src,after,"[syntax]: line break terminates return");
+            return reject(file,src,after,"[unsupported]: line break terminates return");
         }
         expect_token(file,src,tokens,8,".");
         expect_token(file,src,tokens,close,"}");
@@ -188,7 +188,7 @@ where src.len <= 4096, n <= 4096 {
         expect_token(file,src,tokens,n - 3,label);
         expect_token(file,src,tokens,n - 2,".");
     }
-    if first >= end or end > 4096 { return reject(file,src,src.len,"[syntax]: expected a record literal"); }
+    if first >= end or end > 4096 { return reject(file,src,src.len,"[unsupported]: expected a record literal"); }
     expect_token(file,src,tokens,first,"{");
     let mut fields = [256]0;
     let count = record_argument(file,src,tokens,first,end,mut fields,0,predicate);
@@ -211,7 +211,7 @@ where src.len <= 4096, n <= 4096 {
         let token = fields[j] % 4096;
         if matches(src,tokens,token,key) { field = j; }
         if matches(src,tokens,token + 2,"{") {
-            reject(file,src,pos,"[syntax]: nested runtime records are unsupported");
+            reject(file,src,pos,"[unsupported]: nested runtime records are unsupported");
         }
         if logical and matches(src,tokens,token,right_key) { right = j; }
         let yes = matches(src,tokens,token + 2,"true");

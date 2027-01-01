@@ -7,7 +7,7 @@ where src.len <= 4096 {
     let a = offset(tokens,i);
     let b = token_end(tokens,i);
     if a < b and b <= src.len { return decimal_literal(file,src,a,b); }
-    reject(file,src,src.len,"[syntax]: missing integer in array");
+    reject(file,src,src.len,"[unsupported]: missing integer in array");
     0
 }
 
@@ -38,7 +38,7 @@ where src.len <= 4096, begin < end, end <= 4096, fn_name.len <= 64 {
     let open = if typed { begin + 3 } else { begin };
     let close = if typed { end -% 2 } else { end - 1 };
     if open >= close or close >= 4096 {
-        reject(file,src,src.len,"[syntax]: incomplete array argument");
+        reject(file,src,src.len,"[unsupported]: incomplete array argument");
         return 0;
     }
     expect_token(file,src,tokens,open,"[");
@@ -65,7 +65,7 @@ where src.len <= 4096, i < end, end <= 4096, 9007199254745088 <= array_ref {
     let count = array_ref % 4096;
     if matches(src,tokens,i,".") and i + 1 < end and matches(src,tokens,i + 1,"length") { return count; }
     expect_token(file,src,tokens,i,"[");
-    if i + 2 >= end { reject(file,src,src.len,"[syntax]: incomplete array access"); }
+    if i + 2 >= end { reject(file,src,src.len,"[unsupported]: incomplete array access"); }
     expect_token(file,src,tokens,i + 2,"]");
     let index = array_number(file,src,tokens,i + 1);
     if index >= count {

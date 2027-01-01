@@ -31,7 +31,8 @@ def check(path, work, lines, expectation):
         if result.returncode < 0 or output.exists() or not diag:
             return "failed", f"{tool} exit {result.returncode} or unexpected artifact/diagnostic"
         code, source, line = diag.groups()
-        reason = f"{tool} {code} at {source}:{line}"
+        message = error[diag.start():].splitlines()[0].partition("]: ")[2]
+        reason = f"{tool} {code} at {source}:{line} — {message}"
         if kind == "reject":
             owner, expected = reject
             marked = [i for i, s in enumerate(lines, 1) if s.rstrip().endswith("//!")]
@@ -88,6 +89,10 @@ def main():
             total.update(counts)
     for name, row in [("total", total), ("open", pending), ("decided", total - pending)]:
         print(name, row.total(), row["passed"], row["failed"], row["unsupported"])
+    missing = Counter(line.rsplit(" — ", 1)[-1] for line in details if line.startswith("unsupported "))
+    print("unsupported by diagnostic")
+    for message, count in sorted(missing.items(), key=lambda item: (-item[1], item[0])):
+        print(count, message)
     print(*details, sep="\n")
     return int(not total or total["failed"] > pending["failed"] or total["unsupported"] > pending["unsupported"])
 

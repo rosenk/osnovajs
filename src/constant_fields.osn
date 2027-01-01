@@ -64,10 +64,10 @@ where src.len <= 4096, begin < end, end <= 4096, fields.len == 256, used <= 256,
             else if state == 3 and equal(t,"}") and d > 0 {
                 depth = d - 1;
                 if d == 1 { state = 4; }
-            } else { reject(file,src,a,"[syntax]: expected a closed numeric record"); }
-        } else { reject(file,src,if a <= src.len { a } else { src.len },"[syntax]: invalid record token"); }
+            } else { reject(file,src,a,"[unsupported]: expected a closed numeric record"); }
+        } else { reject(file,src,if a <= src.len { a } else { src.len },"[unsupported]: invalid record token"); }
     }
-    if state != 4 or depth != 0 { reject(file,src,src.len,"[syntax]: incomplete record argument"); }
+    if state != 4 or depth != 0 { reject(file,src,src.len,"[unsupported]: incomplete record argument"); }
     if count <= 256 { count } else { 0 }
 }
 

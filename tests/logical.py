@@ -50,8 +50,8 @@ with tempfile.TemporaryDirectory() as folder:
         ("v.a && v.b", "a:false", "no such field"),
         ("v.a || v.b", "b:true", "no such field"),
         ("v.a >= 1", "a:true", "numeric field"),
-        ("v.a && w.b", "a:true,b:false", "[syntax]"),
-        ("v.a && v.b()", "a:true,b:false", "[syntax]"),
+        ("v.a && w.b", "a:true,b:false", "[unsupported]"),
+        ("v.a && v.b()", "a:true,b:false", "[unsupported]"),
         ("v.a && v.b", "a:true,b:false,b:true", "duplicate record field"),
     ]:
         js.write_text(f"const check = (v) => {expr}; console.log(check({{{fields}}}));")

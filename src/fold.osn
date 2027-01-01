@@ -24,7 +24,7 @@ where src.len <= 4096 {
     if not matches(src,tokens,index,expected) {
         let a = offset(tokens,index);
         let at = if a < src.len { a } else { src.len };
-        reject(file,src,at,"[syntax]: unexpected token in closed function or console.log(...)");
+        reject(file,src,at,"[unsupported]: unexpected token in closed function or console.log(...)");
     }
 }
 
@@ -152,7 +152,7 @@ where src.len <= 4096, begin < end, end <= 4096, args.len <= 16, fields.len <= 2
                             } else { args.len };
                             if letter(c) and id >= args.len {
                                 if matches(src,tokens,i + 1,"(") {
-                                    reject(file,src,a,"[syntax]: nested calls are unsupported in a closed expression");
+                                    reject(file,src,a,"[unsupported]: nested calls are unsupported in a closed expression");
                                 }
                                 reject(file,src,a,"[binding]: cannot infer a constant value for this name");
                             }
@@ -172,7 +172,7 @@ where src.len <= 4096, begin < end, end <= 4096, args.len <= 16, fields.len <= 2
                         let value = sum_checked(file,src,a,totals[slot],factors[slot]);
                         factors[slot - 1] = product_checked(file,src,a,factors[slot - 1],value);
                         depth = slot - 1;
-                    } else { reject(file,src,a,"[syntax]: expected +, * or )"); }
+                    } else { reject(file,src,a,"[unsupported]: expected +, * or )"); }
                 } else { reject(file,src,src.len,"[syntax]: incomplete expression"); }
             }
         }
@@ -197,13 +197,13 @@ where src.len <= 4096, i <= 4096 {
 fn closed_call(file: []u8, src: []u8, tokens: []u8, n: u64) -> u64 / {HostIO, Fail[CompileError]}
 where src.len <= 4096, n <= 4096 {
     if n < 16 {
-        reject(file,src,src.len,"[syntax]: expected a function and one direct call");
+        reject(file,src,src.len,"[unsupported]: expected a function and one direct call");
         return 0;
     }
     let left = offset(tokens,1);
     let right = token_end(tokens,1);
     if not (left < right and right <= src.len and right - left <= 64) {
-        reject(file,src,0,"[syntax]: expected a short function name");
+        reject(file,src,0,"[unsupported]: expected a short function name");
         return 0;
     }
     let name = src[left..right];
@@ -228,7 +228,7 @@ where src.len <= 4096, n <= 4096 {
     }
     let close = last;
     if close < 7 or close > n - 9 {
-        reject(file,src,src.len,"[syntax]: expected } followed by one direct call");
+        reject(file,src,src.len,"[unsupported]: expected } followed by one direct call");
         return 0;
     }
     expect_token(file,src,tokens,close,"}");
@@ -242,11 +242,11 @@ where src.len <= 4096, n <= 4096 {
     let after = token_end(tokens,5 + count);
     let first = offset(tokens,begin);
     if not (begin < end and end <= 4096 and after <= first and first <= src.len) {
-        reject(file,src,left,"[syntax]: expected a return expression");
+        reject(file,src,left,"[unsupported]: expected a return expression");
         return 0;
     }
     if has_break(src[after..first]) {
-        reject(file,src,after,"[syntax]: line break terminates return");
+        reject(file,src,after,"[unsupported]: line break terminates return");
     }
     let start = close + 7;
     let stop = n - 2;
@@ -256,15 +256,15 @@ where src.len <= 4096, n <= 4096 {
     let mut braces = 0;
     let mut next = start;
     let mut used = 0;
-    // Commas are not operators in the closed grammar. Splitting inside
-    // parentheses therefore leaves an incomplete expression and fails.
+    // Split only on direct argument separators. A nested comma is
+    // part of an operand and must be checked by the expression grammar.
     for block in 0..(stop + 64) / 64 {
         pause();
         for j in 0..64 {
             let i = block *% 64 +% j;
             if start <= i and i < stop {
-                if matches(src,tokens,i,"{") or matches(src,tokens,i,"[") { braces = braces +% 1; }
-                else if (matches(src,tokens,i,"}") or matches(src,tokens,i,"]")) and braces > 0 { braces = braces -% 1; }
+                if matches(src,tokens,i,"(") or matches(src,tokens,i,"{") or matches(src,tokens,i,"[") { braces = braces +% 1; }
+                else if (matches(src,tokens,i,")") or matches(src,tokens,i,"}") or matches(src,tokens,i,"]")) and braces > 0 { braces = braces -% 1; }
             }
             if start <= i and i <= stop and (i == stop or braces == 0 and matches(src,tokens,i,",")) {
                 let first_arg = next;

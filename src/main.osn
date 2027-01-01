@@ -75,7 +75,7 @@ fn digit(c: u8) -> bool { '0' <= c and c <= '9' }
 fn decimal_literal(file: []u8, src: []u8, a: u64, b: u64) -> u64 / {HostIO, Fail[CompileError]}
 where a < b, b <= src.len, src.len <= 4096 {
     if not digit(src[a]) or src[a] == '0' and a + 1 < b {
-        reject(file, src, a, "[syntax]: expected a decimal integer");
+        reject(file, src, a, "[unsupported]: expected a decimal integer");
     }
     if b - a > 16 { reject(file, src, a, "[precision]: integer exceeds the safe range"); }
     let mut value = 0;
@@ -83,7 +83,7 @@ where a < b, b <= src.len, src.len <= 4096 {
         let i = a + j;
         if i < b {
             let d = u64(src[i]) -% 48;
-            if d > 9 { reject(file, src, i, "[syntax]: expected a decimal digit"); }
+            if d > 9 { reject(file, src, i, "[unsupported]: expected a decimal digit"); }
             else if value <= 900719925474099 and (value < 900719925474099 or d <= 1) {
                 value = value * 10 + d;
             } else { reject(file, src, i, "[precision]: integer exceeds the safe range"); }
@@ -96,24 +96,29 @@ fn compile(file: []u8, src: []u8, output: []u8) -> unit / {HostIO, HostWait, Fai
 where src.len <= 4096 {
     let mut tokens = [32768]0u8;
     let size = lex(file, src, mut tokens);
+    let mut storage = [65536]0u8;
+    pause();
+    let bytes = nodes(file,src,tokens[0..size],mut storage);
+    let tree = storage[0..bytes];
+    let route = runtime_route(src,tree);
     let mut ordered = [32768]0u8;
-    let moved = declaration_first(src,tokens[0..size],mut ordered);
+    let moved = if route == 1 { declaration_first(src,tokens[0..size],mut ordered) } else { 0 };
     let length = if moved > 0 and moved <= size { raw(mut tokens,0,ordered[0..moved]) } else { size };
     let count = if length <= tokens.len { length } else { size };
     let table = tokens[0..count];
     let entries = table.len / 8;
     let n = if entries > 0 and matches(src,table,entries - 1,";") { entries - 1 } else { entries };
-    let function = matches(src,table,0,"function");
+    let function = route == 1;
     let first = offset(table,if function { 1 } else { 4 });
     let begin = if first <= src.len { first } else { 0 };
     let line = for i in 0..begin with n = 1 { if src[i] == '\n' { n +% 1 } else { n } };
     let start = for i in 0..begin with p = 0 where p <= begin { if src[i] == '\n' { i + 1 } else { p } };
     let col = begin - start + 1;
-    if n >= 6 and (matches(src,table,0,"console") or matches(src,table,0,"let") or matches(src,table,0,"const") or matches(src,table,0,"{")) {
+    if route == 0 {
         let mut text = [4096]0u8;
         pause();
         let mut fault = [2]0;
-        let len = scalar_logs(file,src,table,mut text,mut fault);
+        let len = scalar_logs(file,src,tree,mut text,mut fault);
         let at = fault[1];
         if fault[0] != 0 and at < src.len {
             let row = for i in 0..at with n = 1 { if src[i] == 10u8 { n +% 1 } else { n } };
@@ -130,20 +135,24 @@ where src.len <= 4096 {
             if used < packet.len { return write_all(output,packet[0..used]); }
         }
     }
-    if n >= 12 and n <= 4096 and (matches(src,table,0,"const") and (matches(src,table,3,"{") or matches(src,table,3,"(")) or
-        matches(src,table,0,"function") and matches(src,table,8,".") and
-        (matches(src,table,13,"{") or matches(src,table,14,"{"))) {
-        return emit_record(file,src,table,n,output);
+    if n < 6 or n > 4096 or route == 0 {
+        let missing = unsupported_node(src,tree);
+        let at = node_start(tree,missing);
+        let kind = peek(tree,missing *% 16);
+        if kind == 39u8 and missing > 0 and at < src.len {
+            let id = subtree(tree,missing);
+            if peek(tree,id *% 16) == 3u8 and peek(tree,id *% 16 +% 32) == 41u8 and
+                missing_function(file,spelling(src,tree,missing - 1),spelling(src,tree,id)) {
+                return reject(file,src,at,"[syntax]: named import is absent from the source module");
+            }
+        }
+        let label = missing_rule(kind);
+        if label.len > 0 and at < src.len { return reject(file,src,at,label); }
+        return reject(file,src,0,"[unsupported]: statement");
     }
-    if n >= 6 and n <= 4096 and (matches(src,table,0,"const") or matches(src,table,0,"for")) {
-        return statement_package(file,src,table,n,output);
-    }
-    if n < 6 or n > 4096 { return reject(file,src,0,"[syntax]: expected console.log(expression)"); }
-    let total = if function { closed_call(file,src,table,n) } else {
-        console_call(file,src,table,0);
-        expect_token(file,src,table,n - 1,")");
-        closed_expression(file,src,table,4,n - 1)
-    };
+    if route == 2 { return emit_record(file,src,table,n,output); }
+    if route == 3 { return statement_package(file,src,table,n,output); }
+    let total = closed_call(file,src,table,n);
     let mut data = [1536]0u8;
     let size = package_bytes(mut data, file, total, line, begin - start + 1);
     if size >= data.len { return reject(file, src, begin, "[capacity]: packageBytes capacity exceeded"); }
