@@ -30,7 +30,7 @@
           "resolve_binding: region here payload: at most 16 bytes (0.015625 KiB)",
           "hoisted_barriers: region here payload: at most 8 bytes (0.0078125 KiB)",
           "hoisted_barriers: region here payload: at most 24 bytes (0.0234375 KiB)",
-          "binding_edges: region here payload: at most 786440 bytes (768.0078125 KiB)",
+          "binding_edges: region here payload: at most 1048584 bytes (1024.0078125 KiB)",
           "binding_edges: region here payload: at most 8 bytes (0.0078125 KiB)",
           "callback_vector: region here payload: at most 24 bytes (0.0234375 KiB)",
           "callback_vector: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -77,7 +77,9 @@
           "instance_read: region here payload: at most 24 bytes (0.0234375 KiB)",
           "infer_instances: region here payload: at most 786456 bytes (768.0234375 KiB)",
           "infer_instances: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "math_calls: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "intrinsic_roles: region here payload: at most 16 bytes (0.015625 KiB)",
+          "math_aliases: region here payload: at most 0 bytes (0 KiB)",
+          "math_aliases: region here payload: at most 8 bytes (0.0078125 KiB)",
           "local_slot: region here payload: at most 0 bytes (0 KiB)",
           "local_expression: region here payload: at most 8 bytes (0.0078125 KiB)",
           "local_step: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -179,7 +181,7 @@
       {
         "title": "program",
         "lines": [
-          "version 3690d4ccce6a15ba505a46f4b9e8cc66",
+          "version 10ec88af60e8d4165bfe7d2e5de19969",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -194,7 +196,7 @@
         ]
       }
     ],
-    "version": "3690d4ccce6a15ba505a46f4b9e8cc66",
+    "version": "10ec88af60e8d4165bfe7d2e5de19969",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 7776,
@@ -218,7 +220,7 @@
       {
         "function": "binding_edges",
         "region": "here",
-        "bytes": 786440
+        "bytes": 1048584
       },
       {
         "function": "binding_edges",
@@ -451,7 +453,17 @@
         "bytes": 8
       },
       {
-        "function": "math_calls",
+        "function": "intrinsic_roles",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "math_aliases",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "math_aliases",
         "region": "here",
         "bytes": 8
       },

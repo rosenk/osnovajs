@@ -1,18 +1,18 @@
-fully-typed 16  result-only 397  unknown 315  total 728
-unknown bodies with multiple statements: 144
+fully-typed 17  result-only 405  unknown 306  total 728
+unknown bodies with multiple statements: 142
 first	only	any	obstacle	examples
-9	9	257	parameter types	animation.js:60 animation.js:57 audio.js:3
-10	7	278	external binding	animation.js:60 animation.js:57 audio.js:39
-148	0	173	locals or mutation	animation.js:1 animation.js:60 animation.js:57
-40	0	165	other call	animation.js:57 audio.js:131 audio.js:134
+9	9	248	parameter types	animation.js:60 animation.js:57 audio.js:3
+10	7	269	external binding	animation.js:60 animation.js:57 audio.js:39
+147	0	171	locals or mutation	animation.js:1 animation.js:60 animation.js:57
 39	0	189	method call	animation.js:60 animation.js:57 audio.js:102
-26	0	109	control flow	animation.js:57 audio.js:102 audio.js:252
+33	0	156	other call	animation.js:57 audio.js:131 audio.js:134
+25	0	108	control flow	animation.js:57 audio.js:102 audio.js:252
 23	0	102	construction	animation.js:60 animation.js:57 audio.js:39
 8	0	87	parameter property	animation.js:57 audio.js:251 audio.js:297
 7	0	63	indexed access	animation.js:57 audio.js:252 audio.js:262
-3	0	90	nested function	animation.js:1 animation.js:57 audio.js:3
+3	0	89	nested function	animation.js:1 animation.js:57 audio.js:3
 2	0	209	other property	animation.js:60 animation.js:57 audio.js:102
-0	0	102	aggregate	animation.js:60 animation.js:57 audio.js:39
+0	0	101	aggregate	animation.js:60 animation.js:57 audio.js:39
 0	0	3	async or generator	main.js:1041 scene.js:29 sky.js:44
 0	0	9	template	bridge.js:304 controls.js:91 controls.js:96
 0	0	6	this property	bike.js:60 bike.js:154 lake.js:127

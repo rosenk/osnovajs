@@ -1,61 +1,61 @@
 expressions positions inferred agree conflict unverified missing both-unknown unmatched ambiguous
-animation.js 1215 699 565 0 134 163 353 10 0
-audio.js 3668 2044 1905 0 139 553 1071 85 0
-bike.js 8469 5409 5220 0 189 1758 1302 106 0
-bridge.js 4821 2561 2490 0 71 1195 1065 52 0
-collectibles.js 5361 2937 2849 0 88 1238 1186 91 0
+animation.js 1215 748 614 0 134 114 353 10 0
+audio.js 3668 2068 1929 0 139 529 1071 85 0
+bike.js 8469 5776 5587 0 189 1391 1302 106 0
+bridge.js 4821 2761 2690 0 71 995 1065 52 0
+collectibles.js 5361 3139 3051 0 88 1036 1186 91 0
 controls.js 1270 632 588 0 44 268 370 29 0
 ferry.js 503 266 265 0 1 78 159 4 0
-finish.js 3237 1954 1846 0 108 741 542 29 0
+finish.js 3237 2001 1893 0 108 694 542 29 0
 lake.js 1132 366 331 0 35 348 418 54 0
-landmarks.js 3807 2319 2238 0 81 904 584 46 0
-landscape.js 4526 2563 2497 0 66 1113 850 37 0
+landmarks.js 3807 2650 2569 0 81 573 584 46 0
+landscape.js 4526 2682 2616 0 66 994 850 37 0
 main.js 5482 2714 2567 0 147 900 1868 164 0
-menus.js 1759 975 967 0 8 301 483 73 0
-post.js 438 196 172 0 24 98 144 12 0
-race.js 2144 1078 877 0 201 358 708 35 0
-records.js 453 239 239 0 0 84 130 0 0
-rider.js 1106 486 467 0 19 288 332 6 0
+menus.js 1759 978 970 0 8 298 483 73 0
+post.js 438 205 181 0 24 89 144 12 0
+race.js 2144 1142 941 0 201 294 708 35 0
+records.js 453 266 266 0 0 57 130 0 0
+rider.js 1106 531 512 0 19 243 332 6 0
 rival.js 652 299 284 0 15 147 206 7 0
-scene.js 2501 1055 999 0 56 766 680 57 0
+scene.js 2501 1063 1007 0 56 758 680 57 0
 sky.js 294 121 106 0 15 52 121 8 0
-terrain.js 10073 5696 5380 0 316 2122 2255 57 0
-vegetation.js 5577 3068 2774 0 294 1293 1216 42 0
-village.js 11425 6846 6120 0 726 1499 3080 180 0
-wildlife.js 9615 5267 4503 0 764 1294 3054 149 0
-three.core.js 108347 37062 35083 0 1979 37699 33586 2 0
-three.module.js 47926 15135 12291 0 2844 7411 25380 0 0
-total 245801 101987 93623 0 8364 62671 81143 1335 0
+terrain.js 10073 6173 5857 0 316 1645 2255 57 0
+vegetation.js 5577 3310 3016 0 294 1051 1216 42 0
+village.js 11425 7167 6436 0 731 1183 3075 180 0
+wildlife.js 9615 5438 4674 0 764 1123 3054 149 0
+three.core.js 108347 39366 37385 0 1981 35397 33584 2 0
+three.module.js 47926 15948 13104 0 2844 6598 25380 0 0
+total 245801 107810 99439 0 8371 56855 81136 1335 0
 missing game array boolean class function null number record string undefined total
-reference 337 201 1248 252 38 4328 430 176 0 7010
-call 261 130 455 48 0 1429 58 82 0 2463
-operator 1 52 1 1 6 1705 3 13 0 1782
-property-name 63 141 115 262 5 788 57 125 1 1557
-binding 76 35 322 121 6 694 62 27 0 1343
+reference 337 201 1248 252 38 2848 430 176 0 5530
+call 261 130 455 48 0 1034 58 82 0 2068
+property-name 63 141 115 262 5 778 57 125 1 1547
+binding 76 35 322 121 6 622 62 27 0 1271
+operator 1 52 1 1 6 1095 3 13 0 1172
 field 55 132 63 12 5 673 44 118 1 1103
-parentheses 9 26 61 18 4 455 5 17 0 595
+parentheses 9 26 61 18 4 354 5 17 0 494
 unmatched 11 84 76 35 2 222 8 41 0 479
 index 79 0 13 0 0 234 25 3 0 354
 new 0 0 325 0 0 0 0 0 0 325
-assignment 6 11 17 16 0 226 3 13 0 292
-other 7 8 43 7 4 118 5 1 0 193
-conditional 4 0 9 0 0 44 0 8 0 65
-subtotal 909 820 2748 772 70 10916 700 624 2 17561
+assignment 6 11 17 16 0 200 3 13 0 266
+other 7 8 43 7 4 112 5 1 0 187
+conditional 4 0 9 0 0 43 0 8 0 64
+subtotal 909 820 2748 772 70 8215 700 624 2 14860
 class names Vector3=782 __class=293 Mesh=285 BufferGeometry=246 Color=179 Group=136 Matrix4=57 MeshLambertMaterial=52 Object3D=52 InstancedMesh=51 Scene=39 Box3=37 ShaderMaterial=33 Float32BufferAttribute=32 BufferAttribute=32 Quaternion=31 Vector4=31 MeshStandardMaterial=30 PerspectiveCamera=26 WebGLRenderTarget=22 CanvasTexture=21 IcosahedronGeometry=19 Texture=18 DirectionalLight=17 Sphere=16 MeshBasicMaterial=16 DataTexture=16 BoxGeometry=12 InstancedBufferGeometry=12 Plane=12 i=12 WebGLRenderer=12 DirectionalLightShadow=12 Euler=11 InstancedInterleavedBuffer=10 MeshDepthMaterial=9 SphereGeometry=8 Frustum=7 InstancedBufferAttribute=6 Vector2=6 Material=6 HemisphereLight=6 Points=4 PlaneGeometry=4 OrthographicCamera=4 FogExp2=4 Camera=4 CatmullRomCurve3=3 InterleavedBufferAttribute=3 Uint32BufferAttribute=3 CylinderGeometry=2 Uint16BufferAttribute=2 Layers=2 TorusGeometry=1 InterleavedBuffer=1 TextureLoader=1
 missing three array boolean class function null number record string undefined total
-reference 1597 267 4707 1168 3 7605 439 412 721 16919
-property-name 560 297 1761 524 63 3230 146 303 3 6887
+reference 1597 267 4707 1168 3 5862 439 412 0 14455
+property-name 560 297 1761 524 63 3230 146 303 1 6885
 field 541 282 1655 65 63 2887 135 229 1 5858
 call 157 247 1652 3 0 1392 22 110 0 3583
-operator 1 195 30 1 0 3278 0 18 0 3523
-binding 265 19 1162 51 0 1100 41 112 0 2750
-assignment 79 69 387 57 2 1725 15 66 22 2422
+operator 1 195 30 1 0 2704 0 18 0 2949
+binding 265 19 1162 51 0 1073 41 112 0 2723
+assignment 79 69 387 57 2 1713 15 66 0 2388
 index 19 1 246 4 0 1000 2 61 0 1333
 new 7 0 1002 0 0 0 0 0 0 1009
-parentheses 0 23 0 3 0 360 1 0 0 387
-other 0 0 156 162 0 9 1 4 0 332
+parentheses 0 23 0 3 0 347 1 0 0 374
+other 0 0 156 162 0 8 1 4 0 331
 conditional 1 2 11 5 0 44 0 7 0 70
 this 0 0 1 6 0 0 28 0 0 35
 unmatched 0 0 0 0 0 2 0 0 0 2
-subtotal 3227 1402 12770 2049 131 22632 830 1322 747 45110
+subtotal 3227 1402 12770 2049 131 20262 830 1322 2 41995
 class names Vector3=3838 Vector2=1155 Matrix4=865 Color=631 BufferGeometry=605 Texture=488 Object3D=370 Vector4=337 Box3=240 Sphere=188 Matrix3=179 InterleavedBuffer=169 Quaternion=159 BufferAttribute=153 PerspectiveCamera=147 Plane=125 Group=120 Material=120 Layers=119 Mesh=115 LoadingManager=111 Camera=110 WebGLRenderTarget=105 Euler=98 WebGLRenderer=94 Curve=86 Ray=83 AnimationClip=80 KeyframeTrack=79 DataTexture=68 Float32BufferAttribute=65 Line=62 PropertyBinding=61 ShaderMaterial=55 FileLoader=55 AudioContext=53 ArrayCamera=51 TextureSource=48 Bone=45 Loader=44 Frustum=42 Path=40 WebXRManager=37 AnimationMixer=36 Box2=36 LineSegments=35 Raycaster=34 AnimationAction=33 RenderTarget=32 DepthTexture=30 LineBasicMaterial=29 SphericalHarmonics3=26 InstancedBufferAttribute=25 Shape=25 Light=25 BatchedMesh=24 SpotLight=23 CompressedTexture=21 DirectionalLight=21 Scene=20 HemisphereLight=19 Triangle=18 Line3=18 LightShadow=18 DataArrayTexture=16 CubeTexture=16 ImageLoader=16 Data3DTexture=15 MeshBasicMaterial=15 OrthographicCamera=15 Audio=15 WebXRController=14 PointLight=13 AudioListener=13 WebXRDepthSensing=12 EventDispatcher=10 InterleavedBufferAttribute=10 Skeleton=10 FrustumArray=10 BooleanKeyframeTrack=10 StringKeyframeTrack=10 SpotLightShadow=10 PointLightShadow=10 DirectionalLightShadow=10 Spherical=9 Cylindrical=9 RawShaderMaterial=9 WebGLShaderCache=9 ExternalTexture=9 Uniform=8 WebGLCubeRenderTarget=8 Sprite=7 OctahedronGeometry=7 Timer=7 BoxGeometry=6 EllipseCurve=6 InstancedMesh=5 MultiDrawRenderList=5 PolyhedronGeometry=5 Interpolant=5 BezierInterpolant=5 MaterialLoader=5 SkinnedMesh=5 WebGLOutput=5 ConeGeometry=4 CurvePath=4 SphereGeometry=4 QuaternionKeyframeTrack=4 UniformsGroup=4 Matrix2=4 PMREMGenerator=4 WebGLShadowMap=4 FogExp2=3 Fog=3 LOD=3 CompressedArrayTexture=3 LineCurve=3 QuadraticBezierCurve=3 CubicBezierCurve=3 SplineCurve=3 PlaneGeometry=3 LinearInterpolant=3 NumberKeyframeTrack=3 BufferGeometryLoader=3 CubeCamera=3 MeshDepthMaterial=3 MeshDistanceMaterial=3 WebGLTextures=3 WebGLClipping=3 CylinderGeometry=2 MeshStandardMaterial=2 ColorKeyframeTrack=2 VectorKeyframeTrack=2 AmbientLight=2 RectAreaLight=2 LightProbe=2 LineLoop=2 Points=2 PropertyMixer=2 StructuredUniform=2 WebGLUniforms=2 WebGLShaderStage=2 WebGLProgram=2 CubeDepthTexture=2 WebGLBufferRenderer=2 WebGLIndexedBufferRenderer=2 SpriteMaterial=1 PointsMaterial=1 VideoTexture=1 CapsuleGeometry=1 CircleGeometry=1 DodecahedronGeometry=1 ExtrudeGeometry=1 IcosahedronGeometry=1 LatheGeometry=1 RingGeometry=1 ShapeGeometry=1 TetrahedronGeometry=1 TorusGeometry=1 TorusKnotGeometry=1 QuadraticBezierCurve3=1 TubeGeometry=1 DiscreteInterpolant=1 CubicInterpolant=1 QuaternionLinearInterpolant=1 HttpError=1 InstancedBufferGeometry=1 Composite=1 SkeletonHelper=1 CameraHelper=1 SingleUniform=1 PureArrayUniform=1

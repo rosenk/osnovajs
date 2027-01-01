@@ -1,21 +1,21 @@
-fully-typed 43  result-only 1323  unknown 1850  total 3216
-unknown bodies with multiple statements: 1278
+fully-typed 44  result-only 1332  unknown 1840  total 3216
+unknown bodies with multiple statements: 1275
 first	only	any	obstacle	examples
 40	40	40	receiver field contract	three.core.js:3096 three.core.js:3113 three.core.js:4061
-31	27	1049	external binding	three.core.js:1843 three.core.js:1871 three.core.js:1886
-13	13	1489	parameter types	three.core.js:1843 three.core.js:1871 three.core.js:1969
+31	27	1039	external binding	three.core.js:1843 three.core.js:1871 three.core.js:1886
+13	13	1480	parameter types	three.core.js:1843 three.core.js:1871 three.core.js:1969
 3	3	3	receiver operator constraints	three.core.js:26597 three.core.js:26609 three.core.js:42472
 1	1	17	receiver value	three.core.js:6211 three.core.js:14634 three.core.js:14686
-787	0	1202	locals or mutation	three.core.js:1886 three.core.js:1969 three.core.js:2631
-398	0	1123	method call	three.core.js:1871 three.core.js:1969 three.core.js:2096
-231	0	638	control flow	three.core.js:1969 three.core.js:2096 three.core.js:2130
-208	0	551	other call	three.core.js:1886 three.core.js:2130 three.core.js:2631
+786	0	1199	locals or mutation	three.core.js:1886 three.core.js:1969 three.core.js:2631
+398	0	1122	method call	three.core.js:1871 three.core.js:1969 three.core.js:2096
+229	0	636	control flow	three.core.js:1969 three.core.js:2096 three.core.js:2130
+201	0	541	other call	three.core.js:1886 three.core.js:2130 three.core.js:2631
 58	0	396	construction	three.core.js:1843 three.core.js:2096 three.core.js:2126
-26	0	1070	other property	three.core.js:1871 three.core.js:1886 three.core.js:1969
+26	0	1069	other property	three.core.js:1871 three.core.js:1886 three.core.js:1969
 21	0	662	parameter property	three.core.js:1969 three.core.js:2631 three.core.js:3240
 15	0	357	indexed access	three.core.js:1843 three.core.js:3421 three.core.js:4289
-7	0	140	nested function	three.core.js:2096 three.core.js:2126 three.core.js:6694
+7	0	139	nested function	three.core.js:2096 three.core.js:2126 three.core.js:6694
 6	0	15	async or generator	three.core.js:3885 three.core.js:4787 three.core.js:6044
 5	0	1131	this property	three.core.js:3073 three.core.js:3102 three.core.js:3119
-0	0	349	aggregate	three.core.js:6115 three.core.js:6694 three.core.js:6963
+0	0	348	aggregate	three.core.js:6115 three.core.js:6694 three.core.js:6963
 0	0	29	template	three.core.js:7790 three.core.js:21615 three.core.js:31235
