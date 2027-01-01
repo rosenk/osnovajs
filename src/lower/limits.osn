@@ -41,10 +41,10 @@ fn clamp_limit(s: []u8, tree: []u8, arm: u64, name_at: u64) -> u64 / {HostIO} {
 
 // Closed Core loops still test the original JS condition on every
 // turn. A false comparison remains false because neither operand changes.
-fn loop_limit(s: []u8, tree: []u8, root: u64, head: u64, step: u64) -> u64 / {HostIO}
+fn loop_limit(s: []u8, tree: []u8, root: u64, head: u64, step: u64, stride: u64) -> u64 / {HostIO}
 where tree.len <= 65536 {
     let first = subtree(tree,root);
-    if head >= 4096 or head != first +% 4 or first >= head or step != head + 4 or
+    if head >= 4096 or head != first +% 4 or first >= head or subtree(tree,step) != head + 3 or
         peek(tree,first * 16) != 8u8 or peek(tree,(first + 1) * 16) != 9u8 or
         peek(tree,(first + 2) * 16) != 24u8 or peek(tree,(first + 3) * 16) != 23u8 or
         not equal(scalar_op(s,node_start(tree,first + 3),node_start(tree,first)),"let") or
@@ -79,8 +79,14 @@ where tree.len <= 65536 {
         if allowed < 4096 and j > root and subtree(tree,j) <= root and k != 1u8 { return 0; }
         if (k == 27u8 or k == 30u8) and j != step and j != allowed {
             let name_at = subtree(tree,j);
-            if same_key(s,tree,name_at,head) or same_key(s,tree,name_at,rhs) { return 0; }
+            if j > step and j < root and same_key(s,tree,name_at,head) or same_key(s,tree,name_at,rhs) { return 0; }
         }
     }
-    limit
+    if limit > 0 and limit <= 65536 and stride > 0 and stride <= 65536 {
+        let end = if equal(op,"<") { limit - 1 } else { limit };
+        let start = u64(from);
+        if end <= start { return 1; }
+        return (end - start + stride - 1) / stride;
+    }
+    0
 }

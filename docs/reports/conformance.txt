@@ -14,25 +14,25 @@ aspect examples passed failed unsupported
 13-ownership 9 0 5 4
 14-budget 2 0 0 2
 15-dynamic 8 4 2 2
-16-input 20 10 2 8
+16-input 20 11 1 8
 17-math 11 4 0 7
-18-vectors 10 4 0 6
+18-vectors 10 5 0 5
 19-text 10 0 2 8
-20-collections 15 0 2 13
+20-collections 15 1 1 13
 21-simulation 8 2 0 6
 22-patterns 10 1 1 8
-total 204 79 28 97
-runtime 98 22 7 69
+total 204 82 26 96
+runtime 98 25 5 68
 open 0 0 0 0
-decided 204 79 28 97
+decided 204 82 26 96
 failures by first mismatch
 0 wrong output
-19 wrong tool
+17 wrong tool
 7 wrong code
 2 wrong location
 unsupported by diagnostic
 54 method call
-12 indexed read
+11 indexed read
 4 function call
 4 import declaration
 3 destructuring
@@ -52,7 +52,7 @@ unsupported by diagnostic
 1 unexpected token in closed function or console.log(...)
 runtime unsupported by diagnostic
 46 method call
-11 indexed read
+10 indexed read
 3 while statement
 2 class declaration
 2 destructuring
@@ -132,7 +132,6 @@ unsupported 16-input/try-catch.mjs — osnovajs unsupported at tests/conformance
 unsupported 16-input/two-classes.mjs — osnovajs unsupported at tests/conformance/16-input/two-classes.mjs:8 — class declaration
 unsupported 16-input/typed-array.mjs — osnovajs unsupported at tests/conformance/16-input/typed-array.mjs:8 — method call
 failed 16-input/unbounded-array.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/16-input/unbounded-array.mjs:7 — method call
-failed 16-input/unchecked-index.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/16-input/unchecked-index.mjs:5 — indexed read
 unsupported 17-math/exponent-and-logarithm.mjs — osnovajs unsupported at tests/conformance/17-math/exponent-and-logarithm.mjs:10 — method call
 unsupported 17-math/integer-conversions.mjs — osnovajs unsupported at tests/conformance/17-math/integer-conversions.mjs:16 — method call
 unsupported 17-math/inverse-trigonometry.mjs — osnovajs unsupported at tests/conformance/17-math/inverse-trigonometry.mjs:11 — method call
@@ -142,7 +141,6 @@ unsupported 17-math/text-to-number.mjs — osnovajs unsupported at tests/conform
 unsupported 17-math/trigonometry.mjs — osnovajs unsupported at tests/conformance/17-math/trigonometry.mjs:10 — method call
 unsupported 18-vectors/bounding-box.mjs — osnovajs unsupported at tests/conformance/18-vectors/bounding-box.mjs:15 — method call
 unsupported 18-vectors/colour-to-hex.mjs — osnovajs unsupported at tests/conformance/18-vectors/colour-to-hex.mjs:10 — method call
-unsupported 18-vectors/float32-positions.mjs — osnovajs unsupported at tests/conformance/18-vectors/float32-positions.mjs:8 — indexed read
 unsupported 18-vectors/matrix-product.mjs — osnovajs unsupported at tests/conformance/18-vectors/matrix-product.mjs:9 — indexed read
 unsupported 18-vectors/matrix-times-vector.mjs — osnovajs unsupported at tests/conformance/18-vectors/matrix-times-vector.mjs:10 — method call
 unsupported 18-vectors/quaternion-rotation.mjs — osnovajs unsupported at tests/conformance/18-vectors/quaternion-rotation.mjs:11 — method call
@@ -162,7 +160,6 @@ unsupported 20-collections/binary-search.mjs — osnovajs unsupported at tests/c
 unsupported 20-collections/filter-map-reduce.mjs — osnovajs unsupported at tests/conformance/20-collections/filter-map-reduce.mjs:15 — method call
 unsupported 20-collections/fixed-keys-chosen-by-text.mjs — osnovajs unsupported at tests/conformance/20-collections/fixed-keys-chosen-by-text.mjs:9 — switch statement
 unsupported 20-collections/grid.mjs — osnovajs unsupported at tests/conformance/20-collections/grid.mjs:9 — method call
-failed 20-collections/index-from-division.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/20-collections/index-from-division.mjs:5 — indexed read
 unsupported 20-collections/map-with-checked-key.mjs — osnovajs unsupported at tests/conformance/20-collections/map-with-checked-key.mjs:14 — method call
 unsupported 20-collections/queue-drained-by-time.mjs — osnovajs unsupported at tests/conformance/20-collections/queue-drained-by-time.mjs:16 — destructuring
 unsupported 20-collections/remove-at-checked-index.mjs — osnovajs unsupported at tests/conformance/20-collections/remove-at-checked-index.mjs:9 — method call

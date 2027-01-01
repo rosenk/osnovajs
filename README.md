@@ -51,8 +51,16 @@ Straight-line code can reassign initialized `let` bindings and existing
 fields of plain object literals. Aliases share updates. Numeric assignments
 support `+=`, `-=`, `*=` and `/=` as standalone statements.
 
+Programs with command-line input can allocate dense numeric array literals
+and zero-filled `Float32Array` instances with a literal length up to 65536.
+They support `.length`, indexed reads and standalone indexed assignments.
+A binary32 store rounds before the next read. Zero-based counted loops
+can index these arrays with their counter, including a positive literal
+stride. Core checks array bounds at the original JavaScript access.
+Run `python3 tests/runtime_arrays.py` for the supported and rejected cases.
+
 Runtime control flow supports blocks, `if` with optional `else`, `while`
-and `for` with a postfix increment. Numeric and boolean mutable bindings
+and `for` with a postfix increment or a positive integer literal step (`i += 3`). Numeric and boolean mutable bindings
 in control flow use Core cells. The loop tests its condition every turn
 and performs the increment after the body. Counted loops with a proven
 literal or clamped upper bound use a finite Core range. Other loops

@@ -1,0 +1,40 @@
+use numbers { byte }
+use osnc { integer_atom, word }
+
+// Fixed numeric storage. JS evaluates arithmetic in binary64, including
+// values read back from binary32 storage.
+fn array_new(mut buf: []u8, at: u64, id: u64, region_id: u64, size: u64, wide: bool) -> u64 {
+    let mut p = io_var(mut buf,at,1,id);
+    p = byte(mut buf,p,13);
+    p = io_var(mut buf,p,0,region_id);
+    p = integer_atom(mut buf,p,size,64);
+    p = byte(mut buf,p,3);
+    p = word(mut buf,p,0);
+    byte(mut buf,p,if wide { 1u8 } else { 0u8 })
+}
+
+fn array_round(mut buf: []u8, at: u64, id: u64, source: u64, wide: bool) -> u64 {
+    let mut p = io_var(mut buf,at,1,id);
+    p = byte(mut buf,p,5);
+    p = byte(mut buf,p,0);
+    p = byte(mut buf,p,if wide { 1u8 } else { 0u8 });
+    io_var(mut buf,p,0,source)
+}
+
+fn array_index(mut buf: []u8, at: u64, id: u64, source: u64) -> u64 {
+    let mut p = io_var(mut buf,at,1,id);
+    p = byte(mut buf,p,4);
+    p = io_var(mut buf,p,0,source);
+    p = byte(mut buf,p,64);
+    p = byte(mut buf,p,0);
+    byte(mut buf,p,0)
+}
+
+fn array_access(mut buf: []u8, at: u64, id: u64, arr: u64, index: u64, constant: bool, write: bool, value: u64) -> u64 {
+    let mut p = io_var(mut buf,at,1,id);
+    p = io_var(mut buf,p,if write { 17u8 } else { 16u8 },arr);
+    if constant { p = integer_atom(mut buf,p,index,64); }
+    else { p = io_var(mut buf,p,0,index); }
+    if write { p = io_var(mut buf,p,0,value); }
+    p
+}
