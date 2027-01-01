@@ -34,6 +34,8 @@ where tree.len <= 4194304, args.len == 65536, returns.len == 65536, constants.le
                     let t = classify(s,tree,types,i);
                     types[i] = t;
                     if roles[i] == 31u8 { types[i] = 31u8; }
+                    else if roles[i] == 30u8 { types[i] = 30u8; }
+                    else if roles[i] == 32u8 { types[i] = 1u8; }
                     else if tree[at] == 17u8 and t == 7u8 {
                         let outcome = local_body(s,tree,mut types,i,0,0);
                         types[i] = outcome;
@@ -136,6 +138,8 @@ where tree.len <= 4194304, blocked.len == 65536, sources.len == 65536 {
     let n = tree.len / 16;
     let mut safe = true;
     let mut boundary = n -% 1;
+    let mut declarator = 262144;
+    let mut immutable = false;
     for block in 0..(n + 63) / 64 {
         pause();
         for j in 0..64 {
@@ -147,27 +151,19 @@ where tree.len <= 4194304, blocked.len == 65536, sources.len == 65536 {
                     if i + 1 == boundary {
                         boundary = little_u32(tree,at + 12);
                         if k == 33u8 { roles[i] = 20u8; }
-                        // An immutable module binding can feed any read if
-                        // no other declaration can shadow it in this module.
-                        if k == 23u8 and i >= 3 and boundary < i and peek(tree,(i - 1) * 16) == 24u8 and
-                            subtree(tree,i - 1) == boundary and subtree(tree,i - 2) == boundary + 1 and
-                            peek(tree,boundary * 16) == 8u8 {
-                            let a = node_start(tree,i);
-                            let name = spelling(s,tree,boundary);
-                            if name.len > 0 and name.len <= 64 and a <= s.len and 5 <= s.len - a and equal(s[a..a + 5],"const") {
-                                sources[bucket(name)] = i - 1;
-                            }
-                        }
-                        // A single const declarator owns the binding immediately
-                        // before the anonymous function's parameter subtree.
-                        if k == 23u8 and i >= 2 and at >= 32 and tree[at - 16] == 24u8 and
-                            (tree[at - 32] == 33u8 or tree[at - 32] == 37u8) and
-                            boundary < i and subtree(tree,i - 1) == boundary and
-                            subtree(tree,i - 2) == boundary + 1 and peek(tree,boundary * 16) == 8u8 {
-                            let a = little_u32(tree,at + 4);
-                            if a <= s.len and 5 <= s.len - a and equal(s[a..a + 5],"const") {
-                                roles[i - 2] = 21u8;
-                            }
+                        declarator = if k == 23u8 { i } else { 262144 };
+                        let a = node_start(tree,i);
+                        immutable = k == 23u8 and a <= s.len and 5 <= s.len - a and equal(s[a..a + 5],"const");
+                    } else if i + 1 == declarator and i > 0 and k == 24u8 {
+                        let id = subtree(tree,i);
+                        declarator = id;
+                        if id < i and subtree(tree,i - 1) == id + 1 and peek(tree,id * 16) == 8u8 {
+                            let name = spelling(s,tree,id);
+                            if immutable and name.len > 0 and name.len <= 64 { sources[bucket(name)] = i; }
+                            // Every reference must be a direct call. Reassignment,
+                            // escape and shadowing therefore bar mutable bindings.
+                            let initializer = peek(tree,(i - 1) * 16);
+                            if initializer == 33u8 or initializer == 37u8 { roles[i - 1] = 21u8; }
                         }
                     }
                     if k == 12u8 { call_edge(tree,types,mut roles,i); }
@@ -272,6 +268,7 @@ where tree.len <= 4194304 {
     let mut exits = [262144]0u8;
     let mut roles = [262144]0u8;
     mark_arrays(s,tree,mut roles);
+    math_calls(s,tree,mut roles);
     let mut blocked = [65536]0u8;
     let mut sources = [65536]0;
     let mut constants = [65536]0u8;
@@ -327,4 +324,5 @@ where tree.len <= 4194304 {
             }
         }
     }
+    if safe and not active { parameter_facts(s,tree,mut types,roles,blocked,mut incoming); }
 }

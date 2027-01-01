@@ -1,0 +1,88 @@
+use std/host { HostIO, pause }
+
+// Meet each argument position separately for the inventory. Four bits
+// store one category. A zero word has no calls, 15 is an unknown slot.
+// The body solver still requires compatible shapes before reading fields.
+fn merge_positions(tree: []u8, types: []u8, call: u64, previous: u64) -> u64 {
+    let first = subtree(tree,call);
+    if first >= call or call >= 262144 or call == first + 1 { return 15; }
+    let mut cursor = call;
+    let mut packed = 0;
+    let mut valid = true;
+    for j in 0..16 {
+        let i = cursor -% 1;
+        if i > first and i < call {
+            let k = peek(tree,i * 16);
+            if k == 63u8 { valid = false; }
+            let t = operand(k,peek(types,i));
+            let slot = if scalar(t) { u64(t) } else if t == 23u8 { 6 } else if t == 24u8 { 7 } else { 15 };
+            packed = packed *% 16 +% slot;
+            cursor = subtree(tree,i);
+        }
+    }
+    if not valid or cursor != first + 1 { return 15; }
+    if previous == 0 { return packed; }
+    let mut a = previous;
+    let mut b = packed;
+    let mut result = 0;
+    let mut scale = 1;
+    for j in 0..16 {
+        if a == 0 and b != 0 or a != 0 and b == 0 { valid = false; }
+        let slot = if a % 16 == b % 16 { a % 16 } else { 15 };
+        result = result +% scale *% slot;
+        a = a / 16;
+        b = b / 16;
+        scale = scale *% 16;
+    }
+    if valid { result } else { 15 }
+}
+
+fn parameter_facts(s: []u8, tree: []u8, mut types: []u8, roles: []u8, blocked: []u8, mut slots: []u64) -> unit / {HostIO}
+where tree.len <= 4194304, slots.len == 65536 {
+    let n = tree.len / 16;
+    for phase in 0..2 {
+        for block in 0..(n + 15) / 16 {
+            pause();
+            for j in 0..16 {
+                let i = block *% 16 +% j;
+                let role = peek(roles,i);
+                if i < n and i < 262144 and (phase == 0 and role == 2u8 or phase == 1 and (role == 20u8 or role == 21u8)) {
+                    let offset = if role == 21u8 { 1 } else { 0 };
+                    let id = subtree(tree,i) -% offset;
+                    let label = spelling(s,tree,id);
+                    if id < i and label.len > 0 and label.len <= 64 {
+                        let h = bucket(label);
+                        if phase == 0 {
+                            let next = merge_positions(tree,types,i,slots[h]);
+                            slots[h] = next;
+                        } else if peek(blocked,h) == 0u8 and slots[h] != 0 and slots[h] != 15 {
+                            let params = subtree(tree,i -% 1) -% 1;
+                            let mut word = slots[h];
+                            let mut end = id + 1;
+                            let mut valid = params < i and subtree(tree,params) == end and peek(tree,params *% 16) == 19u8;
+                            for p in 0..16 {
+                                if word != 0 {
+                                    let cursor = id + 1 + p * 2;
+                                    if peek(tree,cursor * 16) != 8u8 or peek(tree,cursor * 16 + 16) != 22u8 { valid = false; }
+                                    end = cursor + 2;
+                                    word = word / 16;
+                                }
+                            }
+                            if valid and end == params {
+                                word = slots[h];
+                                for p in 0..16 {
+                                    let formal = id + 2 + p * 2;
+                                    let t = u8(word % 16);
+                                    if formal < types.len and t > 0u8 and t <= 7u8 {
+                                        types[formal] = if t <= 5u8 { t } else { t +% 17u8 };
+                                    }
+                                    word = word / 16;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

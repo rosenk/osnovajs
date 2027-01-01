@@ -155,7 +155,7 @@ where tree.len <= 4194304 {
     let mut results = [262144]0u8;
     solve_constraints(data,tree,mut types,mut results,file,table);
     if report {
-        report_types(file,data,tree,types,results);
+        report_types(file,data,tree,types,results,table.len > 1);
         return false;
     }
     export_constraints(data,tree,file,mut table,results)

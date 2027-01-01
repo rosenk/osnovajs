@@ -109,7 +109,7 @@ for (const file of files) {
   const rows = inventory.get(file);
   const edits = [];
   for (const row of rows) {
-    const [, a, b, ours] = row.split("\t");
+    const [, a, b, ours, detail, ...facts] = row.split("\t");
     const n = spans.get(+b);
     if (
       !n ||
@@ -127,7 +127,18 @@ for (const file of files) {
       p.name.getText(src),
       kind(checker.getTypeAtLocation(p)),
     ]);
+    const inferred = n.parameters.map(() => "unknown");
+    for (const fact of facts) {
+      const [pos, type] = fact.split("=");
+      const index = n.parameters.findIndex(
+        (p) => ts.isIdentifier(p.name) && offsets[p.name.getStart(src)] === +pos,
+      );
+      if (index < 0 || !type || inferred[index] !== "unknown") throw Error(row);
+      inferred[index] = type;
+    }
     functions.push({
+      inferred,
+      detail,
       name,
       a: +a,
       b: +b,
@@ -308,7 +319,7 @@ function report(values) {
   fs.writeFileSync(out + "/comparison.json", JSON.stringify(results));
   console.log("expressions", expressions);
   console.log(
-    "source functions agree conflict missing no-reference observed-params total-params",
+    "source functions agree conflict missing no-reference observed-params total-params inferred-all inferred-observed param-agree param-conflict",
   );
   for (const name of ["game", "three.core.js", "three.module.js", "total"]) {
     const rows = results.filter(
@@ -317,15 +328,59 @@ function report(values) {
         (name === "game" ? !f.name.startsWith("three.") : name === f.name),
     );
     const args = rows.flatMap((f) => f.arguments);
+    const evidence = rows.flatMap((f) =>
+      f.arguments.map((values, j) => ({
+        type: f.inferred[j],
+        kinds: [...new Set(values.filter((x) => x !== "?").map((x) => x.split(":")[0]))],
+      })),
+    );
+    const observed = evidence.filter((e) => e.kinds.length);
+    const compared = observed.filter((e) => e.type !== "unknown");
+    const agree = compared.filter((e) => e.kinds.every((k) => k === e.type));
     console.log(
       name,
       rows.length,
       ...["agree", "conflict", "missing", "no reference"].map(
         (s) => rows.filter((r) => r.status === s).length,
       ),
-      args.filter((x) => x.length).length,
+      observed.length,
       args.length,
+      evidence.filter((e) => e.type !== "unknown").length,
+      compared.length,
+      agree.length,
+      compared.length - agree.length,
     );
+  }
+  for (const r of results) {
+    r.inferred.forEach((type, j) => {
+      const kinds = r.arguments[j].filter((x) => x !== "?").map((x) => x.split(":")[0]);
+      if (type !== "unknown" && kinds.some((x) => x !== type))
+        console.log("parameter conflict", r.name, r.a, r.params[j][0], type, kinds);
+    });
+  }
+  const baseline = process.argv.find((arg) => arg.startsWith("--baseline="));
+  if (baseline && Object.keys(values).length) {
+    const key = (f) => [f.name, f.a, f.b].join(":");
+    const current = new Map(results.map((f) => [key(f), f]));
+    const cohort = JSON.parse(fs.readFileSync(baseline.slice(11), "utf8"))
+      .filter((f) => !f.name.startsWith("three.") && f.ours === "unknown" &&
+        f.params.length && f.arguments.every((xs) => xs.filter((x) => x !== "?").length === 1))
+      .map((f) => {
+        if (!current.has(key(f))) throw Error("missing baseline function " + key(f));
+        return current.get(key(f));
+      });
+    const reasons = new Map();
+    for (const f of cohort) {
+      if (f.detail === "fully-typed") continue;
+      const reason = f.detail === "result-only" && f.inferred.includes("unknown")
+        ? "result only, unresolved parameters" : f.detail;
+      reasons.set(reason, (reasons.get(reason) || 0) + 1);
+    }
+    console.log("baseline game functions", cohort.length,
+      "fully-typed", cohort.filter((f) => f.detail === "fully-typed").length,
+      "known result", cohort.filter((f) => f.ours !== "unknown").length);
+    for (const [reason, count] of [...reasons].sort((a,b) => b[1] - a[1]).slice(0, 3))
+      console.log(count, reason);
   }
   for (const r of results.filter((r) => r.status === "conflict"))
     console.log(r.name, r.a, r.b, r.ours, r.reference, r.observed);

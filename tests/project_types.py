@@ -57,3 +57,24 @@ with tempfile.TemporaryDirectory() as d:
         assert project(order) == {"pair.js": ["unknown", "boolean"], "consumer.js": ["boolean"]}
     assert project([paths[2]]) == {"c.js": ["unknown"]}
 print("Named imports, aliases, cycles, mutation, shadowing and order passed")
+
+with tempfile.TemporaryDirectory() as d:
+    path = Path(d) / "params.js"
+    for calls, expected in [
+        ("f(1, external); f(2, false);", ["11=number"]),
+        ("f(2, false); f(1, external);", ["11=number"]),
+        ("f(2, false); f('s', true);", ["14=boolean"]),
+        ("f(2, false); f('s', 4);", []),
+        ("f(2, false); f(1);", []),
+        ("f(2, false); consume(f);", []),
+        ("f(2, false); f = other;", []),
+        ("f(2, false); f(...args);", []),
+        ("f(2, false); export {f};", []),
+        ("f([2], {x: 1});", ["11=array", "14=record"]),
+    ]:
+        path.write_text("function f(x, y) { return x; } " + calls)
+        row = subprocess.check_output(
+            ["target/osnovajs", "--project-types", path], text=True
+        ).splitlines()[0].split("\t")
+        assert row[5:] == expected, (calls, row)
+print("Independent parameter positions, escape, arity and spread checks passed")

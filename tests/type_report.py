@@ -57,6 +57,20 @@ with tempfile.TemporaryDirectory() as directory:
     assert [r[3] for r in read(case)] == [
         "unknown", "unknown", "string", "record", "array", "unknown", "number", "unknown"
     ], read(case)
+    for setup, call, expected in [
+        ("", "f(1)", "number"),
+        ("var Math = other;", "f(1)", "unknown"),
+        ("", "f(1); Math.min = custom", "unknown"),
+        ("", "f(1); const m = Math", "unknown"),
+        ("", "f(1); Math[key] = custom", "unknown"),
+        ("", "f(1); f = other", "number"),
+        ("", "f(1); consume(f)", "number"),
+        ("", "f(1); f('str')", "number"),
+    ]:
+        case.write_text(setup + "var a = 1, f = x => Math.min(1, Math.max(x, 0)); " + call + ";")
+        row = read(case)[0]
+        assert row[3] == expected, (setup, call, row)
+        assert (row[4] == "fully-typed") == (not setup and call == "f(1)"), row
     identity = "function f(x) { return x; } "
     for calls, expected in [
         ("f(1); f(2 + 3);", "number"),
@@ -228,7 +242,7 @@ assert [r[3] for r in arrows] == [
     *["number"] * 4,
     "string",
     "undefined",
-    *["unknown"] * 9,
+    "unknown", "number", *["unknown"] * 7,
 ], arrows
 assert arrows[6][-1] == "parameter types need direct call analysis"
 assert arrows[8][-1] == arrows[9][-1] == "ambiguous binding or incompatible uses"

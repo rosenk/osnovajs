@@ -165,7 +165,7 @@ where tree.len <= 4194304 {
     let unused = visit_module(file,s,tree,mut empty,true);
 }
 
-fn report_types(file: []u8, s: []u8, tree: []u8, types: []u8, results: []u8) -> unit / {HostIO}
+fn report_types(file: []u8, s: []u8, tree: []u8, types: []u8, results: []u8, project: bool) -> unit / {HostIO}
 where tree.len <= 4194304, results.len == 262144 {
     let mut total = 0;
     let mut full = 0;
@@ -208,6 +208,7 @@ where tree.len <= 4194304, results.len == 262144 {
                                 print_text(field);
                             }
                         }
+                        if project and i > 0 { report_parameters(tree,types,i - 1); }
                         print_text("\n");
                         unresolved_end = i +% 1;
                     } else if k != 17u8 and k != 23u8 and k != 24u8 and k != 25u8 and
@@ -225,4 +226,23 @@ where tree.len <= 4194304, results.len == 262144 {
     print_text("\ttotal\t");
     report_number(total);
     print_text("\n");
+}
+
+// Emit only proven positions. Source byte offsets keep destructuring,
+// defaults and unobserved parameters from shifting the remaining entries.
+fn report_parameters(tree: []u8, types: []u8, body: u64) -> unit / {HostIO} {
+    let params = subtree(tree,body) -% 1;
+    if params >= 262144 or peek(tree,params * 16) != 19u8 { return (); }
+    let first = subtree(tree,params);
+    if first >= params or params - first > 32 { return (); }
+    pause();
+    for j in first..params {
+        if j < types.len and peek(tree,j * 16) == 22u8 and known_kind(types[j]) and
+            subtree(tree,j) == j -% 1 and peek(tree,j * 16 -% 16) == 8u8 {
+            print_text("\t");
+            report_number(node_start(tree,j -% 1));
+            print_text("=");
+            print_text(type_name(types[j]));
+        }
+    }
 }

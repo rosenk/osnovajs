@@ -337,7 +337,12 @@ The compiler does not resolve packages or follow imports on disk.
 
 Each tab-separated row gives the source path, start and exclusive end
 byte offsets, return type and classification. An unknown result has a
-diagnostic in the last column. A known result is marked `fully-typed`
+diagnostic in column five. Project mode appends one `offset=kind` column
+for each inferred simple parameter, using the UTF-8 start of its name.
+Missing positions remain unknown. For example, calls `f(1, false)` and
+`f("x", true)` agree on a boolean second parameter. This agreement is
+useful even when the first parameter prevents full body analysis.
+A known result is marked `fully-typed`
 only when the parameters, local bindings and body operands have type
 evidence. The conservative scan can leave nested scopes, calls and control
 flow in `result-only` even when their return types are known. The summary
@@ -347,7 +352,7 @@ authorizes code generation.
 
 This conservative inventory
 handles closed scalar expressions and empty bodies. It also checks
-module-local function declarations and single `const` bindings of arrows
+module-local function declarations and top-level variable bindings of arrows
 or anonymous function expressions with up to 16 simple parameters.
 Expression-bodied arrows return the expression. A block that reaches
 its end returns `undefined`. Exported bindings cannot rely on local calls.
@@ -395,16 +400,23 @@ immediate `return f(binding)` when these are the only two statements.
 The callee must satisfy the same direct-call constraints. See
 `tests/record_shapes.js` and `tests/record_bindings.js` for examples.
 
-For direct scalar argument inference, every use of a name must be a direct call
+For scalar body analysis, every use of a name must be a direct call
 with the same arity and the same scalar type at each position. The
 inventory propagates local arguments and return types through calls in
 either declaration order. It stops when the index and known results stop
 changing, with a limit of 129 passes including the first scan. Unknown
 arguments, recursive cycles without evidence and longer chains may leave
 the result unknown. Exports, escaping references, duplicate
-bindings, hash collisions, mixed arguments and unsupported bodies prevent
-direct argument inference. The index has 65536 slots and compares up to 64 bytes
+bindings, hash collisions and reassignment disable direct argument inference.
+The project inventory checks argument positions independently when the
+callers agree on arity and use no spread arguments. The index has 65536 slots and compares up to 64 bytes
 per name. A reference to `eval` disables this inference for the module.
+The inventory assumes standard, unmodified JavaScript intrinsics.
+Recognized direct calls such as `Math.min` and `Math.exp` return a Number
+on normal completion. Shadowing, writes to these methods or unrecognized
+uses of the Math object disable this inference for the module. Imported
+code is assumed to respect this contract. No Math call is evaluated here.
+
 Some operators determine a result type on normal completion even with
 an unresolved operand. For example, `"item: " + render()` returns a
 string if it completes. A comparison or logical negation yields a
@@ -509,8 +521,13 @@ The test writes expression triples (UTF-8 start, exclusive end, type)
 and a function inventory under `target/type-reference/`. The comparison
 joins each emitted function span to a TypeScript signature. Methods may
 start at the opening parenthesis. Any unmatched span fails the test.
-The comparison unit is a function result because `--project-types` currently
-reports neither expression types nor individual parameter types.
+The report separates function results from parameter evidence.
+`inferred-all` counts all statically inferred parameters. `inferred-observed`
+counts those also sampled by the browser. The last two columns partition
+that intersection by agreement with every observed category. To track
+previously unresolved game functions with a single observed kind for
+each parameter, pass `--baseline=PATH` with a saved comparison.json from
+an earlier observation of the same sources.
 
 An agreement requires the inferred result to match every known
 reference kind. Array and record comparisons use the outer category only. A conflict requires a known result and a different

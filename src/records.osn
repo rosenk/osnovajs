@@ -282,5 +282,10 @@ where tree.len <= 4194304 {
         }
     }
     if not valid or arg >= 562949953421312 and cursor != first +% 1 { return 6u8; }
+    for j in 0..count {
+        let formal = id +% j *% 2 +% 1;
+        let root = roots[j];
+        if formal < types.len and root < types.len and known_kind(types[root]) { types[formal] = types[root]; }
+    }
     record_result(s,tree,mut types,body,id,roots[0..count])
 }
