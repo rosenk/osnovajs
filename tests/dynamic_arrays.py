@@ -70,3 +70,30 @@ check("n++;console.log(n);", {"2": "3\n"})
 check("let s=0;for(let i=2;i<3;i++)s+=Number(process.argv[i]);console.log(s);", {"4": "4\n"})
 check("let s=0;for(let i=1;i<3;i++)s+=Number(process.argv[i]);console.log(s);", reject="frontend")
 print("Dynamic lengths, push loops, guarded reads and reductions passed")
+
+check("""
+function read(x) {
+  if (!(x >= 0)) x = 0;
+  let i = Math.floor(x);
+  if (i > 2) i = 2;
+  return xs[i + 1];
+}
+const xs = [1,2,3,4];
+console.log(read(n));
+console.log(n);
+""", {"-1": "2\n-1\n", "1.5": "3\n1.5\n", "100": "4\n100\n"})
+check("""
+const xs = [1,2,3,4];
+if (!(n >= 0)) n = 0;
+let i = Math.floor(n);
+if (i > 2) i = 2;
+console.log(xs[i + 2]);
+""", reject="A4")
+check("""
+let score;
+console.log(score ?? 7);
+if (n >= 0) score = n;
+console.log(score ?? 7);
+""", {"0": "7\n0\n", "-1": "7\n7\n", "10": "7\n10\n"})
+print("Optional numbers, local parameter writes and clamped offsets passed")
+check("function get(){return xs[0];}console.log(get());const xs=[n];", reject="frontend")

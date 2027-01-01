@@ -1,0 +1,44 @@
+use fold { scalar_op }
+use lexer { equal }
+use numbers { byte, peek }
+use syntax { node_start, subtree, same_key }
+use osnc { word }
+use std/host { HostIO, pause }
+
+fn written_parameter(s: []u8, tree: []u8, param: u64, method: u64) -> bool / {HostIO} {
+    if param >= method or method >= 4096 { return false; }
+    for j in param..method {
+        pause();
+        if peek(tree,j * 16) == 27u8 and same_key(s,tree,param,subtree(tree,j)) { return true; }
+    }
+    false
+}
+
+// A numeric slot alone cannot distinguish undefined from any JS
+// number. Keep a second cell for the presence bit.
+fn optional_cells(mut buf: []u8, at: u64, id: u64, region_id: u64, file: u64, row: u64, col: u64) -> u64 {
+    let mut p = io_var(mut buf,at,1,id +% 4096);
+    p = byte(mut buf,p,12);
+    p = io_var(mut buf,p,0,region_id);
+    p = byte(mut buf,p,4);
+    p = byte(mut buf,p,0);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_var(mut buf,p,1,id);
+    p = byte(mut buf,p,12);
+    p = io_var(mut buf,p,0,region_id);
+    p = byte(mut buf,p,3);
+    p = word(mut buf,p,0);
+    byte(mut buf,p,1)
+}
+
+fn top_constant(s: []u8, tree: []u8, first: u64, root: u64) -> bool / {HostIO}
+where tree.len <= 65536 {
+    let n = tree.len / 16;
+    if root >= n or peek(tree,root * 16) != 23u8 or subtree(tree,root) != first or
+        not equal(scalar_op(s,node_start(tree,root),node_start(tree,first)),"const") { return false; }
+    for j in root + 1..n {
+        pause();
+        if subtree(tree,j) <= root and peek(tree,j * 16) != 1u8 { return false; }
+    }
+    true
+}

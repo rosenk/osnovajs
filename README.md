@@ -70,6 +70,9 @@ raises `InputError::TypeError`.
 Straight-line code can reassign initialized `let` bindings and existing
 fields of plain object literals. Aliases share updates. Numeric assignments
 support `+=`, `-=`, `*=` and `/=` as standalone statements.
+A numeric `let` without an initializer can be read with `??` and a simple
+numeric fallback. A separate presence bit preserves zero and NaN.
+Assignments to numeric function parameters update local copies.
 
 Programs with command-line input can allocate dense numeric array literals
 and `Float32Array` instances from a numeric literal array or a literal length up to 65536.
@@ -78,7 +81,11 @@ A binary32 store rounds before the next read. Zero-based counted loops
 can index these arrays with their counter, including a positive literal
 stride. Nested counters support row-major indexing with a positive integer
 literal width (for example `i * 3 + j`). Core checks array bounds at the
-original JavaScript access.
+original JavaScript access. For lookup tables, a nonnegative guard that
+excludes NaN, followed by `Math.floor` and an upper clamp, can prove an
+index range. Literal positive offsets are checked against the same array
+length. A top-level function can read a global numeric array constant
+declared after the function if the array is initialized before the call.
 `Float32Array.fill(value)` rounds once and fills the whole array.
 A directly preceding guard of the form
 `if (!(Number.isInteger(n) && n >= 0 && n <= 64)) n = 64;` can establish

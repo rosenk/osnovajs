@@ -81,6 +81,7 @@
           "index_guard: region here payload: at most 0 bytes (0 KiB)",
           "argument_loop: region here payload: at most 8 bytes (0.0078125 KiB)",
           "while_limit: region here payload: at most 0 bytes (0 KiB)",
+          "floor_limit: region here payload: at most 0 bytes (0 KiB)",
           "push_loop: region here payload: at most 0 bytes (0 KiB)",
           "last_guard: region here payload: at most 0 bytes (0 KiB)",
           "io_call: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -112,6 +113,7 @@
           "method_fields: region here payload: at most 8 bytes (0.0078125 KiB)",
           "method_fields: region here payload: at most 8 bytes (0.0078125 KiB)",
           "method_call: region here payload: at most 16 bytes (0.015625 KiB)",
+          "optional_cells: region here payload: at most 8 bytes (0.0078125 KiB)",
           "list_binding: region here payload: at most 0 bytes (0 KiB)",
           "list_item: region here payload: at most 8 bytes (0.0078125 KiB)",
           "loop_body: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -274,7 +276,7 @@
       {
         "title": "program",
         "lines": [
-          "version 0e9734321e16ffe87cc7914b031206b9",
+          "version 21fec02187147c44e2bb7e27ea087114",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -289,7 +291,7 @@
         ]
       }
     ],
-    "version": "0e9734321e16ffe87cc7914b031206b9",
+    "version": "21fec02187147c44e2bb7e27ea087114",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 7968,
@@ -591,6 +593,11 @@
         "bytes": 0
       },
       {
+        "function": "floor_limit",
+        "region": "here",
+        "bytes": 0
+      },
+      {
         "function": "push_loop",
         "region": "here",
         "bytes": 0
@@ -744,6 +751,11 @@
         "function": "method_call",
         "region": "here",
         "bytes": 16
+      },
+      {
+        "function": "optional_cells",
+        "region": "here",
+        "bytes": 8
       },
       {
         "function": "list_binding",

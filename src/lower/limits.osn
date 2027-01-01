@@ -191,3 +191,35 @@ fn while_limit(s: []u8, tree: []u8, root: u64, head: u64) -> u64 / {HostIO} {
     if cap > 0.0 and cap <= 65536.0 and trunc_number(cap) == cap { return u64(cap); }
     0
 }
+
+// A lower guard excluding NaN, then floor, then an upper clamp
+// establish a nonnegative integer interval. Only carry it through
+// straight-line code with no intervening writes or user calls.
+fn floor_limit(s: []u8, tree: []u8, decl: u64, index: u64) -> u64 / {HostIO} {
+    if decl < 10 or decl >= index or index >= 4096 or decl + 16 > index { return 0; }
+    let low = decl - 10;
+    let arg = decl + 4;
+    let arm = decl + 15;
+    if peek(tree,(decl - 1) * 16) != 47u8 or subtree(tree,decl - 1) != low or
+        peek(tree,(low + 4) * 16) != 29u8 or peek(s,node_start(tree,low + 4)) != '!' or
+        peek(tree,(low + 3) * 16) != 11u8 or peek(tree,(low + 2) * 16) != 26u8 or
+        not same_key(s,tree,low,arg) or not same_key(s,tree,low + 5,arg) or
+        peek(tree,(low + 1) * 16) != 9u8 or peek(tree,(low + 6) * 16) != 9u8 or
+        not equal(scalar_op(s,node_end(tree,low),node_start(tree,low + 1)),">=") or
+        not equal(scalar_op(s,node_end(tree,low + 5),node_start(tree,low + 6)),"=") or
+        not (read_number(spelling(s,tree,low + 1)) >= 0.0 and read_number(spelling(s,tree,low + 6)) >= 0.0) { return 0; }
+    if not same_key(s,tree,decl,index) or not equal(spelling(s,tree,decl + 1),"Math") or
+        not equal(spelling(s,tree,decl + 2),"floor") or peek(tree,(arg + 1) * 16) != 12u8 or
+        peek(tree,(arg + 2) * 16) != 24u8 or peek(tree,(arg + 3) * 16) != 23u8 or
+        subtree(tree,arm) != decl + 8 { return 0; }
+    let limit = clamp_limit(s,tree,arm,decl);
+    let fallback = read_number(spelling(s,tree,arm - 3));
+    if limit == 0 or fallback < 0.0 or trunc_number(fallback) != fallback { return 0; }
+    for j in arm + 1..index {
+        pause();
+        let k = peek(tree,j * 16);
+        if k == 27u8 or k == 30u8 or k == 47u8 or k == 48u8 or k == 51u8 or
+            k == 12u8 and not equal(spelling(s,tree,subtree(tree,j)),"Math") { return 0; }
+    }
+    limit
+}
