@@ -39,6 +39,7 @@ where tree.len <= 4194304, args.len == 65536, returns.len == 65536, constants.le
                     } else if roles[i] == 31u8 { types[i] = 31u8; }
                     else if roles[i] == 30u8 { types[i] = 30u8; }
                     else if roles[i] == 32u8 { types[i] = 1u8; }
+                    else if roles[i] == 34u8 { types[i] = 5u8; }
                     else if tree[at] == 17u8 and t == 7u8 {
                         let outcome = local_body(s,tree,mut types,i,0,0);
                         types[i] = outcome;
@@ -188,7 +189,7 @@ where tree.len <= 4194304, blocked.len == 65536, sources.len == 65536 {
                             if initializer == 33u8 or initializer == 37u8 { roles[i - 1] = 21u8; }
                         }
                     }
-                    if k == 12u8 { call_edge(tree,types,mut roles,i); }
+                    if k == 12u8 and roles[i] != 32u8 { call_edge(tree,types,mut roles,i); }
                     if k == 2u8 or k == 8u8 {
                         let name = spelling(s,tree,i);
                         if name.len > 64 or equal(name,"eval") { safe = false; }
@@ -290,7 +291,7 @@ where tree.len <= 4194304 {
     let mut exits = [262144]0u8;
     let mut roles = [262144]0u8;
     mark_arrays(s,tree,mut roles);
-    math_calls(s,tree,mut roles);
+    intrinsic_roles(s,tree,mut roles,edges);
     callback_edges(s,tree,mut roles);
     let mut blocked = [65536]0u8;
     let mut sources = [65536]0;

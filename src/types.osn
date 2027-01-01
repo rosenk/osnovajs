@@ -121,6 +121,7 @@ where tree.len <= 4194304, i < 262144 {
     }
     if first >= i or i > types.len or at < 16 { return 0u8; }
     let right = operand(tree[at - 16],types[i - 1]);
+    if k == 30u8 and right == 1u8 { return 1u8; }
     let start = little_u32(tree,at - 4);
     // A tagged template can be represented as sibling tag and template
     // nodes. Only forward an expression that covers the entire wrapper.

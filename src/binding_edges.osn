@@ -69,6 +69,7 @@ where tree.len <= 4194304, scopes.len == 262144, source.len == 262144 {
     let n = tree.len / 16;
     let mut keys = [65536]0;
     let mut written = [262144]false;
+    let mut update = [262144]false;
     let mut safe = hoisted_barriers(s,tree,scopes,mut keys);
     for block in 0..(n + 31) / 32 {
         pause();
@@ -85,6 +86,7 @@ where tree.len <= 4194304, scopes.len == 262144, source.len == 262144 {
                     scope = scopes[p];
                 }
                 scopes[i] = scope;
+                if k == 2u8 and owner == 30u8 { update[i] = true; }
                 if k == 2u8 or k == 11u8 {
                     if owner == 11u8 and p < 262144 and written[p] or owner == 30u8 or
                         owner == 27u8 and subtree(tree,p) == subtree(tree,i) or owner == 72u8 or
@@ -99,7 +101,7 @@ where tree.len <= 4194304, scopes.len == 262144, source.len == 262144 {
                         let hash = bucket(label);
                         let slot = (scope *% 131 +% hash) % 65536;
                         if k == 8u8 {
-                            if owner == 22u8 and p == i + 1 { source[i] = i + 1; }
+                            if owner == 44u8 or owner == 22u8 and p == i + 1 { source[i] = i + 1; }
                             if keys[slot] == 0 { keys[slot] = i + 1; }
                             else { keys[slot] = 262145; }
                         }
@@ -117,13 +119,20 @@ where tree.len <= 4194304, scopes.len == 262144, source.len == 262144 {
             pause();
             for j in 0..16 {
                 let i = block *% 16 +% j;
-                if i < n and i < 262144 and peek(tree,i * 16) == 2u8 and written[i] == (phase == 0) {
+                if i < n and i < 262144 and peek(tree,i * 16) == 2u8 and (written[i] == (phase == 0) or update[i]) {
                     let label = spelling(s,tree,i);
                     if label.len > 0 and label.len <= 64 {
                         let key = resolve_binding(s,tree,scopes,keys,i,bucket(label));
                         let id = key -% 1;
                         if id < 262144 {
-                            if phase == 0 { written[id] = true; }
+                            if phase == 0 {
+                                // A direct ++ or -- preserves Number for a loop
+                                // counter initialized with a numeric literal.
+                                // Any other write still invalidates all reads.
+                                let loop_scope = peek(tree,scopes[id] *% 16) == 48u8;
+                                let numeric = source[id] == id + 2 and peek(tree,id * 16 + 16) == 9u8;
+                                if not update[i] or not loop_scope or not numeric { written[id] = true; }
+                            }
                             else if id < i and source[id] > 0 and source[id] <= i and not written[id] {
                                 source[i] = source[id];
                             }

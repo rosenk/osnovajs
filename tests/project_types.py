@@ -1,6 +1,7 @@
 """Check binding identity and the fixed point across explicit JS modules."""
 from pathlib import Path
 import subprocess
+import struct
 import tempfile
 
 if not __debug__:
@@ -182,3 +183,49 @@ with tempfile.TemporaryDirectory() as d:
     assert "warning[contract]" in test.stderr and "unknown" in test.stdout
     assert "conflict.js:4:4" in test.stderr and "conflict.js:2:13" in test.stderr
 print("Lexical captures and documented parameter, property and return contracts passed")
+
+for src, expected in [
+    ("var {sin:s,max,PI:pi}=Math;function f(x){return s(x)+max(x,pi);}", "number"),
+    ("const {PI:p}=Math;function f(){return p;}", "number"),
+    ("const {sin:s}=Math;function f(s){return s(1);}", "unknown"),
+    ("let {sin:s}=Math;function f(){return s(1);} (s)=other;", "unknown"),
+    ("let {sin:s}=Math;function f(){return s(1);} function change(){s=other;}", "unknown"),
+    ("const {sin:s}=other;function f(){return s(1);}", "unknown"),
+    ("const {sin:s}=Math;function f(){return s.call(null,1);}", "unknown"),
+    ("const {sin:s}=Math;function f(){return s(1);} Math.sin=other;", "unknown"),
+    ("const Math=other;const {sin:s}=Math;function f(){return s(1);}", "unknown"),
+    ("const {[sin]:s}=Math;function f(){return s(1);}", "unknown"),
+    ("const {sin:s}=Math;function f(){return s(1);} function g(s){return s();}", "number"),
+]:
+    row = facts(src)[0]
+    assert row[0] == expected, (src, row)
+print("Math aliases, shadowing, receiver identity and writes passed")
+
+
+def expression_tags(source, text):
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "expressions.js"
+        path.write_text(source)
+        nodes = subprocess.check_output(["target/osnovajs", "--nodes", path])
+        tags = subprocess.check_output(["target/osnovajs", "--expression-types", path])
+        return [tag for (kind, a, b, _), tag in zip(struct.iter_unpack("<4I", nodes), tags, strict=True)
+                if kind in (2, 30) and source[a:b] == text]
+
+
+for initial, body, expected in [
+    ("0", "", 1),
+    ("0", "function mutate(){i=other;}", 0),
+    ("0", "i+=1;", 0),
+    ("0", "i=external;", 0),
+    ("0", "{let i=0;i=other;}", 1),
+    ("external", "", 0),
+    ("0n", "", 0),
+]:
+    for step in ("i++", "--i"):
+        src = f"for(let i={initial};i<10;{step}){{consume(i);{body}}}"
+        assert expression_tags(src, step) == [expected], src
+        assert expression_tags(src, "i")[:3] == [expected] * 3, src
+assert expression_tags("use(undefined);", "undefined") == [5]
+assert expression_tags("function f(undefined){use(undefined);}", "undefined") == [0]
+assert expression_tags("use(undefined);eval(code);", "undefined") == [0]
+print("Numeric loop updates and global undefined checks passed")

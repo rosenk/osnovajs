@@ -466,7 +466,18 @@ The inventory assumes standard, unmodified JavaScript intrinsics and browser API
 Recognized direct calls such as `Math.min` and `Math.exp` return a Number
 on normal completion. Shadowing, writes to these methods or unrecognized
 uses of the Math object disable this inference for the module. Imported
-code is assumed to respect this contract. No Math call is evaluated here.
+code is assumed to respect this contract. Direct object patterns such as
+`const { sin: wave, max, PI: pi } = Math` supply the same evidence for
+`wave(x)`, `max(a, b)` and the numeric constant `pi`. Lookup follows lexical
+bindings and examines up to 32 properties from the end of each pattern.
+A reassigned alias loses this evidence. No Math call is evaluated here.
+
+A numeric literal in a `for` initializer can retain its Number kind across
+direct increments and decrements. Other writes, including writes from
+closures, invalidate that evidence. This does not establish a bound on
+the iteration count. A reference to global `undefined` contributes its
+own kind only if the module contains no binding named `undefined` and
+no direct reference to `eval`.
 
 Some operators determine a result type on normal completion even with
 an unresolved operand. For example, `"item: " + render()` returns a
