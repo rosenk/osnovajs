@@ -43,8 +43,9 @@ source. The first is inclusive and the second exclusive. Tokens exclude
 comments and whitespace. The outline groups top-level statements with
 explicit semicolons and block declarations. It does not check statement
 grammar or produce a full AST. Regular expression detection uses lexical
-context, identifiers are ASCII, and automatic semicolon insertion is
-unsupported. Inspection accepts 2 MiB of source, 262144 tokens, 65536
+context and identifiers are ASCII. The outline requires explicit
+terminators. The node inspector handles a subset of automatic semicolon
+insertion, including line breaks inside comments and restricted returns. Inspection accepts 2 MiB of source, 262144 tokens, 65536
 statements and 1024 nested delimiters.
 
 The optional reference in `tests/three.core.sha256` uses the unmodified
@@ -73,36 +74,45 @@ first descendant index. Stop at the parent's subtree boundary.
 
 | ID | Kind | ID | Kind |
 |---:|---|---:|---|
-| 1 | Program | 31 | ConditionalExpression |
-| 2 | IdentifierReference | 32 | ExpressionStatement |
-| 3 | IdentifierName | 33 | Function |
-| 4 | ThisExpression | 34 | Class |
-| 5 | BooleanLiteral | 35 | ClassBody |
-| 6 | NullLiteral | 36 | MethodDefinition |
-| 7 | Super | 37 | ArrowFunctionExpression |
-| 8 | BindingIdentifier | 38 | ObjectProperty |
-| 9 | NumericLiteral | 39 | ImportDeclaration |
-| 10 | StringLiteral | 40 | ExportNamedDeclaration |
-| 11 | ParenthesizedExpression | 41 | ImportSpecifier |
-| 12 | CallExpression | 42 | ExportSpecifier |
-| 13 | ComputedMemberExpression | 43 | ObjectPattern |
-| 14 | ArrayExpression | 44 | BindingProperty |
-| 15 | NewExpression | 45 | StaticBlock |
-| 16 | ObjectExpression | 46 | ArrayPattern |
-| 17 | FunctionBody | 47 | IfStatement |
-| 18 | BlockStatement | 48 | ForStatement |
-| 19 | FormalParameters | 49 | ForInStatement |
-| 20 | RegExpLiteral | 50 | ForOfStatement |
-| 21 | StaticMemberExpression | 51 | WhileStatement |
-| 22 | FormalParameter | 52 | BreakStatement |
-| 23 | VariableDeclaration | 53 | ContinueStatement |
-| 24 | VariableDeclarator | 54 | ThrowStatement |
-| 25 | ReturnStatement | 55 | SequenceExpression |
-| 26 | BinaryExpression | 56 | TemplateElement |
-| 27 | AssignmentExpression | 57 | TemplateLiteral |
-| 28 | LogicalExpression | 58 | SwitchStatement |
-| 29 | UnaryExpression | 59 | SwitchCase |
-| 30 | UpdateExpression |  | |
+| 1 | Program | 40 | ExportNamedDeclaration |
+| 2 | IdentifierReference | 41 | ImportSpecifier |
+| 3 | IdentifierName | 42 | ExportSpecifier |
+| 4 | ThisExpression | 43 | ObjectPattern |
+| 5 | BooleanLiteral | 44 | BindingProperty |
+| 6 | NullLiteral | 45 | StaticBlock |
+| 7 | Super | 46 | ArrayPattern |
+| 8 | BindingIdentifier | 47 | IfStatement |
+| 9 | NumericLiteral | 48 | ForStatement |
+| 10 | StringLiteral | 49 | ForInStatement |
+| 11 | ParenthesizedExpression | 50 | ForOfStatement |
+| 12 | CallExpression | 51 | WhileStatement |
+| 13 | ComputedMemberExpression | 52 | BreakStatement |
+| 14 | ArrayExpression | 53 | ContinueStatement |
+| 15 | NewExpression | 54 | ThrowStatement |
+| 16 | ObjectExpression | 55 | SequenceExpression |
+| 17 | FunctionBody | 56 | TemplateElement |
+| 18 | BlockStatement | 57 | TemplateLiteral |
+| 19 | FormalParameters | 58 | SwitchStatement |
+| 20 | RegExpLiteral | 59 | SwitchCase |
+| 21 | StaticMemberExpression | 60 | TryStatement |
+| 22 | FormalParameter | 61 | CatchClause |
+| 23 | VariableDeclaration | 62 | DoWhileStatement |
+| 24 | VariableDeclarator | 63 | SpreadElement |
+| 25 | ReturnStatement | 64 | CatchParameter |
+| 26 | BinaryExpression | 65 | ChainExpression |
+| 27 | AssignmentExpression | 66 | AwaitExpression |
+| 28 | LogicalExpression | 67 | YieldExpression |
+| 29 | UnaryExpression | 68 | AssignmentPattern |
+| 30 | UpdateExpression | 69 | BindingRestElement |
+| 31 | ConditionalExpression | 70 | FormalParameterRest |
+| 32 | ExpressionStatement | 71 | PropertyDefinition |
+| 33 | Function | 72 | ArrayAssignmentTarget |
+| 34 | Class | 73 | ObjectAssignmentTarget |
+| 35 | ClassBody | 74 | AssignmentTargetPropertyProperty |
+| 36 | MethodDefinition | 75 | ImportNamespaceSpecifier |
+| 37 | ArrowFunctionExpression | 76 | MetaProperty |
+| 38 | ObjectProperty | 77 | LabelIdentifier |
+| 39 | ImportDeclaration | 78 | LabeledStatement |
 
 The node buffer holds 262144 records including the root. The nesting and
 operator stacks each hold 1024 entries. Input above 2097152 bytes fails
@@ -120,7 +130,8 @@ osnova build --forbid-busy -o target/osnovajs src
 osnova test src
 python3 tests/edges.py
 cargo build --locked --manifest-path tests/oxc/Cargo.toml --target-dir target
-python3 tests/compare.py --strict tests/operators.js tests/pattern.js tests/templates.js
+python3 tests/compare.py --strict tests/operators.js tests/pattern.js tests/templates.js \
+  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js
 ```
 
 For a larger comparison supply local ES modules with distinct basenames.
@@ -128,7 +139,7 @@ The inputs below are external fixtures. Use Three.js 0.186.0 and set
 `GAME` to the directory containing the game sources and node_modules.
 
 ```sh
-python3 tests/compare.py "$GAME"/src/*.js \
+python3 tests/compare.py --strict "$GAME"/src/*.js \
   "$GAME"/node_modules/three/build/three.core.js \
   "$GAME"/node_modules/three/build/three.module.js
 osnova trust --json src
@@ -136,15 +147,17 @@ osnova trust --json src
 
 Each run regenerates OXC visitor records under `target/refs`, checks
 subtree boundaries, compares multisets of (kind, start, end), and writes
-differences with byte columns to `target/mismatches.tsv`. Use `--strict`
-to fail on missing or extra nodes. Matching spans alone do not prove
-that parent relationships or JavaScript semantics agree.
+differences with byte columns to `target/mismatches.tsv`. The test also compares parent-child
+edges by the kind and span of each endpoint and writes any differences
+to `target/parent-mismatches.tsv`. Use `--strict` to fail on missing or
+extra nodes or edges. The comparison does not check sibling order,
+operator values or JavaScript semantics.
 
-On three.core.js the current tree matches 141994 of 142369 records with
-246 extras. A Linux x86-64 run took 0.13 seconds with 8708 KiB peak RSS.
+On three.core.js the current tree matches 142369 of 142369 records with
+0 extras. A Linux x86-64 run took 0.19 seconds with 8860 KiB peak RSS.
 The [compiler trust report](docs/trust.json) gives a stack bound of
-6624 bytes, zero Grow and Busy, and an unknown region payload for
-`ring`. RSS is a measurement on this input, not a proven total bound.
+6240 bytes, zero Grow and Busy, and finite per-region bounds.
+RSS is a measurement on this input, not a proven total bound.
 
 ## License
 

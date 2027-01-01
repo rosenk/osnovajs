@@ -38,6 +38,6 @@ for bad in [
         and b"^" in r.stderr
     )
 print("5 invalid programs rejected without output")
-p.write_bytes(b"a." * 131071 + b"a")
+p.write_bytes(b"!" + b"a." * 131070 + b"a")
 assert len(subprocess.check_output(["target/osnovajs", "--nodes", p])) == 4194304
 print("exact capacity passed")

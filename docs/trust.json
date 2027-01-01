@@ -5,9 +5,9 @@
       {
         "title": "proved for every run",
         "lines": [
-          "others wait for at most 578339 calls",
+          "others wait for at most 637294 calls",
           "open at one time: at most 1 File",
-          "stack: at most 6624 bytes",
+          "stack: at most 6240 bytes",
           "asks the system only for: write, read, close, open"
         ]
       },
@@ -26,7 +26,7 @@
         "title": "memory per activation",
         "lines": [
           "target LinuxX86_64",
-          "stack: at most 6624 bytes (6.46875 KiB)",
+          "stack: at most 6240 bytes (6.09375 KiB)",
           "decimal: region here payload: at most 8 bytes (0.0078125 KiB)",
           "error_number: region here payload: at most 24 bytes (0.0234375 KiB)",
           "main: region here payload: at most 512 bytes (0.5 KiB)",
@@ -35,23 +35,23 @@
           "main: region here payload: at most 4194304 bytes (4096 KiB)",
           "main: region here payload: at most 524288 bytes (512 KiB)",
           "parameters: region here payload: at most 8200 bytes (8.0078125 KiB)",
+          "has_break: region here payload: at most 8 bytes (0.0078125 KiB)",
           "exact_result: region here payload: at most 8 bytes (0.0078125 KiB)",
           "signature: region here payload: at most 8 bytes (0.0078125 KiB)",
           "constant_fn: region here payload: at most 8 bytes (0.0078125 KiB)",
           "start_fn: region here payload: at most 8 bytes (0.0078125 KiB)",
           "package_bytes: region here payload: at most 32 bytes (0.03125 KiB)",
-          "ring: region here payload: unknown",
           "complain_number: region here payload: at most 24 bytes (0.0234375 KiB)",
           "std/host::run_main: region here payload: at most 16 bytes (0.015625 KiB)",
-          "lex: region here payload: at most 1144 bytes (1.1171875 KiB)",
+          "lex: region here payload: at most 2192 bytes (2.140625 KiB)",
+          "lex: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lex: region here payload: at most 8 bytes (0.0078125 KiB)",
           "outline: region here payload: at most 48 bytes (0.046875 KiB)",
           "arg: region here payload: at most 4896 bytes (4.78125 KiB)",
           "reject: region here payload: at most 16 bytes (0.015625 KiB)",
-          "nodes: region here payload: at most 481552 bytes (470.265625 KiB)",
+          "nodes: region here payload: at most 517448 bytes (505.3203125 KiB)",
           "nodes: region here payload: at most 8 bytes (0.0078125 KiB)",
           "nodes: region here payload: at most 48 bytes (0.046875 KiB)",
-          "nodes: region here payload: at most 8 bytes (0.0078125 KiB)",
           "compile: region here payload: at most 34352 bytes (33.546875 KiB)",
           "decimal_literal: region here payload: at most 8 bytes (0.0078125 KiB)",
           "std/host::open: region here payload: at most 4096 bytes (4 KiB)"
@@ -68,7 +68,7 @@
       {
         "title": "program",
         "lines": [
-          "version b42c76d82d7155910847794f7fafb175",
+          "version 62a2a52c64ad8925d6c8eb52a374b9a5",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -83,11 +83,11 @@
         ]
       }
     ],
-    "version": "b42c76d82d7155910847794f7fafb175",
+    "version": "62a2a52c64ad8925d6c8eb52a374b9a5",
     "target": "LinuxX86_64",
     "profile": "default",
-    "stack_bytes": 6624,
-    "pace_calls": 578339,
+    "stack_bytes": 6240,
+    "pace_calls": 637294,
     "regions": [
       {
         "function": "decimal",
@@ -130,6 +130,11 @@
         "bytes": 8200
       },
       {
+        "function": "has_break",
+        "region": "here",
+        "bytes": 8
+      },
+      {
         "function": "exact_result",
         "region": "here",
         "bytes": 8
@@ -155,11 +160,6 @@
         "bytes": 32
       },
       {
-        "function": "ring",
-        "region": "here",
-        "bytes": null
-      },
-      {
         "function": "complain_number",
         "region": "here",
         "bytes": 24
@@ -172,7 +172,12 @@
       {
         "function": "lex",
         "region": "here",
-        "bytes": 1144
+        "bytes": 2192
+      },
+      {
+        "function": "lex",
+        "region": "here",
+        "bytes": 8
       },
       {
         "function": "lex",
@@ -197,7 +202,7 @@
       {
         "function": "nodes",
         "region": "here",
-        "bytes": 481552
+        "bytes": 517448
       },
       {
         "function": "nodes",
@@ -208,11 +213,6 @@
         "function": "nodes",
         "region": "here",
         "bytes": 48
-      },
-      {
-        "function": "nodes",
-        "region": "here",
-        "bytes": 8
       },
       {
         "function": "compile",

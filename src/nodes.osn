@@ -37,6 +37,13 @@ fn nodes(file: []u8, s: []u8, tokens: []u8, mut out: []u8) -> size: u64 / {HostI
 where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.len {
     let mut marks = [262144]0u8;
     parameters(s, tokens, mut marks);
+    let mut new_saved = [1024]false;
+    let mut new_start = [1024]0;
+    let mut optional = [1025]false;
+    let mut namespace_at = 0;
+    let mut meta_at = 0;
+    let mut meta_root = 0;
+    let mut async_at = 0;
     let mut statements = [1025]0u8;
     let mut stmt_at = [1025]0;
     let mut stmt_root = [1025]0;
@@ -60,6 +67,14 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
     let mut cases = [1025]false;
     let mut case_at = [1025]0;
     let mut case_root = [1025]0;
+    // A blockless nested statement shares the delimiter depth of its
+    // parent. Save the pending parent until the complete body is known.
+    let mut suspended = [1024]0u8;
+    let mut outer_at = [1024]0;
+    let mut outer_root = [1024]0;
+    let mut outer_level = [1024]0;
+    let mut frames = 0;
+    let mut finish = false;
     let mut control = [1025]0u8;
     let mut control_at = [1025]0;
     let mut control_root = [1025]0;
@@ -86,9 +101,9 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
     let mut count = 0;
     let mut cursor = 0;
     let mut binding = false;
-    // At most one push per token. Each step consumes a token or pops
-    // an operator. An empty final token drains the stack at EOF.
-    for block in 0..(tokens.len + 128) / 128 {
+    // One shift, one reduction and at most one implicit terminator per token.
+    // The final empty token drains pending operators and statements.
+    for block in 0..(tokens.len + 64) / 64 {
         pause();
         for j in 0..32 {
             let at = cursor;
@@ -101,15 +116,58 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                 let lambda = b - a == 2 and equal(s[a..b],"=>");
                 let arrow = lambda and following(s,tokens,at +% 8) == '{';
                 let template = a < b and (c == 96u8 or c == '}' and b - a > 1);
-                let prec = if lambda or member or in_loop or binding and c == '=' { 99 } else { binding_power(s[a..b],value) };
+                let spread = b - a == 3 and c == 46u8;
+                let scope = if depth > 0 and depth <= 1024 { kinds[depth - 1] } else { 0 };
+                let yielding = b - a == 5 and not member and equal(s[a..b],"yield");
+                let defaulted = binding and c == '=' and b - a == 1 and (scope == 43 or scope == 46);
+                let awaiting = b - a == 5 and not member and equal(s[a..b],"await");
+                let pending = peek(statements,depth);
+                let restricted = prev == 132 or prev == 133;
+                let endable = value or restricted or prev == 118 or prev == 134;
+                let cursor_end = last;
+                let statement_scope = depth == 0 or scope == 17 or scope == 18 or scope == 202 or scope == 45;
+                let terminate = statement_scope and not member and pending != 0u8 and endable and cursor_end <= a and
+                    (not more or c == '}' or c != ';' and (restricted or starts_line(s[a..b])) and has_break(s[cursor_end..a]));
+                let prec = if terminate { 0 } else if awaiting { 15 } else if lambda or member or in_loop or binding and c == '=' { 99 } else { binding_power(s[a..b],value) };
                 let n = count;
                 let mut pop = false;
-                if 0 < n and n <= 1024 and op_level[n - 1] == depth {
-                    let top = power[n - 1];
+                let current = depth;
+                if finish and current <= 1024 and control[current] != 0u8 {
+                    let code = u64(control[current]);
+                    let off = pos;
+                    let start = control_at[current];
+                    let first = control_root[current];
+                    let end = last;
+                    let t = s[a..b];
+                    if code == 47 and t.len == 4 and equal(t,"else") {
+                        control[current] = 200u8;
+                        finish = false;
+                    } else if code == 60 and t.len <= 7 and (equal(t,"catch") or equal(t,"finally")) {
+                        finish = false;
+                    } else if code == 62 and t.len == 5 and equal(t,"while") {
+                        finish = false;
+                    } else {
+                        if start < end and end <= a and first <= off {
+                            if off <= out.len and 16 <= out.len - off {
+                                pos = node(mut out, off, if code == 200 { 47 } else { code }, start, end, first);
+                            } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                        }
+                        let size = frames;
+                        if size > 0 and size <= 1024 and outer_level[size - 1] == current {
+                            control[current] = suspended[size - 1];
+                            control_at[current] = outer_at[size - 1];
+                            control_root[current] = outer_root[size - 1];
+                            frames = size - 1;
+                        } else { control[current] = 0u8; }
+                        pop = true;
+                    }
+                } else if 0 < n and n <= 1024 and op_level[n - 1] == depth {
+                    let op = power[n - 1];
+                    let top = if op == 20 { 15 } else { op };
                     let left_assoc = prec != 2 and prec != 3 and prec < 14;
                     if top == 1 and c == ':' {
                         power[n - 1] = 3;
-                    } else if top == 18 and prec == 0 or top != 18 and (top > prec or top == prec and left_assoc) {
+                    } else if top >= 18 and prec == 0 or top < 18 and (top > prec or top == prec and left_assoc) {
                         let left = op_left[n - 1];
                         let first = op_root[n - 1];
                         let off = pos;
@@ -126,7 +184,12 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                                             pos = node(mut out, off + 32, 37, left, end, first);
                                         } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
                                     }
-                                } else { pos = node(mut out, off, operator_kind(top), left, end, first); }
+                                } else if op == 23 {
+                                    if 32 <= out.len - off {
+                                        node(mut out, off, 69, left, end, first);
+                                        pos = node(mut out, off + 16, 70, left, end, first);
+                                    } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                                } else { pos = node(mut out, off, operator_kind(op), left, end, first); }
                                 base = left;
                                 root = first;
                                 value = true;
@@ -136,9 +199,45 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                         pop = true;
                     }
                 }
-                if not pop and a < b and at <= tokens.len and 8 <= tokens.len - at {
+                if not pop and terminate and current <= 1024 {
+                    let st = u64(pending);
+                    let start = stmt_at[current];
+                    let first = stmt_root[current];
+                    let end = cursor_end;
+                    if st == 23 {
+                        let binding_at = decl_at[current];
+                        let binding_root = decl_root[current];
+                        let off = pos;
+                        if binding_at < end and binding_root <= off {
+                            if off <= out.len and 16 <= out.len - off {
+                                pos = node(mut out, off, 24, binding_at, end, binding_root);
+                            } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                        }
+                    }
+                    let off = pos;
+                    if start < end and first <= off {
+                        if off <= out.len and 16 <= out.len - off {
+                            pos = node(mut out, off, st, start, end, first);
+                        } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                    }
+                    statements[current] = 0;
+                    prev = 114;
+                    boundary = true;
+                    finish = true;
+                    value = false;
+                    binding = false;
+                } else if not pop and a < b and at <= tokens.len and 8 <= tokens.len - at {
+                    finish = false;
                     cursor = at + 8;
-                    if lambda and not arrow and at + 16 <= tokens.len {
+                    if spread or yielding or defaulted {
+                        if n < 1024 {
+                            op_level[n] = depth;
+                            op_left[n] = if defaulted { base } else { a };
+                            op_root[n] = if defaulted { root } else { pos };
+                            power[n] = if yielding { 21 } else if defaulted { 22 } else if scope == 19 { 23 } else { 19 };
+                            count = n + 1;
+                        } else { reject(file, s, a, "[A2]: operatorDepth capacity exceeded"); }
+                    } else if lambda and not arrow and at + 16 <= tokens.len {
                         if n < 1024 {
                             op_level[n] = depth;
                             op_left[n] = base;
@@ -153,7 +252,7 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                             op_level[n] = depth;
                             op_left[n] = if prec >= 15 { a } else { base };
                             op_root[n] = if prec >= 15 { pos } else { root };
-                            power[n] = if prec == 3 { 1 } else { prec };
+                            power[n] = if awaiting { 20 } else if prec == 3 { 1 } else { prec };
                             count = n + 1;
                         } else { reject(file, s, a, "[A2]: operatorDepth capacity exceeded"); }
                     }
@@ -161,6 +260,10 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                     let single = b == a + 1;
                     let mut k = 0;
                     let mut link = false;
+                    let bare = letter(c) and next == '=' and at + 16 <= tokens.len and
+                        little_u32(tokens,at + 12) == little_u32(tokens,at + 8) + 2 and
+                        peek(s,little_u32(tokens,at + 8) + 1) == '>';
+                    let optional_next = next == '?' and at + 16 <= tokens.len and peek(s,little_u32(tokens,at + 8) + 1) == '.';
                     let level = depth;
                     let parent = if 0 < level and level <= kinds.len { kinds[level - 1] } else { 0 };
                     let params = peek(marks, at / 8);
@@ -207,6 +310,8 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                         let index = c == '[' and (value or member);
                         let slot = depth;
                         if slot < starts.len and slot < roots.len and slot < kinds.len {
+                            new_saved[slot] = constructing and not call;
+                            new_start[slot] = new_at;
                             containers[slot] = 0u8;
                             if c == '{' and class_pending[slot] {
                                 class_pending[slot] = false;
@@ -228,16 +333,20 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                             children[slot] = pos;
                             starts[slot] = if call and constructing { new_at } else if call or index { base } else { a };
                             roots[slot] = if call or index { root } else { pos };
-                            let pattern = prev == 100 or prev == 109 and statements[slot] == 23 or
+                            let pattern = parent == 46 and (prev == 120 or prev == 109) or prev == 100 or prev == 109 and statements[slot] == 23 or
                                 parent == 19 and (prev == 108 or prev == 109);
+                            optional[slot + 1] = false;
                             cases[slot + 1] = false;
                             kinds[slot] = if prev == 106 and control[slot] == 58u8 { 202 }
                                 else if prev == 115 and c == '{' { 200 }
-                                else if prev == 116 and c == '{' { 201 }
+                                else if prev == 116 and c == '{' { if params == 3u8 { 204 } else { 201 } }
                                 else if prev == 117 and c == '{' { 45 }
                                 else if pattern and c == '{' { 43 }
                                 else if pattern and c == '[' { 46 }
                                 else if call { if constructing { 15 } else { 12 } }
+                                else if c == '[' and (parent == 16 or parent == 35) and (prev == 104 or prev == 109 or prev == 113 or prev == 124 or prev == 126) { 205 }
+                                else if not index and params == 4u8 and c == '[' { 72 }
+                                else if params == 4u8 and c == '{' { 73 }
                                 else if index { 13 } else if c == '[' { 14 }
                                 else if c == '{' { if containers[slot] == 34u8 { 35 } else if prev == 105 or prev == 112 { 17 } else if prev == 106 or prev == 121 { 18 } else { 16 } }
                                 else if prev == 101 { 0 } else if params != 0u8 { 19 } else { 11 };
@@ -254,8 +363,10 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                             base = starts[slot];
                             root = roots[slot];
                             k = kinds[slot];
+                            if new_saved[slot] { constructing = true; new_at = new_start[slot]; }
+                            if k == 205 { k = 0; }
                             if k == 202 { k = 0; boundary = true; }
-                            if k == 200 or k == 201 { k = 0; tag = 118; }
+                            if k == 200 or k == 201 or k == 204 { k = 0; tag = 118; }
                             if k == 45 { base = method_at[slot]; root = method_first[slot]; tag = 113; }
                             if c == ')' and k == 0 { boundary = true; }
                             if k == 17 or k == 35 {
@@ -278,21 +389,37 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                         } else if in_loop { tag = 110; }
                         else if prec >= 2 and prec <= 16 { () }
                         else if letter(c) {
-                            if parent == 200 or parent == 201 {
-                                if prev == 104 or prev == 109 { k = if parent == 200 { 3 } else { 2 }; }
+                            if prev == 127 { tag = 128; }
+                            else if prev == 128 { k = 8; wrap = 75; wrapper_at = namespace_at; wrapper_root = pos; tag = 118; }
+                            else if prev == 130 { k = 3; wrap = 76; wrapper_at = meta_at; wrapper_root = meta_root; }
+                            else if begin_stmt and next == ':' and not (parent == 202 and b - a == 7 and equal(s[a..b],"default")) { k = 77; tag = 131; }
+                            else if prev == 132 { k = 77; }
+                            else if b - a == 6 and next == '.' and equal(s[a..b],"import") {
+                                k = 3; tag = 129; meta_at = a; meta_root = pos;
+                            }
+                            else if bare or parent == 19 and prev == 125 { k = 8; }
+                            else if parent == 35 and next == '=' { k = 3; }
+                            else if parent == 200 or parent == 201 or parent == 204 {
+                                if prev == 104 or prev == 109 { k = if parent == 201 { 2 } else { 3 }; }
                                 else if prev == 119 { k = if parent == 200 { 8 } else { 3 }; }
                                 else { tag = 119; }
                             } else if prev == 118 and b - a == 4 and equal(s[a..b],"from") { () }
                             else if parent == 35 and next == '{' and b - a == 6 and equal(s[a..b],"static") { tag = 117; }
                             else if parent == 43 and (prev == 104 or prev == 109 or prev == 122) { k = if next == ':' { 3 } else { 8 }; }
                             else if parent == 46 and (prev == 109 or prev == 120) { k = 8; }
+                            else if not member and b - a == 5 and equal(s[a..b],"async") and next == 'f' {
+                                tag = 123;
+                                async_at = a;
+                            } else if (parent == 35 or parent == 16) and letter(next) and b - a <= 6 and
+                                (equal(s[a..b],"get") or equal(s[a..b],"set") or equal(s[a..b],"static") or equal(s[a..b],"async")) { tag = 124; }
+                            else if parent == 0 and prev == 108 and level > 0 and level <= 1024 and control[level - 1] == 61u8 { k = 8; wrap = 64; wrapper_at = a; wrapper_root = pos; }
                             else if member and value { k = 3; link = true; }
                             else if prev == 100 or prev == 111 { k = 8; }
                             else if prev == 109 and level <= 1024 and statements[level] == 23 { k = 8; }
                             else if parent == 19 and (prev == 108 or prev == 109) {
                                 k = 8;
 
-                            } else if next == ':' and parent == 16 and (prev == 104 or prev == 109) { k = 3; }
+                            } else if next == ':' and (parent == 16 or parent == 73) and (prev == 104 or prev == 109) { k = 3; }
                             else if method == 1u8 and next == '(' and name_kind(s[a..b]) == 2 { k = 3; }
                             else {
                                 let key = name_kind(s[a..b]);
@@ -302,7 +429,12 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                         else if c == 39u8 or c == 34u8 { k = 10; }
                         else if c == '/' and not single and s[a + 1] != '=' { k = 20; }
                         else if c == '.' and single or c == '?' and not single and s[a + 1] == '.' { tag = 107; }
-                        if c == ',' { tag = 109; } else if c == ':' { tag = 122; }
+                        if c == '*' and prev == 115 { tag = 127; namespace_at = a; }
+                        else if c == '*' and prev == 111 { tag = 111; }
+                        else if c == '*' and parent == 35 { tag = 126; }
+                        else if c == '.' and prev == 129 { tag = 130; }
+                        else if c == ':' and prev == 131 { tag = 121; }
+                        else if spread { tag = 125; } else if c == ',' { tag = 109; } else if c == ':' { tag = 122; }
                         if tag == 102 { constructing = true; new_at = a; }
                         else if k == 0 and tag != 107 { constructing = false; }
                         if tag != 107 { value = k > 0; }
@@ -312,8 +444,9 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                     // A comma closes only the declarator at its own depth.
                     if level <= 1024 {
                         let t = s[a..b];
-                        if parent == 11 and c == ',' { sequence[level] = true; }
-                        if parent == 11 and c == ')' and sequence[level] and level > 0 {
+                        if (parent == 11 or parent == 0 and level > 0 and statements[level] != 23) and c == ',' { sequence[level] = true; }
+                        if (parent == 11 or parent == 0) and (c == ')' or c == ';') and sequence[level] and level > 0 {
+                            sequence[level] = false;
                             let off = pos;
                             let first = children[level - 1];
                             let end = last;
@@ -351,10 +484,22 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                             }
                             if c == ':' { boundary = true; }
                         }
-                        if tag == 101 and t.len <= 6 {
-                            let code = if equal(t,"if") { 47u8 } else if equal(t,"for") { 48u8 }
-                                else if equal(t,"while") { 51u8 } else if equal(t,"switch") { 58u8 } else { 0u8 };
+                        if (tag == 101 or tag == 103) and t.len <= 6 or tag == 131 {
+                            let code = if tag == 131 { 78u8 } else if equal(t,"if") { 47u8 } else if equal(t,"for") { 48u8 }
+                                else if equal(t,"try") { 60u8 } else if equal(t,"catch") { 61u8 }
+                                else if equal(t,"do") { 62u8 }
+                                else if equal(t,"while") and control[level] != 62u8 { 51u8 } else if equal(t,"switch") { 58u8 } else { 0u8 };
                             if code != 0u8 {
+                                if control[level] != 0u8 {
+                                    let slot = frames;
+                                    if slot < 1024 {
+                                        suspended[slot] = control[level];
+                                        outer_at[slot] = control_at[level];
+                                        outer_root[slot] = control_root[level];
+                                        outer_level[slot] = level;
+                                        frames = slot + 1;
+                                    } else { reject(file, s, a, "[A2]: statementDepth capacity exceeded"); }
+                                }
                                 control[level] = code;
                                 control_at[level] = a;
                                 control_root[level] = pos;
@@ -367,6 +512,11 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                             (equal(t,"try") or equal(t,"else") or equal(t,"catch") or equal(t,"finally") or equal(t,"do")) {
                             tag = 121;
                         }
+                        if parent == 35 and k == 3 and next == '=' {
+                            statements[level] = 71;
+                            stmt_at[level] = a;
+                            stmt_root[level] = pos;
+                        }
                         if tag == 100 and t.len == 5 and equal(t,"class") {
                             tag = 111;
                             class_pending[level] = true;
@@ -378,13 +528,13 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                             method_first[level] = pos;
                         }
                         if c == ';' { tag = 114; }
-                        if tag == 103 and level == 0 and next == '{' and t.len == 6 {
+                        if tag == 103 and level == 0 and (next == '{' or next == '*') and t.len == 6 {
                             if equal(t,"import") { tag = 115; statements[level] = 39; }
                             else if equal(t,"export") { tag = 116; statements[level] = 40; }
                             stmt_at[level] = a;
                             stmt_root[level] = pos;
                         }
-                        if (parent == 16 or parent == 43 or parent == 200 or parent == 201) and (prev == 104 or prev == 109) and c != '}' and c != '.' {
+                        if (parent == 16 or parent == 73 or parent == 43 or parent == 200 or parent == 201 or parent == 204) and (prev == 104 or prev == 109) and c != '}' and c != '.' {
                             statements[level] = 38;
                             stmt_at[level] = a;
                             stmt_root[level] = pos;
@@ -392,7 +542,7 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                         if tag == 100 and t.len == 8 and equal(t,"function") {
                             pending_fn = true;
                             tag = 111;
-                            fn_at = a;
+                            fn_at = if prev == 123 { async_at } else { a };
                             fn_first = pos;
                         }
                         if single and c == ';' or tag == 103 and t.len == 4 and equal(t,"else") { boundary = true; }
@@ -401,14 +551,16 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                             stmt_at[level] = a;
                             stmt_root[level] = pos;
                         } else if tag == 103 and t.len == 6 and equal(t,"return") {
+                            tag = 133;
                             statements[level] = 25;
                             stmt_at[level] = a;
                             stmt_root[level] = pos;
                         } else if tag == 103 and t.len <= 8 and (equal(t,"break") or equal(t,"continue") or equal(t,"throw")) {
+                            if c != 't' { tag = 132; }
                             statements[level] = if c == 'b' { 52u8 } else if c == 'c' { 53u8 } else { 54u8 };
                             stmt_at[level] = a;
                             stmt_root[level] = pos;
-                        } else if begin_stmt and (k == 2 or k == 4 or k == 7 or tag == 102 or c == '(' or prec == 16) and next != ':' {
+                        } else if begin_stmt and (k == 2 or k == 4 or k == 7 or k == 20 or tag == 102 or c == '(' or c == '[' or prec == 15 or prec == 16 or yielding) and next != ':' {
                             statements[level] = 32;
                             stmt_at[level] = a;
                             stmt_root[level] = pos;
@@ -424,9 +576,10 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                             let off = pos;
                             if start < end and end <= a and first <= off {
                                 if off <= out.len and 16 <= out.len - off {
-                                    let spec = if st == 22 { 22 } else if parent == 200 { 41 } else if parent == 201 { 42 }
-                                        else if parent == 43 { 44 } else { 38 };
-                                    if (parent == 200 or parent == 201) and off - first == 16 {
+                                    let spec = if st == 22 { 22 } else if parent == 200 { 41 } else if parent == 201 or parent == 204 { 42 }
+                                        else if parent == 43 { 44 } else if parent == 73 { 74 } else { 38 };
+                                    if (parent == 200 or parent == 201 or parent == 204 or parent == 16 or parent == 43) and off - first == 16 and
+                                        (parent != 16 and parent != 43 or letter(peek(s,start))) {
                                         let second = node(mut out, off, if parent == 200 { 8 } else { 3 }, start, end, off);
                                         if 16 <= out.len - second {
                                             pos = node(mut out, second, spec, start, end, first);
@@ -447,7 +600,7 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                                 } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
                             }
                         }
-                        if c == ';' and (st == 23 or st == 25 or st == 32 or st == 39 or st == 40 or st == 52 or st == 53 or st == 54) or in_loop and st == 23 {
+                        if c == ';' and (st == 23 or st == 25 or st == 32 or st == 39 or st == 40 or st == 52 or st == 53 or st == 54 or st == 71) or in_loop and st == 23 {
                             let start = stmt_at[level];
                             let first = stmt_root[level];
                             let off = pos;
@@ -459,8 +612,20 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                             }
                             statements[level] = 0;
                         }
+                        if parent == 0 and level > 0 and c == ';' and at + 16 <= tokens.len {
+                            let after = pos;
+                            children[level - 1] = after;
+                            seq_at[level - 1] = little_u32(tokens,at + 8);
+                        }
                     }
                     last = b;
+                    if parent == 43 and k == 8 and next == '=' and (prev == 104 or prev == 109) {
+                        let off = pos;
+                        if off <= out.len and 16 <= out.len - off {
+                            pos = node(mut out, off, 3, a, b, off);
+                            root = pos;
+                        } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                    }
                     let offset = pos;
                     let origin = root;
                     let left = base;
@@ -469,12 +634,32 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                         if offset <= out.len and 16 <= out.len - offset {
                             let after = node(mut out, offset, kind, if link { a } else { left }, b, if link { offset } else { origin });
                             pos = after;
-                            if link {
+                            if bare {
+                                if 32 <= out.len - after {
+                                    node(mut out, after, 22, left, b, origin);
+                                    pos = node(mut out, after + 16, 19, left, b, origin);
+                                } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                            } else if link {
                                 if after <= out.len and 16 <= out.len - after {
                                     pos = node(mut out, after, 21, left, b, origin);
                                 } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
                             }
                         } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                    }
+                    let chain_level = depth;
+                    if chain_level <= 1024 {
+                        if tag == 107 and c == '?' { optional[chain_level] = true; }
+                        else if optional[chain_level] and value and not member and next != '.' and next != '(' and next != '[' and not optional_next {
+                            wrap = 65;
+                            wrapper_at = base;
+                            wrapper_root = root;
+                            optional[chain_level] = false;
+                        } else if optional[chain_level] and link and next != '.' and next != '(' and next != '[' and not optional_next {
+                            wrap = 65;
+                            wrapper_at = base;
+                            wrapper_root = root;
+                            optional[chain_level] = false;
+                        }
                     }
                     let wrapper = wrap;
                     if wrapper > 0 and wrapper <= 255 {
@@ -500,28 +685,9 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                             } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
                         }
                     }
-                    let current = depth;
-                    if current <= 1024 and (k == 18 or c == ';' or parent == 202 and c == '}') {
-                        let code = u64(control[current]);
-                        let off = pos;
-                        let start = control_at[current];
-                        let first = control_root[current];
-                        if code > 0 and start < a and first <= off {
-                            let mut otherwise = false;
-                            if code == 47 and next == 'e' and at + 16 <= tokens.len {
-                                let x = little_u32(tokens, at + 8);
-                                let y = little_u32(tokens, at + 12);
-                                if x <= y and y <= s.len and y - x == 4 { otherwise = equal(s[x..y],"else"); }
-                            }
-                            if not otherwise {
-                                if off <= out.len and 16 <= out.len - off {
-                                    pos = node(mut out, off, code, start, b, first);
-                                } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
-                                control[current] = 0u8;
-                            }
-                        }
-                    }
-                    binding = k == 8 or k == 43 or k == 46;
+                    if wrap == 37 { tag = 134; }
+                    finish = k == 18 or c == ';' or parent == 202 and c == '}';
+                    binding = k == 8 or k == 43 or k == 46 or parent == 35 and k == 3;
                     member = tag == 107;
                     prev = tag;
                 }
@@ -548,20 +714,22 @@ where tokens.len <= 2097152 {
         for j in 0..1024 {
             let at = block *% 8192 +% j *% 8;
             if at <= tokens.len and 8 <= tokens.len - at {
-                let c = following(s, tokens, at);
+                let c = if little_u32(tokens,at + 4) == little_u32(tokens,at) + 1 { following(s, tokens, at) } else { 0u8 };
                 let d = depth;
-                if c == '(' and d < stack.len {
+                if (c == '(' or c == '{' or c == '[') and d < stack.len {
                     stack[d] = at / 8;
                     depth = d + 1;
-                } else if c == ')' and d > 0 and d <= stack.len {
+                } else if (c == ')' or c == '}' or c == ']') and d > 0 and d <= stack.len {
                     let i = stack[d - 1];
                     depth = d - 1;
                     if i < marks.len and at + 16 <= tokens.len {
                         let a = little_u32(tokens, at + 8);
                         let b = little_u32(tokens, at + 12);
                         let next = peek(s, a);
-                        if next == '{' { marks[i] = 1u8; }
-                        else if next == '=' and b == a + 2 and peek(s, a + 1) == '>' { marks[i] = 2u8; }
+                        if (c == ']' or c == '}') and next == '=' and b == a + 1 { marks[i] = 4u8; }
+                        else if c == '}' and next == 'f' and b -% a == 4 { marks[i] = 3u8; }
+                        else if c == ')' and next == '{' { marks[i] = 1u8; }
+                        else if c == ')' and next == '=' and b == a + 2 and peek(s, a + 1) == '>' { marks[i] = 2u8; }
                     }
                 }
             }

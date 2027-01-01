@@ -5,7 +5,7 @@ import bisect
 import subprocess
 import struct
 
-kinds = "None Program IdentifierReference IdentifierName ThisExpression BooleanLiteral NullLiteral Super BindingIdentifier NumericLiteral StringLiteral ParenthesizedExpression CallExpression ComputedMemberExpression ArrayExpression NewExpression ObjectExpression FunctionBody BlockStatement FormalParameters RegExpLiteral StaticMemberExpression FormalParameter VariableDeclaration VariableDeclarator ReturnStatement BinaryExpression AssignmentExpression LogicalExpression UnaryExpression UpdateExpression ConditionalExpression ExpressionStatement Function Class ClassBody MethodDefinition ArrowFunctionExpression ObjectProperty ImportDeclaration ExportNamedDeclaration ImportSpecifier ExportSpecifier ObjectPattern BindingProperty StaticBlock ArrayPattern IfStatement ForStatement ForInStatement ForOfStatement WhileStatement BreakStatement ContinueStatement ThrowStatement SequenceExpression TemplateElement TemplateLiteral SwitchStatement SwitchCase".split()
+kinds = "None Program IdentifierReference IdentifierName ThisExpression BooleanLiteral NullLiteral Super BindingIdentifier NumericLiteral StringLiteral ParenthesizedExpression CallExpression ComputedMemberExpression ArrayExpression NewExpression ObjectExpression FunctionBody BlockStatement FormalParameters RegExpLiteral StaticMemberExpression FormalParameter VariableDeclaration VariableDeclarator ReturnStatement BinaryExpression AssignmentExpression LogicalExpression UnaryExpression UpdateExpression ConditionalExpression ExpressionStatement Function Class ClassBody MethodDefinition ArrowFunctionExpression ObjectProperty ImportDeclaration ExportNamedDeclaration ImportSpecifier ExportSpecifier ObjectPattern BindingProperty StaticBlock ArrayPattern IfStatement ForStatement ForInStatement ForOfStatement WhileStatement BreakStatement ContinueStatement ThrowStatement SequenceExpression TemplateElement TemplateLiteral SwitchStatement SwitchCase TryStatement CatchClause DoWhileStatement SpreadElement CatchParameter ChainExpression AwaitExpression YieldExpression AssignmentPattern BindingRestElement FormalParameterRest PropertyDefinition ArrayAssignmentTarget ObjectAssignmentTarget AssignmentTargetPropertyProperty ImportNamespaceSpecifier MetaProperty LabelIdentifier LabeledStatement".split()
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--strict", action="store_true")
@@ -21,20 +21,33 @@ if len(set(p.name for p in sources)) != len(sources):
 tot = Counter()
 hit = Counter()
 extra = Counter()
+parent_errors = 0
+edges = open("target/parent-mismatches.tsv", "w")
 f = open("target/mismatches.tsv", "w")
 print("file expected matched extra")
 for p in sources:
+    parents = refs / (p.name + ".parents")
     with (refs / (p.name + ".tsv")).open("wb") as stream:
-        subprocess.run(["target/debug/osnovajs-oracle", p], stdout=stream, check=True)
+        subprocess.run(
+            ["target/debug/osnovajs-oracle", p, parents], stdout=stream, check=True
+        )
     src = p.read_bytes()
     lines = [i for i, c in enumerate(src) if c == 10]
-    ref = Counter(
+    ordered = list(
         (k, int(a), int(b))
         for k, a, b in (
             row.split()
             for row in Path("target/refs/" + p.name + ".tsv").read_text().splitlines()
         )
     )
+    ref = Counter(ordered)
+    expected_edges = Counter()
+    for child, parent in zip(
+        ordered, map(int, parents.read_text().splitlines()), strict=True
+    ):
+        if parent:
+            expected_edges[child, ordered[parent - 1]] += 1
+    actual_edges = Counter()
     raw = subprocess.run(
         ["target/osnovajs", "--nodes", p], stdout=subprocess.PIPE, check=True
     ).stdout
@@ -45,7 +58,8 @@ for p in sources:
         assert 0 <= first <= i and a <= b <= len(src), (p, i, k, a, b, first)
         j = i - 1
         while j >= first:
-            _, x, y, n = nodes[j]
+            child, x, y, n = nodes[j]
+            actual_edges[(kinds[child], x, y), (kinds[k], a, b)] += 1
             assert first <= n <= j and a <= x <= y <= b, (
                 p,
                 i,
@@ -60,6 +74,13 @@ for p in sources:
             )
             j = n - 1
         actual[kinds[k], a, b] += 1
+    for label, delta in [
+        ("missing", expected_edges - actual_edges),
+        ("extra", actual_edges - expected_edges),
+    ]:
+        parent_errors += delta.total()
+        for child, parent in delta.elements():
+            print(p.name, label, *child, *parent, sep="\t", file=edges)
     print(p.name, ref.total(), (ref & actual).total(), (actual - ref).total())
     tot.update(e[0] for e in ref.elements())
     hit.update(e[0] for e in (ref & actual).elements())
@@ -79,9 +100,13 @@ for p in sources:
                 file=f,
             )
 f.close()
+edges.close()
+print("parent edge differences", parent_errors)
 print("total", tot.total(), hit.total(), extra.total())
 print("kind expected matched extra")
 for k in sorted(tot.keys() | extra.keys()):
     print(k, tot[k], hit[k], extra[k])
-if args.strict and (tot != hit or extra):
-    raise SystemExit("Node mismatch. See target/mismatches.tsv")
+if args.strict and (tot != hit or extra or parent_errors):
+    raise SystemExit(
+        "Node mismatch. See target/mismatches.tsv and target/parent-mismatches.tsv"
+    )
