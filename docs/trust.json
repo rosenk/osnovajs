@@ -112,6 +112,10 @@
           "precision_guard: region here payload: at most 0 bytes (0 KiB)",
           "fixed_output: region here payload: at most 8 bytes (0.0078125 KiB)",
           "write_part: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "literal_units: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "repeat_length: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "text_search: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "text_output: region here payload: at most 8 bytes (0.0078125 KiB)",
           "direct_body: region here payload: at most 8 bytes (0.0078125 KiB)",
           "direct_decl: region here payload: at most 8 bytes (0.0078125 KiB)",
           "direct_call: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -129,7 +133,7 @@
           "io_call: region here payload: at most 8 bytes (0.0078125 KiB)",
           "io_output: region here payload: at most 8 bytes (0.0078125 KiB)",
           "io_record: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "lower_package: region here payload: at most 1245520 bytes (1216.328125 KiB)",
+          "lower_package: region here payload: at most 1245592 bytes (1216.3984375 KiB)",
           "number_binding: region here payload: at most 8 bytes (0.0078125 KiB)",
           "math_extreme: region here payload: at most 32 bytes (0.03125 KiB)",
           "lower_loop: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -174,7 +178,7 @@
           "set_query: region here payload: at most 32 bytes (0.03125 KiB)",
           "set_query: region here payload: at most 16 bytes (0.015625 KiB)",
           "sort_pick: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "joined_numbers: region here payload: at most 536 bytes (0.5234375 KiB)",
+          "joined_items: region here payload: at most 536 bytes (0.5234375 KiB)",
           "source_count: region here payload: at most 8 bytes (0.0078125 KiB)",
           "source_names: region here payload: at most 272 bytes (0.265625 KiB)",
           "loop_body: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -363,7 +367,7 @@
       {
         "title": "program",
         "lines": [
-          "version b87a52d143e172f59415c72a37d07769",
+          "version 95e1b0fc2103e1c1998c0600aaa6d18f",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -378,7 +382,7 @@
         ]
       }
     ],
-    "version": "b87a52d143e172f59415c72a37d07769",
+    "version": "95e1b0fc2103e1c1998c0600aaa6d18f",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 9312,
@@ -835,6 +839,26 @@
         "bytes": 8
       },
       {
+        "function": "literal_units",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "repeat_length",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "text_search",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "text_output",
+        "region": "here",
+        "bytes": 8
+      },
+      {
         "function": "direct_body",
         "region": "here",
         "bytes": 8
@@ -922,7 +946,7 @@
       {
         "function": "lower_package",
         "region": "here",
-        "bytes": 1245520
+        "bytes": 1245592
       },
       {
         "function": "number_binding",
@@ -1145,7 +1169,7 @@
         "bytes": 8
       },
       {
-        "function": "joined_numbers",
+        "function": "joined_items",
         "region": "here",
         "bytes": 536
       },

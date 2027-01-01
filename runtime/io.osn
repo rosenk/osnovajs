@@ -4,7 +4,7 @@ use std/host { HostIO, HostWait, print_text }
 use std/option { Option }
 use std/text { equal }
 
-enum InputError { TypeError }
+enum InputError { TypeError, RangeError }
 
 // Argument indices here are JS indices. The native executable has no
 // separate script name. Keep the missing value distinct from "".
@@ -512,4 +512,55 @@ fn js_map_pick(hit: bool, value: f64, previous: f64) -> f64 {
 fn js_map_found(hit: bool, previous: bool) -> bool { hit or previous }
 fn js_map_size(count: f64, present: bool) -> f64 {
     if present { count + 1.0 } else { count }
+}
+
+// For valid UTF-8 the first differing byte orders scalar values. UTF-16
+// places supplementary scalars in the surrogate gap, before U+E000.
+// Move just the two leading bytes for U+E000..FFFF past F0..F4.
+fn js_order_byte(c: u8) -> u64 {
+    if c == 238u8 or c == 239u8 { u64(c) + 8 } else { u64(c) }
+}
+
+fn js_text_order(a: []u8, b: []u8) -> u64 {
+    for i in 0..a.len {
+        if i >= b.len { return 2; }
+        if i < b.len and a[i] != b[i] {
+            return if js_order_byte(a[i]) < js_order_byte(b[i]) { 0 } else { 2 };
+        }
+    }
+    if a.len < b.len { 0 } else { 1 }
+}
+
+// 0: <, 1: <=, 2: ===, 3: !==, 4: sort before (undefined last).
+fn js_arg_compare(op: u64, x: u64, y: u64) -> bool / {HostIO, HostWait} {
+    let mut left = [256]0u8;
+    let mut right = [256]0u8;
+    if arg(x -% 1,mut left) is Some(a) {
+        if arg(y -% 1,mut right) is Some(b) {
+            let order = js_text_order(a,b);
+            if op == 1 { return order <= 1; }
+            if op == 2 { return order == 1; }
+            if op == 3 { return order != 1; }
+            return order == 0;
+        }
+        return op == 3 or op == 4;
+    }
+    if arg(y -% 1,mut right) is Some(b) { return op == 3; }
+    op == 2
+}
+
+fn js_arg_pick(test: bool, a: u64, b: u64) -> u64 { if test { a } else { b } }
+
+fn js_join_arg(index: u64) -> unit / {HostIO, HostWait} {
+    let mut buffer = [256]0u8;
+    if arg(index -% 1,mut buffer) is Some(value) { print_text(value); }
+}
+
+// ToIntegerOrInfinity for repeat. The result length must fit the JS
+// string length domain even when the characters are never materialized.
+fn js_repeat_count(x: f64, units: u64) -> u64 / {Fail[InputError]} {
+    let count = if x != x { 0.0 } else { js_math(3,x) };
+    if count < 0.0 or not js_finite(count) or count * f64(units) > 9007199254740991.0 {
+        fail(InputError::RangeError)
+    } else { u64(count) }
 }

@@ -1,9 +1,9 @@
 use osnc { integer_atom }
 use fold { scalar_op }
 use lexer { equal }
-use numbers { peek, read_number }
+use numbers { byte, peek, read_number }
 use syntax { node_end, node_start, spelling }
-use std/host { HostIO }
+use std/host { HostIO, pause }
 
 // Only a guard proving the entire precision range discharges RangeError.
 fn precision_guard(s: []u8, tree: []u8, test: u64, arg: u64) -> bool / {HostIO} {
@@ -29,7 +29,7 @@ fn printable(k: u8) -> bool {
 }
 
 fn write_part(mut buf: []u8, at: u64, ids: []u64, kind: u8, value: u64, width: u64,
-    id: u64, row: u64, col: u64) -> u64 where ids.len == 35 {
+    id: u64, row: u64, col: u64) -> u64 where ids.len == 44 {
     let mut p = io_var(mut buf,at,1,id +% 8192);
     if kind == 2u8 or kind == 4u8 {
         p = io_call(mut buf,p,if kind == 4u8 { ids[5] } else { ids[7] },1);
@@ -42,6 +42,62 @@ fn write_part(mut buf: []u8, at: u64, ids: []u64, kind: u8, value: u64, width: u
         p = io_var(mut buf,p,0,value);
         p = integer_atom(mut buf,p,if kind == 1u8 { 0 } else { width },64);
         if radix { p = integer_atom(mut buf,p,if kind == 73u8 { 16 } else { 2 },64); }
+    }
+    io_span(mut buf,p,ids[10],row,col)
+}
+
+// Literal text has no escapes here. Every UTF-8 lead byte represents
+// one UTF-16 unit, plus one more for a supplementary scalar.
+fn literal_units(text: []u8) -> u64 / {HostIO} {
+    let mut units = 0;
+    for i in 0..text.len {
+        pause();
+        let c = text[i];
+        if c < 128u8 or c >= 192u8 { units = units +% 1; }
+        if c >= 240u8 { units = units +% 1; }
+    }
+    units -% 2
+}
+
+fn repeat_length(mut buf: []u8, at: u64, id: u64, count: u64, units: u64,
+    helper: u64, file: u64, row: u64, col: u64) -> u64 {
+    let mut p = io_var(mut buf,at,1,id +% 4096);
+    p = io_call(mut buf,p,helper,2);
+    p = io_var(mut buf,p,0,count);
+    p = integer_atom(mut buf,p,units,64);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_var(mut buf,p,1,id +% 8192);
+    p = byte(mut buf,p,3);
+    p = byte(mut buf,p,2);
+    p = io_var(mut buf,p,0,id +% 4096);
+    p = integer_atom(mut buf,p,units,64);
+    p = io_span(mut buf,p,file,row,col);
+    array_round(mut buf,p,id,id +% 8192,true)
+}
+
+fn text_method(prop: []u8) -> u8 {
+    if equal(prop,"toUpperCase") { 109u8 } else if equal(prop,"indexOf") { 110u8 }
+    else if equal(prop,"includes") { 111u8 } else if equal(prop,"startsWith") { 112u8 }
+    else if equal(prop,"endsWith") { 113u8 } else if equal(prop,"slice") { 114u8 }
+    else if equal(prop,"split") { 115u8 } else { 0u8 }
+}
+
+fn text_search(mut buf: []u8, at: u64, ids: []u64, op: u8, index: u64, pattern: u64) -> u64
+where ids.len == 44 {
+    let mut p = io_call(mut buf,at,if op == 110u8 { ids[40] } else { ids[41] },if op == 110u8 { 2 } else { 3 });
+    p = integer_atom(mut buf,p,index,64);
+    p = io_var(mut buf,p,0,pattern);
+    if op == 110u8 { p } else { integer_atom(mut buf,p,u64(op) -% 111,64) }
+}
+
+fn text_output(mut buf: []u8, at: u64, ids: []u64, op: u8, index: u64, left: u64, right: u64,
+    row: u64, col: u64) -> u64 where ids.len == 44 {
+    let method = if op == 118u8 { ids[39] } else if op == 119u8 { ids[43] } else { ids[42] };
+    let mut p = io_call(mut buf,at,method,if op == 118u8 { 1 } else { 3 });
+    p = integer_atom(mut buf,p,index,64);
+    if op != 118u8 {
+        p = io_var(mut buf,p,0,left);
+        p = io_var(mut buf,p,0,right);
     }
     io_span(mut buf,p,ids[10],row,col)
 }

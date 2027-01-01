@@ -67,7 +67,7 @@ fn map_entry(mut buf: []u8, at: u64, cell: u64, region_id: u64, label: []u8,
 // Each step snapshots both the selected number and its presence bit.
 // A later set must never change a previously returned value.
 fn map_read(mut buf: []u8, at: u64, cell: u64, id: u64, key: u64, arg: bool,
-    ids: []u64, row: u64, col: u64) -> u64 where ids.len == 35 {
+    ids: []u64, row: u64, col: u64) -> u64 where ids.len == 44 {
     let mut p = io_var(mut buf,at,1,id +% 8192);
     p = io_var(mut buf,p,22,cell +% 4096);
     p = io_span(mut buf,p,ids[10],row,col);

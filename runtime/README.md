@@ -22,6 +22,12 @@ new body from the JavaScript tree and supplies the source filename.
 The result is a standalone OSNC v1 program. The private header never
 appears in it.
 
+[text.osn](text.osn) uses the checked-in [uppercase table](uppercase.bin).
+To regenerate that table, run `python3 runtime/uppercase.py` with Unicode
+17.0.0 data. Each sorted ten-byte entry contains a three-byte little-endian
+scalar, one byte of output length and six bytes of padded UTF-8 output.
+Ordinary builds use the packed runtime sections directly.
+
 To reproduce the sections after changing the helpers or shared number
 code, use a release build of Osnova with its matching Rust library.
 The default directory is `../osnova/target/release`. Set `OSNOVA_RELEASE`

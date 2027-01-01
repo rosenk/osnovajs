@@ -1,0 +1,125 @@
+use std/env { arg }
+use std/fail { Fail, fail }
+use std/host { HostIO, HostWait, print_text }
+use std/option { Option }
+use std/text { equal }
+
+fn js_width(c: u8) -> u64 {
+    if c >= 240u8 { 4 } else if c >= 224u8 { 3 } else if c >= 192u8 { 2 } else { 1 }
+}
+
+fn js_upper_scalar(text: []u8, table: []u8) -> unit / {HostIO} {
+    if text.len == 0 or text.len > 4 { return; }
+    let shift = text.len - 1;
+    let mask = if text.len == 1 { 127 } else { 63 >> shift };
+    let mut code = u64(text[0]) & mask;
+    for i in 1..text.len { code = code *% 64 +% (u64(text[i]) & 63); }
+    let mut low = 0;
+    let mut high = table.len / 10;
+    for j in 0..12 {
+        if low < high {
+            let mid = low +% (high -% low) / 2;
+            let at = mid *% 10;
+            if at < table.len and table.len - at >= 10 {
+                let key = u64(table[at]) +% u64(table[at + 1]) *% 256 +% u64(table[at + 2]) *% 65536;
+                if code == key {
+                    let end = at +% 4 +% u64(table[at + 3]);
+                    if end >= at + 4 and end <= table.len { print_text(table[at + 4..end]); }
+                    return;
+                }
+                if key < code { low = mid +% 1; } else { high = mid; }
+            }
+        }
+    }
+    print_text(text)
+}
+
+fn js_upper(index: u64) -> unit / {HostIO, HostWait, Fail[InputError]} {
+    let table = embed("runtime/uppercase.bin");
+    let mut buffer = [256]0u8;
+    if arg(index -% 1,mut buffer) is Some(text) {
+        for i in 0..text.len {
+            if text[i] < 128u8 or text[i] >= 192u8 {
+                let end = i +% js_width(text[i]);
+                if end > i and end <= text.len { js_upper_scalar(text[i..end],table); }
+            }
+        }
+        print_text("\n")
+    } else { fail(InputError::TypeError) }
+}
+
+fn js_at(text: []u8, pattern: []u8, i: u64) -> bool {
+    if i > text.len or pattern.len > text.len - i { return false; }
+    equal(text[i..i + pattern.len],pattern)
+}
+
+fn js_index_of(index: u64, pattern: []u8) -> f64 / {HostIO, HostWait, Fail[InputError]} {
+    let mut buffer = [256]0u8;
+    if arg(index -% 1,mut buffer) is Some(text) {
+        if pattern.len == 0 { return 0.0; }
+        let mut units = 0;
+        for i in 0..text.len {
+            if js_at(text,pattern,i) { return f64(units); }
+            let c = text[i];
+            if c < 128u8 or c >= 192u8 { units = units +% 1; }
+            if c >= 240u8 { units = units +% 1; }
+        }
+        return -1.0;
+    }
+    fail(InputError::TypeError)
+}
+
+fn js_contains(index: u64, pattern: []u8, mode: u64) -> bool / {HostIO, HostWait, Fail[InputError]} {
+    if mode == 0 { return js_index_of(index,pattern) >= 0.0; }
+    let mut buffer = [256]0u8;
+    if arg(index -% 1,mut buffer) is Some(text) {
+        return js_at(text,pattern,if mode == 1 { 0 } else { text.len -% pattern.len });
+    }
+    fail(InputError::TypeError)
+}
+
+fn js_replace_parts(index: u64, pattern: []u8, separator: []u8) -> unit / {HostIO, HostWait, Fail[InputError]} {
+    let mut buffer = [256]0u8;
+    if arg(index -% 1,mut buffer) is Some(text) {
+        let mut start = 0;
+        for i in 0..text.len {
+            let first = start;
+            if first <= i and js_at(text,pattern,i) {
+                if first < i { print_text(text[first..i]); }
+                print_text(separator);
+                start = i +% pattern.len;
+            }
+        }
+        let last = start;
+        if last < text.len { print_text(text[last..text.len]); }
+        print_text("\n")
+    } else { fail(InputError::TypeError) }
+}
+
+fn js_slice_at(x: f64, length: f64) -> f64 {
+    let n = if x != x { 0.0 } else { js_math(3,x) };
+    if n < 0.0 { n + length } else { n }
+}
+
+fn js_slice(index: u64, a: f64, b: f64) -> unit / {HostIO, HostWait, Fail[InputError]} {
+    let length = js_length(index);
+    let first = js_slice_at(a,length);
+    let last = js_slice_at(b,length);
+    let mut buffer = [256]0u8;
+    if arg(index -% 1,mut buffer) is Some(text) {
+        let mut unit_at = 0;
+        for i in 0..text.len {
+            let c = text[i];
+            if c < 128u8 or c >= 192u8 {
+                let end = i +% js_width(c);
+                let high = f64(unit_at) >= first and f64(unit_at) < last;
+                if c >= 240u8 { unit_at = unit_at +% 1; }
+                let low = f64(unit_at) >= first and f64(unit_at) < last;
+                if high != low { print_text("�"); }
+                else if high and end > i and end <= text.len { print_text(text[i..end]); }
+                unit_at = unit_at +% 1;
+            }
+        }
+        print_text("\n")
+    } else { fail(InputError::TypeError) }
+}
