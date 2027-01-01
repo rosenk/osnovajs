@@ -7,6 +7,7 @@ use lower { emit_record, export_package, lower_package, missing_rule, runtime_ro
 use numbers { peek, raw }
 use osnc { exception_package, package_bytes, text_package }
 use syntax { node_start, nodes, spelling, subtree }
+use resources { resource_library }
 use std/env { arg }
 use std/fail { Fail, fail }
 use std/fs { read_all, write_all }
@@ -24,6 +25,10 @@ where src.len <= 4096 {
     pause();
     let mut program = [917504]0u8;
     pause();
+    let resources = resource_library(mut program,file,src,tree);
+    pause();
+    if resources >= program.len { return reject(file,"",0,"[capacity]: packageBytes capacity exceeded"); }
+    if resources > 0 { return write_all(output,program[0..resources]); }
     let mut failure = [1]0;
     pause();
     let count_out = lower_package(mut program,file,src,tree,mut failure);

@@ -6,7 +6,7 @@ use std/host { HostIO, pause, print_error }
 
 // Only a directly adjacent documentation comment can constrain a
 // declaration. Missing, malformed and unsupported types give no evidence.
-fn doc_start(s: []u8, at: u64) -> u64 / {HostIO} {
+pub fn doc_start(s: []u8, at: u64) -> u64 / {HostIO} {
     if at > s.len or at < 5 { return 0; }
     let end = for j in 0..128 with pos = at {
         if pos > 0 and blank(peek(s,pos - 1)) { pos - 1 } else { pos }

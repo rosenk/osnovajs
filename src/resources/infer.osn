@@ -1,0 +1,486 @@
+use lexer { equal }
+use numbers { peek }
+use syntax { node_end, node_start, same_key, spelling, subtree }
+use std/host { HostIO, pause }
+
+fn outline_facts(s: []u8, tree: []u8, mut g: []u64) -> unit / {HostIO} {
+    let n = tree.len / 16;
+    for step in 0..4096 {
+        pause();
+        let i = n -% 1 -% step;
+        if i < n {
+            let first = subtree(tree,i);
+            if first < i { note(mut g,i -% 1,PARENT,i); }
+            let p = fact(g,i,PARENT);
+            if p > i and first > 0 and first <= i and first > subtree(tree,p) { note(mut g,first -% 1,PARENT,p); }
+            if p > i { note(mut g,i,OWNER,if kind(tree,p) == 33u8 { p +% 1 } else { fact(g,p,OWNER) }); }
+        }
+    }
+}
+
+// The scope of a declaration is the syntax node that contains its uses.
+fn scope(tree: []u8, g: []u64, d: u64) -> u64 {
+    let p = fact(g,d,PARENT);
+    let k = kind(tree,p);
+    let up = fact(g,p,PARENT);
+    if k == 22u8 { return fact(g,up,PARENT); }
+    let outer = if k == 24u8 { fact(g,up,PARENT) } else if k == 33u8 { up } else { 0 };
+    if kind(tree,outer) == 40u8 { fact(g,outer,PARENT) } else { outer }
+}
+
+fn resolve_names(s: []u8, tree: []u8, mut g: []u64) -> unit / {HostIO} {
+    let n = tree.len / 16;
+    for i in 0..4096 {
+        pause();
+        let k = kind(tree,i);
+        let name = k == 2u8 or k == 8u8;
+        let mut best = 4096;
+        let mut found = 0;
+        for block in 0..64 {
+            pause();
+            if name and block *% 64 < n {
+                pause();
+                for j in 0..64 {
+                    pause();
+                    let d = block *% 64 +% j;
+                    if kind(tree,d) == 8u8 and d != i and same_key(s,tree,d,i) {
+                        let area = scope(tree,g,d);
+                        if k == 2u8 and i < area and subtree(tree,area) <= i and area < best { best = area; found = d +% 1; }
+                        if k == 8u8 and d < i and area != 0 {
+                            let mine = scope(tree,g,i);
+                            if mine == area or kind(tree,area) == 33u8 and fact(g,mine,PARENT) == area { stop(mut g,i,15); }
+                        }
+                    }
+                }
+            }
+        }
+        if k == 2u8 { note(mut g,i,DECL,found); }
+    }
+}
+
+// A name of a resource can stand for an expression that another name
+// already owns. Return the declaration of the owner.
+fn alias(tree: []u8, g: []u64, d: u64) -> u64 {
+    let p = fact(g,d,PARENT);
+    if kind(tree,p) != 24u8 or fact(g,d,TYPE) < LINEAR { return 0; }
+    let value = inner(tree,p -% 1);
+    if kind(tree,value) == 2u8 or kind(tree,value) == 21u8 { value } else { 0 }
+}
+
+fn owner(tree: []u8, g: []u64, node: u64) -> u64 {
+    let mut e = node;
+    let mut answer = 4096;
+    for j in 0..64 {
+        if answer == 4096 {
+            let k = kind(tree,e);
+            if k == 11u8 { e = e -% 1; }
+            else if k == 21u8 { e = child(tree,e,0); }
+            else if k == 2u8 {
+                let d = fact(g,e,DECL) -% 1;
+                let next = alias(tree,g,d);
+                if next == 0 { answer = d; } else { e = next; }
+            } else { answer = 4097; }
+        }
+    }
+    answer
+}
+
+// A call stores the entry of its contract operation, 1 for `push` and 2
+// for a function of the module.
+fn consumes(tree: []u8, g: []u64, node: u64) -> bool {
+    let mut e = node;
+    for j in 0..16 { if kind(tree,fact(g,e,PARENT)) == 11u8 { e = fact(g,e,PARENT); } }
+    let p = fact(g,e,PARENT);
+    let k = kind(tree,p);
+    if k == 38u8 or k == 25u8 { return true; }
+    if k != 12u8 { return false; }
+    let mut index = 0;
+    for j in 1..17 { if child(tree,p,j) == e { index = j; } }
+    if index == 0 { return false; }
+    consumed_argument(tree,g,p,index -% 1)
+}
+
+fn consumed_argument(tree: []u8, g: []u64, call: u64, index: u64) -> bool {
+    let what = fact(g,call,RESULT);
+    if what >= OP { return index < 8 and at(g,what +% 4) >> index % 64 & 1 == 1; }
+    if what == 1 { return true; }
+    fact(g,parameter(tree,callee(tree,g,call),index),MODE) == 1
+}
+
+fn callee(tree: []u8, g: []u64, call: u64) -> u64 {
+    fact(g,fact(g,child(tree,call,0),DECL) -% 1,PARENT)
+}
+
+fn parameter(tree: []u8, f: u64, index: u64) -> u64 { subtree(tree,child(tree,child(tree,f,1),index)) }
+
+fn performs(mut g: []u64, f: u64, mask: u64) -> unit {
+    let old = fact(g,f,MODE);
+    if old | mask != old { note(mut g,f,MODE,old | mask); put(mut g,CHANGED,1); }
+}
+
+fn visit_call(s: []u8, tree: []u8, text: []u8, mut g: []u64, i: u64, f: u64) -> unit / {HostIO} {
+    let total = children(tree,i);
+    let head = child(tree,i,0);
+    if total > 17 { stop(mut g,i,11); return; }
+    let count = total -% 1;
+    for j in 0..16 {
+        pause();
+        let a = child(tree,i,j +% 1);
+        let t = fact(g,a,TYPE);
+        if j < count and t > CONTEXT and t < LINEAR { stop(mut g,a,18); }
+    }
+    if kind(tree,head) == 2u8 {
+        let target = callee(tree,g,i);
+        let t = fact(g,fact(g,head,DECL) -% 1,TYPE);
+        if t == 0 { return; }
+        if t != FUNCTION { stop(mut g,head,18); return; }
+        if fact(g,target,VALUE) == 0 { note(mut g,target,VALUE,1); put(mut g,CHANGED,1); }
+        if children(tree,child(tree,target,1)) != count { stop(mut g,i,16); return; }
+        note(mut g,i,RESULT,2);
+        for j in 0..16 {
+            pause();
+            if j < count {
+                let a = child(tree,i,j +% 1);
+                let d = parameter(tree,target,j);
+                let want = fact(g,d,TYPE);
+                let have = fact(g,a,TYPE);
+                if want != 0 and have != 0 and want != have { stop(mut g,a,2); }
+                learn(mut g,d,TYPE,have);
+            }
+        }
+        learn(mut g,i,TYPE,fact(g,target,RESULT));
+        performs(mut g,f,fact(g,target,MODE));
+        let level = fact(g,target,TAG) +% 1;
+        if level > 64 {
+            // Follow the deepest calls until the walk is inside the cycle.
+            let mut call = i;
+            for j in 0..64 { pause(); call = fact(g,callee(tree,g,call),TYPE); }
+            stop(mut g,call,6);
+        } else if level > fact(g,f,TAG) {
+            note(mut g,f,TAG,level);
+            note(mut g,f,TYPE,i);
+            put(mut g,CHANGED,1);
+        }
+        return;
+    }
+    if kind(tree,head) != 21u8 { stop(mut g,head,18); return; }
+    let object = child(tree,head,0);
+    let key = spelling(s,tree,head -% 1);
+    let t = fact(g,object,TYPE);
+    if t == CONTEXT {
+        let entry = member(g,text,key,true);
+        if entry == 0 { stop(mut g,head -% 1,5); return; }
+        if at(g,entry +% 3) != count { stop(mut g,i,16); return; }
+        note(mut g,i,RESULT,entry);
+        for j in 0..8 { if j < count { learn(mut g,child(tree,i,j +% 1),TYPE,at(g,entry +% 5 +% j)); } }
+        learn(mut g,i,TYPE,at(g,entry +% 2));
+        performs(mut g,f,1);
+    } else if t == LIST {
+        let d = fact(g,object,DECL) -% 1;
+        if kind(tree,object) != 2u8 or key.len != 4 or not equal(key,"push") or count != 1 { stop(mut g,head -% 1,10); return; }
+        if kind(tree,fact(g,i,PARENT)) != 32u8 { stop(mut g,i,18); return; }
+        let have = fact(g,i -% 1,TYPE);
+        if have != 0 and have < LINEAR { stop(mut g,i -% 1,20); return; }
+        learn(mut g,d,RESULT,have);
+        if fact(g,d,VALUE) == 0 { note(mut g,d,VALUE,grow(mut g,ARRAYS) +% 1); }
+        if at(g,ARRAYS) > 32 { stop(mut g,i,11); }
+        note(mut g,i,RESULT,1);
+        learn(mut g,i,TYPE,NOTHING);
+        performs(mut g,f,1 << fact(g,d,VALUE) % 64);
+    } else if t != 0 { stop(mut g,head,18); }
+}
+
+fn property_key(tree: []u8, p: u64) -> u64 {
+    let a = child(tree,p,0);
+    if kind(tree,a) == 3u8 { a } else { child(tree,p,1) }
+}
+
+fn property_value(tree: []u8, p: u64) -> u64 {
+    let a = child(tree,p,0);
+    if kind(tree,a) == 3u8 { child(tree,p,1) } else { a }
+}
+
+// Records with the same names and types of fields share one Core type.
+fn visit_record(s: []u8, tree: []u8, mut g: []u64, i: u64) -> unit / {HostIO} {
+    let count = children(tree,i);
+    if count > 8 { stop(mut g,i,11); return; }
+    let mut linear = false;
+    for j in 0..8 {
+        pause();
+        if j < count {
+            let p = child(tree,i,j);
+            let key = property_key(tree,p);
+            let value = property_value(tree,p);
+            let t = fact(g,value,TYPE);
+            let short = node_start(tree,key) == node_start(tree,value);
+            if kind(tree,p) != 38u8 or children(tree,p) != 2 or kind(tree,key) != 3u8 or not short and gap(s,tree,key,value) != u64(':') {
+                stop(mut g,p,18);
+                return;
+            }
+            if same(spelling(s,tree,key),"__proto__") { stop(mut g,key,18); return; }
+            for other in 0..j { if same_key(s,tree,key,property_key(tree,child(tree,i,other))) { stop(mut g,key,18); return; } }
+            if t == 0 { return; }
+            if t > BOOLEAN and t < LINEAR { stop(mut g,value,18); return; }
+            if t >= LINEAR { linear = true; }
+        }
+    }
+    if not linear { stop(mut g,i,9); return; }
+    let records = at(g,RECORDS);
+    let mut found = 32;
+    for r in 0..32 {
+        pause();
+        let entry = RECORD +% r *% 20;
+        if r < records and found == 32 and at(g,entry) == count {
+            let mut equal_fields = true;
+            for j in 0..8 {
+                pause();
+                if j < count {
+                    let p = child(tree,i,j);
+                    if not same_key(s,tree,property_key(tree,p),at(g,entry +% 2 +% j *% 2)) or
+                        fact(g,property_value(tree,p),TYPE) != at(g,entry +% 3 +% j *% 2) { equal_fields = false; }
+                }
+            }
+            if equal_fields { found = r; }
+        }
+    }
+    if found == 32 {
+        if records >= 32 { stop(mut g,i,11); return; }
+        found = grow(mut g,RECORDS);
+        let entry = RECORD +% found *% 20;
+        put(mut g,entry,count);
+        put(mut g,entry +% 1,i);
+        for j in 0..8 {
+            pause();
+            if j < count {
+                let p = child(tree,i,j);
+                put(mut g,entry +% 2 +% j *% 2,property_key(tree,p));
+                put(mut g,entry +% 3 +% j *% 2,fact(g,property_value(tree,p),TYPE));
+            }
+        }
+    }
+    learn(mut g,i,TYPE,LINEAR +% at(g,RESOURCES) +% found);
+}
+
+fn record_entry(g: []u64, t: u64) -> u64 {
+    let index = t -% LINEAR -% at(g,RESOURCES);
+    if index < at(g,RECORDS) { RECORD +% index *% 20 } else { 0 }
+}
+
+// Return the index of the field that a property read selects.
+fn field_index(s: []u8, tree: []u8, g: []u64, read: u64) -> u64 {
+    let entry = record_entry(g,fact(g,child(tree,read,0),TYPE));
+    let mut found = 8;
+    for j in 0..8 { if entry != 0 and j < at(g,entry) and same_key(s,tree,read -% 1,at(g,entry +% 2 +% j *% 2)) { found = j; } }
+    found
+}
+
+fn visit_member(s: []u8, tree: []u8, text: []u8, mut g: []u64, i: u64) -> unit / {HostIO} {
+    let object = child(tree,i,0);
+    let p = fact(g,i,PARENT);
+    let called = kind(tree,p) == 12u8 and child(tree,p,0) == i;
+    let key = spelling(s,tree,i -% 1);
+    if kind(tree,i -% 1) != 3u8 or children(tree,i) != 2 or gap(s,tree,object,i -% 1) != u64('.') { stop(mut g,i,18); return; }
+    let t = fact(g,object,TYPE);
+    if t == 0 or called and (t == CONTEXT or t == LIST) { return; }
+    if t == CONTEXT {
+        let entry = member(g,text,key,false);
+        if entry == 0 { stop(mut g,i -% 1,5); return; }
+        note(mut g,i,RESULT,entry);
+        learn(mut g,i,TYPE,NUMBER);
+    } else if t == FLOATS and same(key,"length") { learn(mut g,i,TYPE,NUMBER); }
+    else if t == LIST { stop(mut g,i -% 1,10); }
+    else {
+        let index = field_index(s,tree,g,i);
+        if index < 8 { learn(mut g,i,TYPE,at(g,record_entry(g,t) +% 3 +% index *% 2)); } else { stop(mut g,i -% 1,18); }
+    }
+}
+
+fn operands(tree: []u8, mut g: []u64, i: u64, count: u64, t: u64) -> unit {
+    if children(tree,i) != count { stop(mut g,i,18); return; }
+    for j in 0..2 { if j < count { learn(mut g,child(tree,i,j),TYPE,t); } }
+}
+
+fn visit_operator(s: []u8, tree: []u8, mut g: []u64, i: u64) -> unit {
+    let k = kind(tree,i);
+    let left = child(tree,i,0);
+    if k == 29u8 {
+        let op = between(s,node_start(tree,i),node_start(tree,left));
+        let t = if op == u64('!') { BOOLEAN } else if op == u64('-') { NUMBER } else { 0 };
+        if t == 0 { stop(mut g,i,8); return; }
+        operands(tree,mut g,i,1,t);
+        learn(mut g,i,TYPE,t);
+        return;
+    }
+    let op = gap(s,tree,left,child(tree,i,1));
+    if k == 28u8 {
+        if op != 9766 and op != 31868 { stop(mut g,i,8); return; }
+        operands(tree,mut g,i,2,BOOLEAN);
+        learn(mut g,i,TYPE,BOOLEAN);
+        return;
+    }
+    let test = comparison(op);
+    if test == 0 and op != u64('+') and op != u64('-') and op != u64('*') and op != u64('/') { stop(mut g,i,8); return; }
+    operands(tree,mut g,i,2,NUMBER);
+    learn(mut g,i,TYPE,if test == 0 { NUMBER } else { BOOLEAN });
+}
+
+// 1 equal, 2 not equal, 3 less, 4 less or equal, 5 greater, 6 greater or equal.
+fn comparison(op: u64) -> u64 {
+    if op == 4013373 { 1 } else if op == 2178365 { 2 } else if op == u64('<') { 3 }
+    else if op == 15421 { 4 } else if op == u64('>') { 5 } else if op == 15933 { 6 } else { 0 }
+}
+
+// Statements store 1 in VALUE when control never continues after them.
+fn ends(g: []u64, i: u64) -> bool { fact(g,i,VALUE) == 1 }
+
+fn visit_branch(s: []u8, tree: []u8, mut g: []u64, i: u64) -> unit {
+    let n = children(tree,i);
+    let test = child(tree,i,0);
+    let yes = child(tree,i,1);
+    let no = child(tree,i,2);
+    if kind(tree,i) == 31u8 {
+        if n != 3 or gap(s,tree,test,yes) != u64('?') or gap(s,tree,yes,no) != u64(':') { stop(mut g,i,18); return; }
+        learn(mut g,test,TYPE,BOOLEAN);
+        let t = fact(g,yes,TYPE);
+        if t > BOOLEAN { stop(mut g,yes,18); return; }
+        learn(mut g,i,TYPE,t);
+        learn(mut g,i,TYPE,fact(g,no,TYPE));
+        return;
+    }
+    if n != 2 and n != 3 or gap(s,tree,test,yes) != u64(')') or n == 3 and gap(s,tree,yes,no) != 1701606245 { stop(mut g,i,147); return; }
+    learn(mut g,test,TYPE,BOOLEAN);
+    if n == 3 and ends(g,yes) and ends(g,no) { note(mut g,i,VALUE,1); }
+}
+
+fn visit_top(s: []u8, tree: []u8, mut g: []u64, i: u64) -> unit {
+    let k = kind(tree,i);
+    if k == 24u8 {
+        let d = child(tree,i,0);
+        let value = child(tree,i,1);
+        let v = kind(tree,value);
+        let t = if v == 9u8 { NUMBER } else if v == 5u8 { BOOLEAN } else if v == 14u8 and subtree(tree,value) == value { LIST } else { 0 };
+        if t == 0 or kind(tree,d) != 8u8 { stop(mut g,i,17); } else { learn(mut g,d,TYPE,t); learn(mut g,value,TYPE,t); }
+    } else if k == 33u8 {
+        let name = child(tree,i,0);
+        let start = node_start(tree,i);
+        if kind(tree,name) != 8u8 or not same(part(s,start,8),"function") or between(s,start +% 8,node_start(tree,name)) != 0 { stop(mut g,i,133); }
+        learn(mut g,name,TYPE,FUNCTION);
+    } else if k == 40u8 {
+        if kind(tree,child(tree,i,0)) != 33u8 or children(tree,i) != 1 { stop(mut g,i,140); }
+    } else if k == 23u8 {
+        if kind(tree,fact(g,i,PARENT)) != 1u8 { stop(mut g,i,17); }
+    }
+}
+
+fn visit(s: []u8, tree: []u8, text: []u8, mut g: []u64, i: u64) -> unit / {HostIO} {
+    let k = kind(tree,i);
+    let f = fact(g,i,OWNER) -% 1;
+    let p = fact(g,i,PARENT);
+    if f >= 4096 { visit_top(s,tree,mut g,i); return; }
+    if fact(g,f,VALUE) == 0 or k == 3u8 or k == 8u8 or k == 38u8 { return; }
+    if k == 2u8 {
+        let d = fact(g,i,DECL) -% 1;
+        if d >= 4096 { stop(mut g,i,4); return; }
+        let home = fact(g,d,PARENT);
+        if kind(tree,home) == 24u8 and i < home and fact(g,d,OWNER) == f +% 1 { stop(mut g,i,14); }
+        let t = fact(g,d,TYPE);
+        if t == FUNCTION and (kind(tree,p) != 12u8 or child(tree,p,0) != i) { stop(mut g,i,18); }
+        if t == LIST and kind(tree,p) != 21u8 { stop(mut g,i,10); }
+        learn(mut g,i,TYPE,t);
+    } else if k == 9u8 { learn(mut g,i,TYPE,NUMBER); }
+    else if k == 5u8 { learn(mut g,i,TYPE,BOOLEAN); }
+    else if k == 11u8 { if children(tree,i) != 1 { stop(mut g,i,18); } learn(mut g,i,TYPE,fact(g,i -% 1,TYPE)); }
+    else if k == 12u8 { visit_call(s,tree,text,mut g,i,f); }
+    else if k == 16u8 { visit_record(s,tree,mut g,i); }
+    else if k == 17u8 or k == 18u8 { if subtree(tree,i) < i and ends(g,i -% 1) { note(mut g,i,VALUE,1); } }
+    else if k == 19u8 { if children(tree,i) > 16 { stop(mut g,i,11); } }
+    else if k == 21u8 { visit_member(s,tree,text,mut g,i); }
+    else if k == 22u8 { if children(tree,i) != 1 or kind(tree,i -% 1) != 8u8 { stop(mut g,i,18); } }
+    else if k == 23u8 { if peek(s,node_start(tree,i)) == 'v' { stop(mut g,i,21); } }
+    else if k == 24u8 {
+        let d = child(tree,i,0);
+        let t = fact(g,i -% 1,TYPE);
+        if children(tree,i) != 2 or kind(tree,d) != 8u8 or gap(s,tree,d,i -% 1) != u64('=') or t > CONTEXT and t < LINEAR { stop(mut g,i,18); return; }
+        learn(mut g,d,TYPE,t);
+    } else if k == 25u8 {
+        note(mut g,i,VALUE,1);
+        let n = children(tree,i);
+        let t = if n == 0 { NOTHING } else { fact(g,i -% 1,TYPE) };
+        if n > 1 or t == FLOATS or t == CONTEXT or t == FUNCTION or t == LIST { stop(mut g,i,18); return; }
+        learn(mut g,f,RESULT,t);
+    } else if k == 26u8 or k == 28u8 or k == 29u8 { visit_operator(s,tree,mut g,i); }
+    else if k == 31u8 or k == 47u8 { visit_branch(s,tree,mut g,i); }
+    else if k == 32u8 { if children(tree,i) != 1 { stop(mut g,i,18); } }
+    else { stop(mut g,i,100 +% u64(k)); return; }
+    let t = fact(g,i,TYPE);
+    if t >= LINEAR and (k == 2u8 or k == 21u8) and consumes(tree,g,i) {
+        let d = owner(tree,g,i);
+        if kind(tree,fact(g,d,PARENT)) == 22u8 and fact(g,d,MODE) == 0 { note(mut g,d,MODE,1); put(mut g,CHANGED,1); }
+    }
+    let block = kind(tree,p);
+    if ends(g,i) and (k == 25u8 or k == 18u8 or k == 47u8) and (block == 17u8 or block == 18u8) and i +% 1 != p { stop(mut g,i +% 1,12); }
+}
+
+// Exported functions take their parameter types from JSDoc. Return zero
+// for a module that is not about the context of the contract.
+fn entry_functions(s: []u8, tree: []u8, text: []u8, mut g: []u64) -> u64 / {HostIO} {
+    let mut found = 0;
+    for i in 0..4096 {
+        pause();
+        if kind(tree,i) == 40u8 and kind(tree,i -% 1) == 33u8 {
+            let params = child(tree,i -% 1,1);
+            let mut contexts = 0;
+            note(mut g,i -% 1,VALUE,1);
+            for j in 0..16 {
+                pause();
+                let d = subtree(tree,child(tree,params,j));
+                if kind(tree,d) == 8u8 {
+                    let t = parameter_type(s,tree,g,text,i,d);
+                    note(mut g,d,TYPE,t);
+                    if t == CONTEXT { contexts = contexts +% 1; found = found +% 1; }
+                }
+            }
+            if contexts > 1 { stop(mut g,params,19); }
+        }
+    }
+    found
+}
+
+fn infer(s: []u8, tree: []u8, text: []u8, mut g: []u64) -> unit / {HostIO} {
+    put(mut g,CHANGED,1);
+    for pass in 0..200 {
+        pause();
+        if at(g,CHANGED) != 0 and at(g,ERROR) == 0 {
+            put(mut g,CHANGED,0);
+            for i in 0..4096 {
+                pause();
+                if kind(tree,i) != 0u8 { visit(s,tree,text,mut g,i); }
+            }
+            // A function without a return statement gives undefined.
+            for i in 0..4096 {
+                pause();
+                let f = fact(g,i,OWNER) -% 1;
+                if kind(tree,i) == 17u8 and f < 4096 and not returns(tree,i) { learn(mut g,f,RESULT,NOTHING); }
+            }
+        }
+    }
+    if at(g,CHANGED) != 0 { stop(mut g,0,11); }
+    for i in 0..4096 {
+        pause();
+        let k = kind(tree,i);
+        let f = fact(g,i,OWNER) -% 1;
+        let p = fact(g,i,PARENT);
+        if f < 4096 and fact(g,f,VALUE) != 0 {
+            if k == 8u8 and kind(tree,p) == 22u8 and fact(g,i,TYPE) == 0 { stop(mut g,i,1); }
+            let value = k == 2u8 or k == 12u8 or k == 16u8 or k == 31u8 or k == 21u8 and kind(tree,p) != 12u8;
+            if value and fact(g,i,TYPE) == 0 { stop(mut g,i,3); }
+            if k == 17u8 and not ends(g,i) and fact(g,f,RESULT) != NOTHING { stop(mut g,i,13); }
+        }
+    }
+}
+
+fn returns(tree: []u8, i: u64) -> bool / {HostIO} {
+    let mut found = false;
+    for j in subtree(tree,i)..i { pause(); if kind(tree,j) == 25u8 { found = true; } }
+    found
+}
