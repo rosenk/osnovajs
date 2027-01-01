@@ -5,9 +5,9 @@
       {
         "title": "proved for every run",
         "lines": [
-          "others wait for at most 945489 calls",
+          "others wait for at most 961159 calls",
           "open at one time: at most 1 File",
-          "stack: at most 7872 bytes",
+          "stack: at most 7968 bytes",
           "asks the system only for: write, read, close, open"
         ]
       },
@@ -21,7 +21,7 @@
         "title": "memory per activation",
         "lines": [
           "target LinuxX86_64",
-          "stack: at most 7872 bytes (7.6875 KiB)",
+          "stack: at most 7968 bytes (7.78125 KiB)",
           "main: region here payload: at most 512 bytes (0.5 KiB)",
           "main: region here payload: at most 4104 bytes (4.0078125 KiB)",
           "main: region here payload: at most 4194312 bytes (4096.0078125 KiB)",
@@ -76,6 +76,8 @@
           "integer_guard: region here payload: at most 0 bytes (0 KiB)",
           "allocation_limit: region here payload: at most 0 bytes (0 KiB)",
           "index_guard: region here payload: at most 0 bytes (0 KiB)",
+          "push_loop: region here payload: at most 0 bytes (0 KiB)",
+          "last_guard: region here payload: at most 0 bytes (0 KiB)",
           "io_call: region here payload: at most 8 bytes (0.0078125 KiB)",
           "io_output: region here payload: at most 8 bytes (0.0078125 KiB)",
           "io_record: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -90,6 +92,9 @@
           "lower_args: region here payload: at most 160 bytes (0.15625 KiB)",
           "lower: region here payload: at most 979064 bytes (956.1171875 KiB)",
           "lower: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "lower: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "lower: region here payload: at most 16 bytes (0.015625 KiB)",
           "lower: region here payload: at most 16 bytes (0.015625 KiB)",
           "lower: region here payload: at most 32 bytes (0.03125 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -263,7 +268,7 @@
       {
         "title": "program",
         "lines": [
-          "version 0d2fa97554b214ef78499a8d48884c85",
+          "version 14e97af2f84c4cb8c5aa8cdf5e2b886e",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -278,11 +283,11 @@
         ]
       }
     ],
-    "version": "0d2fa97554b214ef78499a8d48884c85",
+    "version": "14e97af2f84c4cb8c5aa8cdf5e2b886e",
     "target": "LinuxX86_64",
     "profile": "default",
-    "stack_bytes": 7872,
-    "pace_calls": 945489,
+    "stack_bytes": 7968,
+    "pace_calls": 961159,
     "regions": [
       {
         "function": "main",
@@ -555,6 +560,16 @@
         "bytes": 0
       },
       {
+        "function": "push_loop",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "last_guard",
+        "region": "here",
+        "bytes": 0
+      },
+      {
         "function": "io_call",
         "region": "here",
         "bytes": 8
@@ -623,6 +638,21 @@
         "function": "lower",
         "region": "here",
         "bytes": 24
+      },
+      {
+        "function": "lower",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "lower",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "lower",
+        "region": "here",
+        "bytes": 16
       },
       {
         "function": "lower",

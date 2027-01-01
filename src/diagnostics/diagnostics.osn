@@ -53,3 +53,12 @@ where at <= src.len, src.len <= 2097152 {
     }
     print_error("^\n")
 }
+
+pub fn reject_method(file: []u8, src: []u8, at: u64, method: []u8) -> unit / {HostIO, Fail[CompileError]}
+where at <= src.len, src.len <= 2097152 {
+    print_error("error[unsupported]: cannot compile call to `");
+    print_error(method);
+    print_error("()`");
+    diagnostic_site(file,src,at);
+    fail(CompileError::Rejected)
+}

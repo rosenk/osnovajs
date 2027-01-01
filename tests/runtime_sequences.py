@@ -80,3 +80,4 @@ with tempfile.TemporaryDirectory(dir="target") as tmp:
     result = subprocess.run(["target/osnovajs", src, packet], env={"PATH": ""}, capture_output=True)
     assert result.returncode > 0 and not packet.exists()
     assert b"diagnostic.js:2:15" in result.stderr, result.stderr
+    assert b"toLocaleString()" in result.stderr.splitlines()[0], result.stderr

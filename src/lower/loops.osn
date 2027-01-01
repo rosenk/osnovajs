@@ -1,0 +1,56 @@
+use fold { scalar_op }
+use lexer { equal }
+use numbers { peek, read_number }
+use syntax { node_start, node_end, spelling, subtree, same_key }
+use std/host { HostIO, pause }
+
+// A fresh empty list followed by a single unconditional push on each
+// turn has a known final shape. Do not expose the preallocated length
+// to the expression being appended or to calls with unknown effects.
+fn push_loop(s: []u8, tree: []u8, head: u64, root: u64) -> bool / {HostIO} {
+    if head < 8 or head >= root or root >= 4096 or root < head + 11 { return false; }
+    let empty = head - 7;
+    let body = head + 5;
+    let fixed = peek(tree,(head + 1) * 16) == 9u8;
+    if peek(tree,root * 16) != 48u8 or subtree(tree,root) != head - 4 or
+        peek(tree,empty * 16) != 14u8 or subtree(tree,empty) != empty or
+        peek(tree,(empty + 1) * 16) != 24u8 or peek(tree,(empty + 2) * 16) != 23u8 or
+        peek(tree,(head - 3) * 16) != 9u8 or not fixed and read_number(spelling(s,tree,head - 3)) != 0.0 or
+        not fixed and peek(tree,(head + 1) * 16) != 2u8 or not equal(scalar_op(s,node_end(tree,head),node_start(tree,head + 1)),"<") or
+        not same_key(s,tree,head,head - 4) or not same_key(s,tree,head,head + 3) or
+        peek(tree,(head + 4) * 16) != 30u8 or peek(tree,(root - 1) * 16) != 32u8 or
+        peek(tree,(root - 2) * 16) != 12u8 or subtree(tree,root - 2) != body or
+        not same_key(s,tree,body,empty - 1) or not equal(spelling(s,tree,body + 1),"push") or
+        peek(tree,(body + 2) * 16) != 21u8 or subtree(tree,root - 3) != body + 3 { return false; }
+    let arg = body + 3;
+    if fixed and root == arg + 9 and peek(tree,(root - 3) * 16) == 12u8 {
+        return equal(spelling(s,tree,arg),"Number") and equal(spelling(s,tree,arg + 1),"process") and
+            equal(spelling(s,tree,arg + 2),"argv") and peek(tree,(arg + 3) * 16) == 21u8 and
+            same_key(s,tree,arg + 4,head) and peek(tree,(arg + 5) * 16) == 13u8 and
+            read_number(spelling(s,tree,head - 3)) >= 2.0 and read_number(spelling(s,tree,head + 1)) <= 4097.0;
+    }
+    for j in body + 3..root - 2 {
+        pause();
+        let k = peek(tree,j * 16);
+        if k == 2u8 {
+            if same_key(s,tree,j,body) { return false; }
+        } else if k != 9u8 and k != 26u8 and k != 11u8 and k != 29u8 { return false; }
+    }
+    true
+}
+
+// A last-element read is defined on the positive-length arm only.
+fn last_guard(s: []u8, tree: []u8, arr: u64, index: u64) -> bool / {HostIO} {
+    if arr < 5 or arr >= 4090 or index != arr + 5 { return false; }
+    let test = arr - 1;
+    let first = arr - 5;
+    peek(tree,test * 16) == 26u8 and subtree(tree,test) == first and
+        peek(tree,(first + 2) * 16) == 21u8 and equal(spelling(s,tree,first + 1),"length") and
+        peek(tree,(first + 3) * 16) == 9u8 and read_number(spelling(s,tree,first + 3)) == 0.0 and
+        equal(scalar_op(s,node_end(tree,first + 2),node_start(tree,first + 3)),">") and
+        equal(scalar_op(s,node_end(tree,test),node_start(tree,arr)),"?") and
+        peek(tree,arr * 16) == 2u8 and same_key(s,tree,arr,first) and same_key(s,tree,arr,arr + 1) and
+        peek(tree,(arr + 3) * 16) == 21u8 and equal(spelling(s,tree,arr + 2),"length") and
+        peek(tree,(arr + 4) * 16) == 9u8 and read_number(spelling(s,tree,arr + 4)) == 1.0 and
+        peek(tree,index * 16) == 26u8 and equal(scalar_op(s,node_end(tree,arr + 3),node_start(tree,arr + 4)),"-")
+}

@@ -50,4 +50,20 @@ console.log(Number.isInteger(n) && n >= 0 && n < xs.length ? xs[n] : -1);
 """, {"0": "-1\n", "5": "-1\n"})
 check("const xs=[1];const ys=[2,3];console.log(Number.isInteger(n)&&n>=0&&n<ys.length?xs[n]:-1);", reject="A4")
 check("if(n>5)n=5;const xs=new Float32Array(n);console.log(xs.length);", reject="A4")
-print("Dynamic length, guarded read and reduction checks passed")
+check("""
+if (!(n >= 0 && n <= 8)) n = 8;
+const xs = [];
+for (let i = 0; i < n; i++) xs.push(i * i);
+let sum = 0;
+for (const value of xs) sum += value;
+console.log(sum);
+console.log(xs.length > 0 ? xs[xs.length - 1] : -1);
+console.log(xs.length);
+""", {"0": "0\n-1\n0\n", "2.5": "5\n4\n3\n", "5": "30\n16\n5\n", "NaN": "140\n49\n8\n"})
+check("const xs=[];for(let i=0;i<n;i++)xs.push(i);console.log(xs.length);", reject="A4")
+check("const xs=new Float32Array([1,n,2]);let s=0;for(const x of xs)s+=x;console.log(s);", {"2": "5\n"})
+check("const xs=[];for(let i=0;i<n;i++)xs.push(xs.length);console.log(xs.length);", reject="frontend")
+check("const xs=[];for(let i=1;i<4;i++)xs.push(n+i);console.log(xs[2]);", {"1": "4\n"})
+check("const xs=[];for(let i=0;i<0;i++)xs.push(i);console.log(xs.length);console.log(n);", {"2": "0\n2\n"})
+check("const xs=[];for(let i=2;i<3;i++)xs.push(Number(process.argv[i]));console.log(xs[0]);", {"4.5": "4.5\n"})
+print("Dynamic lengths, push loops, guarded reads and reductions passed")

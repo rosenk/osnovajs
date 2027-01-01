@@ -1,5 +1,5 @@
 use analysis { missing_function, project_types, type_report }
-use diagnostics { CompileError, reject }
+use diagnostics { CompileError, reject, reject_method }
 use fold { closed_call, closed_callee, declaration_first, matches, offset, scalar_logs }
 use lexer { equal, lex, outline }
 use lower { emit_record, export_package, lower_package, missing_rule, runtime_route, statement_package, unsupported_node }
@@ -81,15 +81,21 @@ where src.len <= 4096 {
                 return reject(file,src,at,"[syntax]: named import is absent from the source module");
             }
         }
-        if kind == 21u8 and missing > 0 {
+        if kind == 21u8 and missing > 0 and missing < tree.len / 16 {
             let key = node_start(tree,missing - 1);
+            for j in missing + 1..tree.len / 16 {
+                pause();
+                if key < src.len and peek(tree,j * 16) == 12u8 and closed_callee(tree,j) == missing {
+                    return reject_method(file,src,key,spelling(src,tree,missing - 1));
+                }
+            }
             if key < src.len { return reject(file,src,key,"[unsupported]: property read"); }
         }
         if kind == 12u8 {
             let method = closed_callee(tree,missing);
             if method > 0 and method < 4096 and method < missing and peek(tree,method * 16) == 21u8 {
                 let key = node_start(tree,method - 1);
-                if key < src.len { return reject(file,src,key,"[unsupported]: method call"); }
+                if key < src.len { return reject_method(file,src,key,spelling(src,tree,method - 1)); }
             }
         }
         let label = missing_rule(kind);

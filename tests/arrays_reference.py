@@ -1,0 +1,29 @@
+"""Optional comparison of generated array programs against JavaScript."""
+from pathlib import Path
+import subprocess
+import tempfile
+
+root = Path("tests/conformance")
+lengths = [[v] for v in ("-1", "-0", "0.1", "2.5", "5", "16", "64", "65", "NaN", "Infinity")]
+programs = {
+    "16-input/array-with-clamped-length.mjs": lengths,
+    "20-collections/array-length-clamped.mjs": lengths,
+    "16-input/checked-index.mjs": [["0", "2"], ["-1", "3"], ["0.25", "NaN"], ["Infinity", "-0"]],
+    "21-simulation/box-overlap.mjs": [
+        "0 0 2 2 1 1 3 3".split(),
+        "0 0 1 1 2 2 3 3".split(),
+        "-2 -2 0 1 -3 -1 0 1".split(),
+        ["1", "2"],
+    ],
+}
+for name, cases in programs.items():
+    src = root / name
+    with tempfile.TemporaryDirectory(dir="target") as tmp:
+        packet, exe = Path(tmp) / "test.osnc", Path(tmp) / "test"
+        subprocess.run(["target/osnovajs", src, packet], check=True, env={"PATH": ""})
+        subprocess.run(["osnova", "build", "--forbid-busy", "-o", exe, packet], check=True)
+        for args in cases:
+            got = subprocess.check_output([exe, *args], timeout=5)
+            want = subprocess.check_output(["node", src, *args], timeout=5)
+            assert got == want, (src, args, got, want)
+print(sum(map(len, programs.values())), "array cases agree with Node")

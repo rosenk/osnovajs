@@ -79,7 +79,25 @@ a bound for `new Float32Array(n)`. The compiler retains the runtime length.
 Numeric arrays support `reduce((s, x) => s + x, initial)` with a numeric
 initial value and conditional reads guarded by
 `Number.isInteger(i) && i >= 0 && i < xs.length ? xs[i] : fallback`.
+Numeric arrays also support `for (const x of xs)` and the guarded last
+element read `xs.length > 0 ? xs[xs.length - 1] : fallback`.
+
+A fresh empty array immediately followed by a counted loop can receive
+one numeric `push` per iteration. For example, after bounding `n`,
+
+```js
+const xs = [];
+for (let i = 0; i < n; i++) xs.push(i * i);
+```
+
+The compiler allocates the final length before the loop. The expression
+must have no side effects and cannot inspect the growing array. A fractional
+bound of 2.5 gives three elements. A literal range can also collect
+`Number(process.argv[i])` starting at index 2. An unbounded allocation
+is checked by Osnova at the `push` site.
 Run `python3 tests/dynamic_arrays.py` for boundary and rejection cases.
+Run `python3 tests/arrays_reference.py` for an optional comparison with Node.
+
 Straight-line lists support single-element `push`, `pop`, `shift`, literal
 indices and iteration over records. Membership must be known during
 translation. Element values can depend on input. Empty removals and
@@ -535,7 +553,7 @@ operator values or JavaScript semantics.
 On three.core.js the current tree matches 142369 of 142369 records with
 0 extras. A Linux x86-64 run took 0.19 seconds with 8860 KiB peak RSS.
 The [compiler trust report](docs/trust.json) gives a stack bound of
-7872 bytes, zero Grow and Busy, and finite per-region bounds.
+7968 bytes, zero Grow and Busy, and finite per-region bounds.
 RSS is a measurement on this input, not a proven total bound.
 
 ## Expression inventory

@@ -119,7 +119,9 @@ fn main() -> unit / {Div, HostIO, HostWait, Fail[InputError]} { () }
 // Math.floor, ceil, round, trunc, sign, abs and sqrt. Work on the
 // magnitude so a result between -1 and 0 can retain its negative zero.
 fn js_math(op: u64, x: f64) -> f64 {
-    if op >= 15 { return js_unary(op,x); }
+    // Count the iterations of a zero-based unit-step loop with i < x.
+    if op == 26 and (x != x or x <= 0.0) { return 0.0; }
+    if op >= 15 and op != 26 { return js_unary(op,x); }
     let sign = x.bits() & 9223372036854775808;
     let a = f64::from_bits(x.bits() & 9223372036854775807);
     if op == 5 { return a; }
@@ -131,7 +133,7 @@ fn js_math(op: u64, x: f64) -> f64 {
     let whole = f64(u64(a));
     let fraction = a - whole;
     let up = op == 0 and x < 0.0 and fraction > 0.0 or
-        op == 1 and x > 0.0 and fraction > 0.0 or
+        (op == 1 or op == 26) and x > 0.0 and fraction > 0.0 or
         op == 2 and (fraction > 0.5 or fraction == 0.5 and x > 0.0);
     let result = if up { whole + 1.0 } else { whole };
     f64::from_bits(result.bits() | sign)
