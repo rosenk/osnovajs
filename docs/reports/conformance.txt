@@ -14,11 +14,11 @@ aspect examples passed failed unsupported
 13-ownership 9 0 5 4
 14-budget 2 0 0 2
 15-dynamic 8 3 2 3
-16-input 20 7 2 11
-total 140 64 23 53
-runtime 34 8 2 24
+16-input 20 8 2 10
+total 140 65 23 52
+runtime 34 9 2 23
 open 10 3 5 2
-decided 130 61 18 51
+decided 130 62 18 50
 failures by first mismatch
 0 wrong output
 15 wrong tool
@@ -26,7 +26,7 @@ failures by first mismatch
 2 wrong location
 unsupported by diagnostic
 19 method call
-7 indexed read
+6 indexed read
 4 function call
 4 import declaration
 2 class declaration
@@ -113,7 +113,6 @@ unsupported 16-input/checked-index.mjs — osnovajs unsupported at tests/conform
 unsupported 16-input/class.mjs — osnovajs unsupported at tests/conformance/16-input/class.mjs:9 — class declaration
 unsupported 16-input/closure.mjs — osnovajs unsupported at tests/conformance/16-input/closure.mjs:6 — indexed read
 unsupported 16-input/loop-with-clamped-count.mjs — osnovajs unsupported at tests/conformance/16-input/loop-with-clamped-count.mjs:7 — indexed read
-unsupported 16-input/record.mjs — osnovajs unsupported at tests/conformance/16-input/record.mjs:7 — indexed read
 unsupported 16-input/sort-with-any-comparator.mjs — osnovajs unsupported at tests/conformance/16-input/sort-with-any-comparator.mjs:8 — method call
 unsupported 16-input/switch-on-text.mjs — osnovajs unsupported at tests/conformance/16-input/switch-on-text.mjs:7 — unexpected token in closed function or console.log(...)
 unsupported 16-input/try-catch.mjs — osnovajs unsupported at tests/conformance/16-input/try-catch.mjs:11 — try statement

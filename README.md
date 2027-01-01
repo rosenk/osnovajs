@@ -41,6 +41,10 @@ concatenation. String length counts UTF-16 code units for valid UTF-8.
 Missing arguments compare equal to `undefined`. Reading their length
 raises `InputError::TypeError`.
 
+Straight-line code can reassign initialized `let` bindings and existing
+fields of plain object literals. Aliases share updates. Numeric assignments
+support `+=`, `-=`, `*=` and `/=` as standalone statements.
+
 This subset handles straight-line programs with up to 160 syntax nodes
 and constant argument indices from 2 through 4096. Osnova provides
 the arguments on Linux and Windows. The reader examines the first 4096

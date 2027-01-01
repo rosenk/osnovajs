@@ -9,6 +9,7 @@ wine = "--wine" in sys.argv
 wine_env = {**os.environ, "WINEDEBUG": "-all"}
 
 cases = {
+    "record": [(("2", "5"), "15"), (("-1", "5"), "0"), (("1.5", "-2"), "-5"), ((), "NaN")],
     "add": [(("4", "8"), "12"), (("-1.5", "2e1"), "18.5"), (("", "003"), "3"), (("1",), "NaN"),
             (("0x10", "0b010"), "18"), (("0o17", "0B1"), "16"), (("0xg", "3"), "NaN"),
             (("0x20000000000003", "0"), "9007199254740996")],
@@ -63,6 +64,10 @@ with tempfile.TemporaryDirectory(dir="target") as tmp:
     for args, want in [(("4", "6", "hi"), "14\n8\nlabel=hi!\n"), (("-1", "2", ""), "-9\n2\nlabel=!\n")]:
         assert subprocess.check_output([program, *args], text=True) == want
     for code in [
+        "const x=Number(process.argv[2]);x+=1;console.log(x);",
+        "const p={x:process.argv[2]};p.y=1;console.log(p.x);",
+        "const p={x:1,x:process.argv[2]};console.log(p.x);",
+        "const p={__proto__:process.argv[2]};console.log(p.__proto__);",
         "const process=1;console.log(process.argv[2]);",
         "const Number=2;console.log(Number(process.argv[2]));",
         "const a=process.argv[2];console.log(a);unknown();",

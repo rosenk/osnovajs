@@ -14,6 +14,20 @@ const a = Number(process.argv[2]);
 const b = Number(process.argv[3]);
 console.log((a + b) * 2);
 console.log(a / b);
+let n = a;
+const item = {value: n, other: b};
+let alias = item;
+const saved = alias.value;
+alias.value *= b;
+n += item.value;
+alias = {value: b};
+alias.value -= a;
+item.other = n;
+item.other /= 2;
+console.log(saved);
+console.log(item.value);
+console.log(item.other);
+console.log(alias.value);
 console.log(a > b ? "left" : "right");
 """
 with tempfile.TemporaryDirectory(dir="target") as tmp:
@@ -28,9 +42,9 @@ with tempfile.TemporaryDirectory(dir="target") as tmp:
         process.argv = [process.execPath, "example.js", ...pair];
     """ + source + "}"
     expected = subprocess.check_output(["node", "-e", reference, json.dumps(cases)]).splitlines(keepends=True)
-    assert len(expected) == 3 * len(cases)
+    assert len(expected) == 7 * len(cases)
     for i, args in enumerate(cases):
-        want = b"".join(expected[3 * i:3 * i + 3])
+        want = b"".join(expected[7 * i:7 * i + 7])
         got = subprocess.check_output([exe, *args], timeout=5)
         assert got == want, (args, got, want)
 print(len(cases), "runtime input pairs agree with Node")
