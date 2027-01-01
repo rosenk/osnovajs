@@ -116,6 +116,17 @@ with tempfile.TemporaryDirectory() as directory:
                 r[3] == ("number" if count == 3 else "unknown") for r in rows
             ), rows
 print("Argument order, arity, escapes and call chain checks passed")
+arrows = read(Path("tests/arrows.js"))
+assert [r[3] for r in arrows] == [
+    *["number"] * 4,
+    "string",
+    "undefined",
+    *["unknown"] * 9,
+], arrows
+assert arrows[6][-1] == "parameter types need direct call analysis"
+assert arrows[8][-1] == arrows[9][-1] == "ambiguous binding or incompatible uses"
+assert arrows[11][-1] == arrows[13][-1] == "async or generator result"
+print("Const binding, arrow body, export and async checks passed")
 results = read(Path("tests/results.js"))
 assert [r[3] for r in results] == [
     "string",

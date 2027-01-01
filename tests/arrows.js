@@ -1,0 +1,30 @@
+const add = (a,b) => a+b;
+const square = x => x*x;
+const pair = function(a,b) {return a+b;};
+const nested = () => add(square(2),3);
+nested();
+pair(1,2);
+const text = (value) => { return value; };
+text("yes");
+const blocked = value => { value; };
+blocked(1);
+export const external = x => x;
+external(1);
+let mutable = x => x;
+mutable(1);
+const escapes = x => x;
+escapes(1);
+consume(escapes);
+const mixed = x => x;
+mixed(1);
+mixed("two");
+const missing = (a,b) => a;
+missing(1);
+const deferred = async x => x;
+deferred(1);
+const named = function inner(x) { return x; };
+named(1);
+const later = async (x,y) => { return x+y; };
+later(1,2);
+export const outside = x => x
+outside(1)

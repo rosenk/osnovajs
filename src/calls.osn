@@ -46,8 +46,8 @@ where tree.len <= 4194304, args.len == 65536, returns.len == 65536 {
                             let known = returns[bucket(label)];
                             if scalar(known) { types[i] = known; }
                         }
-                    } else if roles[i] == 20u8 and t == 6u8 {
-                        let result = direct_result(s,tree,mut types,args,i);
+                    } else if (roles[i] == 20u8 or roles[i] == 21u8) and t == 6u8 {
+                        let result = direct_result(s,tree,mut types,args,i,roles[i] == 21u8);
                         if result != 0u8 { types[i] = result; }
                     }
                 }
@@ -121,6 +121,17 @@ where tree.len <= 4194304, args.len == 65536 {
                     if i + 1 == boundary {
                         boundary = little_u32(tree,at + 12);
                         if k == 33u8 { roles[i] = 20u8; }
+                        // A single const declarator owns the binding immediately
+                        // before the anonymous function's parameter subtree.
+                        if k == 23u8 and i >= 2 and at >= 32 and tree[at - 16] == 24u8 and
+                            (tree[at - 32] == 33u8 or tree[at - 32] == 37u8) and
+                            boundary < i and subtree(tree,i - 1) == boundary and
+                            subtree(tree,i - 2) == boundary + 1 and peek(tree,boundary * 16) == 8u8 {
+                            let a = little_u32(tree,at + 4);
+                            if a <= s.len and 5 <= s.len - a and equal(s[a..a + 5],"const") {
+                                roles[i - 2] = 21u8;
+                            }
+                        }
                     }
                     if k == 12u8 { record_call(s,tree,types,mut roles,mut args,i); }
                     if k == 2u8 or k == 8u8 {
@@ -143,25 +154,28 @@ where tree.len <= 4194304, args.len == 65536 {
     safe
 }
 
-// Only ordinary module declarations with simple parameters qualify.
+// A const initializer has its binding just outside the function.
 // Revisit the body with a fresh local scope seeded by the argument.
-fn direct_result(s: []u8, tree: []u8, mut types: []u8, args: []u64, i: u64) -> u8 / {HostIO}
+fn direct_result(s: []u8, tree: []u8, mut types: []u8, args: []u64, i: u64, initializer: bool) -> u8 / {HostIO}
 where tree.len <= 4194304, i < 262144, args.len == 65536 {
     let at = i * 16;
     if at < 16 or i < 6 or i >= types.len or at > tree.len or tree.len - at < 16 { return 6u8; }
-    let f = little_u32(tree,at + 12);
+    let offset = if initializer { 1 } else { 0 };
+    let f = little_u32(tree,at + 12) -% offset;
     let body = little_u32(tree,at - 4);
     if f >= i or body < f + 4 or body > f + 34 or body >= i { return 6u8; }
     let p = f * 16;
     if p > tree.len or tree.len - p < 64 { return 6u8; }
     if tree[p] != 8u8 or peek(tree,(body - 1) * 16) != 19u8 or subtree(tree,body - 1) != f + 1 { return 6u8; }
-    let a = little_u32(tree,at + 4);
-    let b = little_u32(tree,p + 4);
-    if a >= b or b > s.len or b - a > 64 or b - a < 9 { return 6u8; }
-    if not equal(s[a..a + 8],"function") { return 6u8; }
     let mut valid = true;
-    for j in 8..b - a {
-        if not blank(s[a + j]) { valid = false; }
+    if not initializer {
+        let a = little_u32(tree,at + 4);
+        let b = little_u32(tree,p + 4);
+        if a >= b or b > s.len or b - a > 64 or b - a < 9 { return 6u8; }
+        if not equal(s[a..a + 8],"function") { return 6u8; }
+        for j in 8..b - a {
+            if not blank(s[a + j]) { valid = false; }
+        }
     }
     let name = spelling(s,tree,f);
     if name.len > 64 or not valid or name.len == 0 { return 6u8; }
@@ -180,8 +194,9 @@ where tree.len <= 4194304, args.len == 65536, returns.len == 65536 {
         pause();
         for j in 0..64 {
             let i = block *% 64 +% j;
-            if i < roles.len and i < types.len and roles[i] == 20u8 and scalar(types[i]) {
-                let f = subtree(tree,i);
+            if i < roles.len and i < types.len and (roles[i] == 20u8 or roles[i] == 21u8) and scalar(types[i]) {
+                let offset = if roles[i] == 21u8 { 1 } else { 0 };
+                let f = subtree(tree,i) -% offset;
                 let label = spelling(s,tree,f);
                 if f < i and peek(tree,f *% 16) == 8u8 and label.len > 0 and label.len <= 64 {
                     let h = bucket(label);

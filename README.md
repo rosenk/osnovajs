@@ -181,7 +181,7 @@ python3 tests/folding.py
 python3 tests/diagnostics.py
 cargo build --locked --manifest-path tests/oxc/Cargo.toml --target-dir target
 python3 tests/compare.py --strict tests/operators.js tests/pattern.js tests/templates.js \
-  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js tests/locals.js tests/flow.js tests/results.js tests/parameters.js tests/weighted.js
+  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js tests/locals.js tests/flow.js tests/results.js tests/parameters.js tests/weighted.js tests/arrows.js
 ```
 
 For a larger comparison supply local ES modules with distinct basenames.
@@ -220,7 +220,10 @@ Each tab-separated row gives the source path, start and exclusive end
 byte offsets, and a return type or `unknown` with a reason. The last row
 gives the typed and total function counts. This conservative inventory
 handles closed scalar expressions and empty bodies. It also checks
-ordinary module-local function declarations with up to 16 simple parameters.
+module-local function declarations and single `const` bindings of arrows
+or anonymous function expressions with up to 16 simple parameters.
+Expression-bodied arrows return the expression. A block that reaches
+its end returns `undefined`. Exported bindings cannot rely on local calls.
 For example, `--types tests/twice.js` reports `number` because the only
 call supplies a numeric argument and the body multiplies it by two.
 

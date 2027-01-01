@@ -95,6 +95,7 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
     let mut fn_root = [1024]0;
     let mut pending_fn = false;
     let mut fn_at = 0;
+    let mut variable_export = s.len;
     let mut export_kind = 0;
     let mut export_start = 0;
     let mut fn_first = 0;
@@ -229,6 +230,16 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                             pos = node(mut out, off, st, start, end, first);
                         } else { reject(file, s, a, "[capacity]: nodeCount capacity exceeded"); }
                     }
+                    if st == 23 and current == 0 and variable_export < start {
+                        let outer = pos;
+                        let begin = variable_export;
+                        if begin < start and start < end and begin <= 2097152 and end <= 2097152 and first <= outer {
+                            if outer <= out.len and 16 <= out.len - outer {
+                                pos = node(mut out, outer, 40, begin, end, first);
+                            } else { reject(file, s, a, "[capacity]: nodeCount capacity exceeded"); }
+                        }
+                        variable_export = s.len;
+                    }
                     statements[current] = 0;
                     prev = 114;
                     boundary = true;
@@ -334,7 +345,7 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                             control[slot + 1] = 0u8;
                             class_pending[slot + 1] = false;
                             if c == '(' {
-                                fn_left[slot] = if pending_fn { fn_at } else { a };
+                                fn_left[slot] = if pending_fn { fn_at } else if prev == 123 and params == 2u8 { async_at } else { a };
                                 fn_root[slot] = if pending_fn { fn_first } else { pos };
                                 pending_fn = false;
                             }
@@ -416,7 +427,8 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                             else if parent == 35 and next == '{' and b - a == 6 and equal(s[a..b],"static") { tag = 117; }
                             else if parent == 43 and (prev == 104 or prev == 109 or prev == 122) { k = if next == ':' { 3 } else { 8 }; }
                             else if parent == 46 and (prev == 109 or prev == 120) { k = 8; }
-                            else if not member and b - a == 5 and equal(s[a..b],"async") and next == 'f' {
+                            else if not member and b - a == 5 and equal(s[a..b],"async") and
+                                (method == 2u8 or letter(next) and preceding_word(s,tokens,at +% 24,"=>") or next == 'f' and preceding_word(s,tokens,at +% 16,"function")) {
                                 tag = 123;
                                 async_at = a;
                             } else if (parent == 35 or parent == 16) and letter(next) and b - a <= 6 and
@@ -567,6 +579,9 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                         }
                         if single and c == ';' or tag == 103 and t.len == 4 and equal(t,"else") { boundary = true; }
                         if tag == 100 and t.len <= 5 and (equal(t,"var") or equal(t,"const") or equal(t,"let")) {
+                            if level == 0 and at >= 8 and at <= tokens.len and preceding_word(s,tokens,at,"export") {
+                                variable_export = little_u32(tokens,at - 8);
+                            }
                             statements[level] = 23;
                             stmt_at[level] = a;
                             stmt_root[level] = pos;
@@ -629,6 +644,16 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                                 if off <= out.len and 16 <= out.len - off {
                                     pos = node(mut out, off, st, start, end, first);
                                 } else { reject(file, s, a, "[capacity]: nodeCount capacity exceeded"); }
+                            }
+                            if st == 23 and level == 0 and variable_export < start {
+                                let outer = pos;
+                                let begin = variable_export;
+                                if begin < start and start < end and begin <= 2097152 and end <= 2097152 and first <= outer {
+                                    if outer <= out.len and 16 <= out.len - outer {
+                                        pos = node(mut out, outer, 40, begin, end, first);
+                                    } else { reject(file, s, a, "[capacity]: nodeCount capacity exceeded"); }
+                                }
+                                variable_export = s.len;
                             }
                             statements[level] = 0;
                         }
@@ -717,6 +742,10 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                             } else { reject(file, s, a, "[capacity]: nodeCount capacity exceeded"); }
                         }
                     }
+                    // Include the modifier in the arrow span only after
+                    // emitting the narrower FormalParameters span.
+                    if bare and prev == 123 { base = async_at; }
+                    if k == 19 and c == ')' and next == '=' and depth < 1024 { base = fn_left[depth]; }
                     if wrap == 37 { tag = 134; }
                     finish = k == 18 or c == ';' or parent == 202 and c == '}';
                     binding = k == 8 or k == 43 or k == 46 or parent == 35 and k == 3;

@@ -143,6 +143,10 @@ where tree.len <= 4194304 {
         }
         if not valid or rest != 0 or cursor +% 1 != first { return 6u8; }
     }
+    if first < body and at >= 16 and peek(s,little_u32(tree,at + 4)) != '{' and
+        tree[at - 16] == 32u8 and subtree(tree,body - 1) == first {
+        return local_expression(s,tree,mut types,keys,values,first,body - 1,true);
+    }
     let mut order = [1024]0;
     let mut cursor = body;
     let mut count = 0;
