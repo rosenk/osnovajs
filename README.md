@@ -58,12 +58,15 @@ Boolean `&&` and `||` and numeric conditional expressions currently require
 safe-to-evaluate operands. Branches with conditional argument length reads
 are supported in statement form.
 
-For simple classes with an explicit constructor, the compiler expands
+The runtime translator can expand direct calls to previously declared
+named functions with a final return, including nested calls and numeric
+default parameters. It binds arguments to their evaluated values in
+source order. For simple classes with an explicit constructor, it expands
 statically resolved method calls at the call site. Numeric instance
 fields use separate cells per construction. Methods can return `this`
 and call other methods. Recursive method expansion, inheritance, and
 dynamic method lookup are unsupported. The 4096-node translation budget
-includes expanded method bodies.
+includes expanded function and method bodies.
 
 Runtime translation uses the compile command's 4096-node tree storage
 and constant argument indices from 2 through 4096. Osnova provides

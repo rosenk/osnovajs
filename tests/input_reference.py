@@ -84,7 +84,15 @@ console.log(alias.normalize().x);
 console.log(p.y);
 console.log(q.normalize().length());
 """
-for source, lines in [(records, 7), (loops, 1), (math, 12), (fields, 2), (classes, 4)]:
+functions = """
+const offset = Number(process.argv[2]);
+function shifted(x, bias = 1) { return x + bias + offset; }
+function difference(a, b) { return shifted(a) - shifted(b, 2); }
+const value = Number(process.argv[3]);
+console.log(difference(value, offset));
+console.log(difference(offset, value));
+"""
+for source, lines in [(functions, 2), (records, 7), (loops, 1), (math, 12), (fields, 2), (classes, 4)]:
     with tempfile.TemporaryDirectory(dir="target") as tmp:
         folder = Path(tmp)
         src, packet, exe = folder / "example.js", folder / "example.osnc", folder / "example"
