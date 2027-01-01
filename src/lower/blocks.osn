@@ -1,0 +1,51 @@
+use fold { scalar_op }
+use lexer { equal }
+use numbers { peek }
+use syntax { node_start, same_key, subtree }
+use std/host { HostIO, pause }
+
+// A declaration may hide a name from an enclosing block. Do not let an
+// early read (including the initializer) resolve to the outer binding.
+fn nested_binding(s: []u8, tree: []u8, previous: u64, name_at: u64) -> bool / {HostIO}
+where tree.len <= 65536 {
+    let n = tree.len / 16;
+    if name_at >= n or previous >= name_at { return false; }
+    let mut statement = 0;
+    for j in name_at + 1..n {
+        pause();
+        if subtree(tree,j) <= name_at {
+            let k = peek(tree,j * 16);
+            if k == 23u8 and subtree(tree,j) == name_at {
+                let keyword = scalar_op(s,node_start(tree,j),node_start(tree,name_at));
+                if not equal(keyword,"const") and not equal(keyword,"let") { return false; }
+                statement = j;
+            } else if k == 18u8 {
+                let start = subtree(tree,j);
+                let end = statement;
+                if previous >= start or end <= name_at or end >= j { return false; }
+                for u in start..end {
+                    pause();
+                    if u >= n or peek(tree,u * 16) == 2u8 and same_key(s,tree,u,name_at) { return false; }
+                }
+                return true;
+            } else if k != 24u8 { return false; }
+        }
+    }
+    false
+}
+
+// A function or class declaration belongs to its enclosing statement
+// list. A use outside that list must keep looking in the outer scope.
+fn visible_declaration(tree: []u8, decl: u64, site: u64) -> bool / {HostIO}
+where tree.len <= 65536 {
+    let n = tree.len / 16;
+    if decl >= n or site >= n { return false; }
+    for j in decl + 1..n {
+        pause();
+        if subtree(tree,j) <= decl {
+            let k = peek(tree,j * 16);
+            return (k == 1u8 or k == 17u8 or k == 18u8) and subtree(tree,j) <= site and site < j;
+        }
+    }
+    false
+}

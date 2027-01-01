@@ -183,8 +183,11 @@ Runtime numeric calls include `Number.isFinite`, `Math.min`, `Math.max`,
 and `parseInt` with literal radix 10. Run `python3 tests/math_reference.py`
 for the optional Node comparison. Agreement on the fixtures does not
 guarantee identical rounding on all inputs.
-A `const` object pattern can bind these methods and `Math.PI` under local
-names. Run `python3 tests/tangent_reference.py` for the optional Node
+All eight Math constants are available directly or through a `const`
+object pattern, including aliases such as `const { LN2: logTwo } = Math`.
+The same pattern can bind Math methods. Supported function and class
+declarations take precedence over built-in names within their scope.
+Run `python3 tests/tangent_reference.py` for the optional Node
 comparison near poles, at large angles and at binary64 boundaries.
 Numeric and boolean fields of plain
 objects share updates through aliases inside loops.
@@ -258,6 +261,13 @@ bound of 2.5 gives three elements. A literal range can also collect
 is checked by Osnova at the `push` site.
 Run `python3 tests/dynamic_arrays.py` for boundary and rejection cases.
 Run `python3 tests/arrays_reference.py` for an optional comparison with Node.
+
+Three more optional suites compare the compiled executables with Node.
+Run `python3 tests/lowering_differential.py` for individual operations,
+`python3 tests/combinations_differential.py` for combinations and
+`python3 tests/semantics_differential.py` for lexical scope, evaluation
+order and collections. They compile each program once with an empty
+`PATH` for the frontend and compare output and exit status across inputs.
 
 Maps support up to 64 distinct literal string keys with numeric values.
 Use `new Map()` or initialize from literal pairs such as `[["a", 1]]`.

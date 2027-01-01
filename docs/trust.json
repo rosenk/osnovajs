@@ -153,6 +153,7 @@
           "array_length: region here payload: at most 8 bytes (0.0078125 KiB)",
           "array_sum: region here payload: at most 8 bytes (0.0078125 KiB)",
           "checked_load: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "nested_binding: region here payload: at most 8 bytes (0.0078125 KiB)",
           "record_arrow: region here payload: at most 0 bytes (0 KiB)",
           "filter_step: region here payload: at most 8 bytes (0.0078125 KiB)",
           "filtered_join: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -213,6 +214,7 @@
           "lower: region here payload: at most 16 bytes (0.015625 KiB)",
           "lower: region here payload: at most 16 bytes (0.015625 KiB)",
           "lower: region here payload: at most 32 bytes (0.03125 KiB)",
+          "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -438,7 +440,7 @@
       {
         "title": "program",
         "lines": [
-          "version 513248229aaa33ec0ace992925e0e40a",
+          "version 0305cadb4769bb3ce164df556fa9dd4b",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -453,7 +455,7 @@
         ]
       }
     ],
-    "version": "513248229aaa33ec0ace992925e0e40a",
+    "version": "0305cadb4769bb3ce164df556fa9dd4b",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 113696,
@@ -1115,6 +1117,11 @@
         "bytes": 8
       },
       {
+        "function": "nested_binding",
+        "region": "here",
+        "bytes": 8
+      },
+      {
         "function": "record_arrow",
         "region": "here",
         "bytes": 0
@@ -1413,6 +1420,11 @@
         "function": "lower",
         "region": "here",
         "bytes": 32
+      },
+      {
+        "function": "lower",
+        "region": "here",
+        "bytes": 8
       },
       {
         "function": "lower",

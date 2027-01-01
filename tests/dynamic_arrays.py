@@ -297,3 +297,9 @@ const xs = [];
 for (let i = 0; i < n; i++) xs.push(i);
 console.log(xs.length);
 """, reject="A4")
+
+# Neither an early read nor a reference after a block can use a
+# declaration outside its lexical scope.
+check("{ const n = n + 1; console.log(n); }", reject="frontend")
+check("{ console.log(n); const n = 1; }", reject="frontend")
+check("{ const onlyHere = n; } console.log(onlyHere);", reject="frontend")

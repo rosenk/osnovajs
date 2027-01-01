@@ -167,6 +167,27 @@ fn number_binding(mut buf: []u8, at: u64, id: u64, bits: u64) -> u64 {
     byte(mut buf,p,1)
 }
 
+fn builtin_name(key: []u8) -> bool {
+    equal(key,"Infinity") or equal(key,"parseInt") or equal(key,"parseFloat") or
+    equal(key,"Map") or equal(key,"Set") or equal(key,"Float32Array") or
+    equal(key,"process") or equal(key,"Math") or equal(key,"Number") or
+    equal(key,"String") or equal(key,"console") or equal(key,"undefined")
+}
+
+// Exact binary64 encodings of the eight ECMAScript Math constants.
+// All are positive, so zero denotes a non-constant property.
+fn math_constant(key: []u8) -> u64 {
+    if equal(key,"E") { 4613303445314885481 }
+    else if equal(key,"LN10") { 4612367379483415830 }
+    else if equal(key,"LN2") { 4604418534313441775 }
+    else if equal(key,"LOG10E") { 4601495173785380110 }
+    else if equal(key,"LOG2E") { 4609176140021203710 }
+    else if equal(key,"PI") { 4614256656552045848 }
+    else if equal(key,"SQRT1_2") { 4604544271217802189 }
+    else if equal(key,"SQRT2") { 4609047870845172685 }
+    else { 0 }
+}
+
 fn math_method(key: []u8) -> u8 {
     if equal(key,"floor") { 30u8 } else if equal(key,"ceil") { 31u8 }
     else if equal(key,"round") { 32u8 } else if equal(key,"trunc") { 33u8 }
@@ -974,15 +995,29 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                     }
                 } else { return 0; }
             } else if k == 8u8 {
-                if not binding_name(key) or equal(key,"Infinity") or equal(key,"parseInt") or equal(key,"parseFloat") or equal(key,"Map") or equal(key,"Set") or equal(key,"Float32Array") or equal(key,"process") or equal(key,"Math") or equal(key,"Number") or equal(key,"String") or equal(key,"console") or equal(key,"undefined") { valid = false; }
+                if not binding_name(key) or builtin_name(key) { valid = false; }
                 let start = if frame > 0 and frame < 4096 { subtree(tree,methods[frame] -% 1) } else { 0 };
                 if start <= i {
                     for j in start..i {
                         pause();
-                        if peek(tree,j * 16) == 8u8 and (frame > 0 or not local[j] and bindings[j] > 0) and same_key(s,tree,i,j) { valid = false; }
+                        if peek(tree,j * 16) == 8u8 and (frame > 0 or not local[j] and bindings[j] > 0) and
+                            same_key(s,tree,i,j) and not nested_binding(s,tree,j,i) { return 0; }
                     }
                 }
             } else if k == 2u8 {
+                // Named functions and classes are skipped during the walk.
+                // Resolve their declarations before assigning a builtin tag.
+                let mut named = 0;
+                if builtin_name(key) {
+                    for j in 0..n {
+                        pause();
+                        if skip[j] > 0 and peek(tree,j * 16) == 8u8 and same_key(s,tree,j,i) and
+                            visible_declaration(tree,skip[j],i) {
+                            if named > 0 { return 0; }
+                            named = skip[j];
+                        }
+                    }
+                }
                 let item_param = parameter;
                 if callback > i and callback < n and item_param < i and item_param >= 2 and
                     (same_key(s,tree,i,item_param) or types[callback] == 1u8 and same_key(s,tree,i,item_param - 2)) {
@@ -991,6 +1026,11 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                         types[i] = types[bound];
                         values[i] = values[bound];
                     } else { return 0; }
+                } else if named > 0 {
+                    let decl = named;
+                    if decl >= i { return 0; }
+                    types[i] = if peek(tree,decl *% 16) == 33u8 { 23u8 } else { 19u8 };
+                    values[i] = decl;
                 } else if equal(key,"process") { types[i] = 10u8; }
                 else if equal(key,"Math") { types[i] = 17u8; }
                 else if equal(key,"Infinity") {
@@ -1012,7 +1052,7 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                     let mut load_cell = 0;
                     for j in 0..i {
                         pause();
-                        if skip[j] > 0 and skip[j] < i and same_key(s,tree,i,j) {
+                        if skip[j] > 0 and skip[j] < i and same_key(s,tree,i,j) and visible_declaration(tree,skip[j],i) {
                             load_cell = 0;
                             targets[i] = 0;
                             searches[i] = 0;
@@ -1075,9 +1115,9 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                 let prop = spelling(s,tree,if short { r } else { f });
                 targets[i] = if short { f } else { r };
                 types[i] = math_method(prop);
-                if equal(prop,"PI") {
+                if math_constant(prop) != 0 {
                     types[i] = 1u8;
-                    p = number_binding(mut buf,p,id,4614256656552045848);
+                    p = number_binding(mut buf,p,id,math_constant(prop));
                 } else if types[i] == 0u8 { return 0; }
             } else if k == 43u8 and i > f and i + 2 < n and peek(tree,(i + 1) * 16) == 2u8 and
                 equal(spelling(s,tree,i + 1),"Math") and peek(tree,(i + 2) * 16) == 24u8 and
@@ -1295,9 +1335,9 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                         values[i] = root;
                     }
                 }
-                else if types[obj] == 17u8 and equal(prop,"PI") {
+                else if types[obj] == 17u8 and math_constant(prop) != 0 {
                     types[i] = 1u8;
-                    p = number_binding(mut buf,p,id,4614256656552045848);
+                    p = number_binding(mut buf,p,id,math_constant(prop));
                 }
                 else if types[obj] == 17u8 {
                     types[i] = math_method(prop);
@@ -1728,7 +1768,20 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                 p = io_var(mut buf,p,0,values[r]);
                 p = byte(mut buf,p,4);
                 p = byte(mut buf,p,0);
-            } else if k == 18u8 { () }
+            } else if k == 18u8 {
+                // Leave outer bindings and their mutable cells intact.
+                if f < i {
+                    for j in f..i {
+                        pause();
+                        if peek(tree,j * 16) == 8u8 {
+                            bindings[j] = 0;
+                            types[j] = 0u8;
+                            cells[j] = 0;
+                            targets[j] = 0;
+                        }
+                    }
+                }
+            }
             else if k == 47u8 and i > 0 {
                 p = unit_expr(mut buf,p,row,col);
                 p = lower_close(mut buf,p,spans,depth,saved[i],ids[10]);
@@ -2285,7 +2338,10 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                             for j in begin..i {
                                 pause();
                                 if parts[j] {
-                                    p = write_part(mut buf,p,ids,types[j],values[j],targets[j],serial[j],row,col);
+                                    // The operand may already own all its temporary IDs.
+                                    if fresh >= 4096 { return 0; }
+                                    p = write_part(mut buf,p,ids,types[j],values[j],targets[j],base +% fresh,row,col);
+                                    fresh = fresh +% 1;
                                 }
                             }
                             p = io_call(mut buf,p,ids[6],0);
@@ -2435,7 +2491,12 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                 if types[i] != 3u8 { return 0; }
                 if owner < 4096 and (guarded[owner] or peek(tree,owner * 16) == 47u8) {
                     saved[owner] = depth;
-                    p = io_var(mut buf,p,1,if frame > 0 { id +% 8192 } else { base +% owner });
+                    // Repeated visits to an expanded loop body need distinct binders.
+                    if frame > 0 or walking != 0 {
+                        if fresh >= 4096 { return 0; }
+                        p = io_var(mut buf,p,1,base +% fresh);
+                        fresh = fresh +% 1;
+                    } else { p = io_var(mut buf,p,1,base +% owner); }
                 }
                 p = byte(mut buf,p,2);
                 p = io_var(mut buf,p,0,values[i]);
