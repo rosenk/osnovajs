@@ -14,17 +14,17 @@ aspect examples passed failed unsupported
 13-ownership 9 0 5 4
 14-budget 2 0 0 2
 15-dynamic 8 3 2 3
-16-input 20 9 2 9
+16-input 20 10 2 8
 17-math 11 3 0 8
-18-vectors 10 0 0 10
+18-vectors 10 2 0 8
 19-text 10 0 2 8
 20-collections 15 0 2 13
-21-simulation 8 1 0 7
+21-simulation 8 2 0 6
 22-patterns 10 1 1 8
-total 204 71 28 105
-runtime 98 15 7 76
+total 204 75 28 101
+runtime 98 19 7 72
 open 10 3 5 2
-decided 194 68 23 103
+decided 194 72 23 99
 failures by first mismatch
 0 wrong output
 19 wrong tool
@@ -33,10 +33,10 @@ failures by first mismatch
 unsupported by diagnostic
 55 method call
 12 indexed read
-7 class declaration
 4 destructuring
 4 function call
 4 import declaration
+3 class declaration
 3 while statement
 2 for-of statement
 2 switch statement
@@ -54,7 +54,7 @@ unsupported by diagnostic
 runtime unsupported by diagnostic
 47 method call
 11 indexed read
-7 class declaration
+3 class declaration
 3 destructuring
 3 while statement
 1 constructor call
@@ -127,7 +127,6 @@ failed 15-dynamic/method-chosen-by-text.mjs — wrong code (expected infer): osn
 unsupported 15-dynamic/typeof-narrowing.mjs — osnovajs unsupported at tests/conformance/15-dynamic/typeof-narrowing.mjs:8 — function call
 unsupported 16-input/array-with-clamped-length.mjs — osnovajs unsupported at tests/conformance/16-input/array-with-clamped-length.mjs:12 — method call
 unsupported 16-input/checked-index.mjs — osnovajs unsupported at tests/conformance/16-input/checked-index.mjs:11 — method call
-unsupported 16-input/class.mjs — osnovajs unsupported at tests/conformance/16-input/class.mjs:9 — class declaration
 unsupported 16-input/closure.mjs — osnovajs unsupported at tests/conformance/16-input/closure.mjs:6 — indexed read
 unsupported 16-input/sort-with-any-comparator.mjs — osnovajs unsupported at tests/conformance/16-input/sort-with-any-comparator.mjs:8 — method call
 unsupported 16-input/switch-on-text.mjs — osnovajs unsupported at tests/conformance/16-input/switch-on-text.mjs:7 — unexpected token in closed function or console.log(...)
@@ -152,8 +151,6 @@ unsupported 18-vectors/matrix-product.mjs — osnovajs unsupported at tests/conf
 unsupported 18-vectors/matrix-times-vector.mjs — osnovajs unsupported at tests/conformance/18-vectors/matrix-times-vector.mjs:10 — method call
 unsupported 18-vectors/quaternion-rotation.mjs — osnovajs unsupported at tests/conformance/18-vectors/quaternion-rotation.mjs:11 — method call
 unsupported 18-vectors/shared-scratch-vector.mjs — osnovajs unsupported at tests/conformance/18-vectors/shared-scratch-vector.mjs:9 — class declaration
-unsupported 18-vectors/vector-class.mjs — osnovajs unsupported at tests/conformance/18-vectors/vector-class.mjs:10 — class declaration
-unsupported 18-vectors/zero-length.mjs — osnovajs unsupported at tests/conformance/18-vectors/zero-length.mjs:7 — class declaration
 unsupported 19-text/comparison.mjs — osnovajs unsupported at tests/conformance/19-text/comparison.mjs:14 — method call
 unsupported 19-text/digits.mjs — osnovajs unsupported at tests/conformance/19-text/digits.mjs:10 — method call
 unsupported 19-text/lap-time.mjs — osnovajs unsupported at tests/conformance/19-text/lap-time.mjs:7 — method call
@@ -181,7 +178,6 @@ unsupported 20-collections/slice-concat-reverse.mjs — osnovajs unsupported at 
 unsupported 20-collections/sort-records.mjs — osnovajs unsupported at tests/conformance/20-collections/sort-records.mjs:14 — method call
 unsupported 21-simulation/accumulator.mjs — osnovajs unsupported at tests/conformance/21-simulation/accumulator.mjs:16 — while statement
 unsupported 21-simulation/best-time.mjs — osnovajs unsupported at tests/conformance/21-simulation/best-time.mjs:12 — method call
-unsupported 21-simulation/bike-step.mjs — osnovajs unsupported at tests/conformance/21-simulation/bike-step.mjs:12 — class declaration
 unsupported 21-simulation/box-overlap.mjs — osnovajs unsupported at tests/conformance/21-simulation/box-overlap.mjs:8 — method call
 unsupported 21-simulation/height-lookup.mjs — osnovajs unsupported at tests/conformance/21-simulation/height-lookup.mjs:11 — method call
 unsupported 21-simulation/next-gate.mjs — osnovajs unsupported at tests/conformance/21-simulation/next-gate.mjs:8 — indexed read

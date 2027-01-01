@@ -1,3 +1,4 @@
+use std/math { sin64, cos64 }
 use std/env { arg }
 use std/fail { Fail, fail }
 use std/host { HostIO, HostWait, print_text }
@@ -123,6 +124,8 @@ fn js_math(op: u64, x: f64) -> f64 {
     let a = f64::from_bits(x.bits() & 9223372036854775807);
     if op == 5 { return a; }
     if op == 6 { return x.sqrt(); }
+    if op == 9 { return sin64(x); }
+    if op == 10 { return cos64(x); }
     if x != x or x == 0.0 { return x; }
     if op == 4 { return if x < 0.0 { -1.0 } else { 1.0 }; }
     if a >= 4503599627370496.0 { return x; }

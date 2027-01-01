@@ -38,7 +38,7 @@ The compiler emits Core operations for binary64 arithmetic, comparisons,
 `Number`, `Number.isNaN`, and selection between values in a log call.
 Runtime numeric calls include `Number.isFinite`, `Math.min`, `Math.max`,
 `Math.abs`, `Math.sqrt`, `Math.floor`, `Math.ceil`, `Math.trunc`,
-`Math.round` and `Math.sign`. Numeric and boolean fields of plain
+`Math.round`, `Math.sign`, `Math.sin` and `Math.cos`. Numeric and boolean fields of plain
 objects share updates through aliases inside loops.
 String output supports direct arguments, unescaped literals and their
 concatenation. String length counts UTF-16 code units for valid UTF-8.
@@ -57,6 +57,13 @@ The input entry point declares `Div` because termination is not guaranteed.
 Boolean `&&` and `||` and numeric conditional expressions currently require
 safe-to-evaluate operands. Branches with conditional argument length reads
 are supported in statement form.
+
+For simple classes with an explicit constructor, the compiler expands
+statically resolved method calls at the call site. Numeric instance
+fields use separate cells per construction. Methods can return `this`
+and call other methods. Recursive method expansion, inheritance, and
+dynamic method lookup are unsupported. The 4096-node translation budget
+includes expanded method bodies.
 
 Runtime translation uses the compile command's 4096-node tree storage
 and constant argument indices from 2 through 4096. Osnova provides

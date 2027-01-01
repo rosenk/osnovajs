@@ -31,8 +31,8 @@ fn main() {
         slots.push(p.fns.iter().position(|f| f.name == label).unwrap() as u64);
     }
     slots.push(p.vars.len() as u64);
-    for i in 0..16420 {
-        p.vars.push(format!("js{i}"));
+    for _ in 0..16420 {
+        p.vars.push("js".into());
     }
     p.source_paths.clear();
     for f in &mut p.fns {
@@ -76,7 +76,7 @@ fn main() {
     out.extend(&data[end + 8 + marker.len()..]);
     assert!(!out.windows(4).any(|s| s == b"std/"));
     let part = out.len().div_ceil(8);
-    assert!(out.len() < 589824);
+    assert!(out.len() < 589824, "size {}", out.len());
     for (i, section) in out.chunks(part).enumerate() {
         fs::write(format!("target/io.{i}"), section).unwrap();
     }

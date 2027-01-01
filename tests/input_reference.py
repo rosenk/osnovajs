@@ -66,7 +66,25 @@ console.log(q.y);
 """
 cases.extend([["-0", "0"], ["-0.5", "-0"], ["-1.5", "2"], ["0.49999999999999994", "0"],
               ["4503599627370496", "0"], ["Infinity", "-Infinity"]])
-for source, lines in [(records, 7), (loops, 1), (math, 12), (fields, 2)]:
+classes = """
+class Pair {
+    constructor(x = 0, y = 0) { this.x = x; this.y = y; }
+    scale(k) { this.x *= k; this.y *= k; return this; }
+    length() { return Math.sqrt(this.x * this.x + this.y * this.y); }
+    normalize() {
+        const d = this.length();
+        return d > 0 ? this.scale(1 / d) : this;
+    }
+}
+const p = new Pair(Number(process.argv[2]), Number(process.argv[3]));
+const q = new Pair();
+const alias = p;
+console.log(p.length());
+console.log(alias.normalize().x);
+console.log(p.y);
+console.log(q.normalize().length());
+"""
+for source, lines in [(records, 7), (loops, 1), (math, 12), (fields, 2), (classes, 4)]:
     with tempfile.TemporaryDirectory(dir="target") as tmp:
         folder = Path(tmp)
         src, packet, exe = folder / "example.js", folder / "example.osnc", folder / "example"
