@@ -146,7 +146,7 @@ def check(folder, name, cases, body):
             print(name, stage, error)
             return None
         if result.returncode or not (folder / output).is_file():
-            kind = "crash" if result.returncode < 0 else "rejection" if result.returncode else "missing output"
+            kind = "crash" if result.returncode < 0 or result.returncode == 101 else "rejection" if result.returncode else "missing output"
             print(name, stage, kind, result.returncode, result.stdout, result.stderr)
             return None
 
@@ -176,7 +176,7 @@ def check(folder, name, cases, body):
     return passed
 
 
-def main():
+def compare(programs):
     folder = Path(tempfile.mkdtemp(prefix="lowering-", dir=os.environ.get("TMPDIR", "target")))
     passed = total = 0
     for name, (cases, body) in programs.items():
@@ -194,4 +194,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    compare(programs)

@@ -3,3 +3,5 @@
 /target/
 *.osnc
 /tests/oxc/target/
+
+/tests/__pycache__/

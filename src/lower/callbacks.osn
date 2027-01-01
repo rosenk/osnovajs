@@ -1,0 +1,93 @@
+use numbers { byte, peek }
+use syntax { subtree, same_key, spelling, node_start }
+use fold { binding_name, closed_callee }
+use std/host { HostIO, pause }
+use osnc { unit_expr }
+
+// Only expression arrows over ordinary records. In particular no calls,
+// writes, computed reads or nested functions may be speculated.
+fn record_arrow(s: []u8, tree: []u8, member: u64, reduce: bool) -> u64 / {HostIO}
+where tree.len <= 65536 {
+    let n = tree.len / 16;
+    if member >= n { return 0; }
+    let first = member + 1;
+    let item = if reduce { first + 2 } else { first };
+    let body = item + 3;
+    if body >= n or peek(tree,first * 16) != 8u8 or peek(tree,(first + 1) * 16) != 22u8 or
+        peek(tree,item * 16) != 8u8 or peek(tree,(item + 1) * 16) != 22u8 or
+        peek(tree,(item + 2) * 16) != 19u8 or subtree(tree,item + 2) != first or
+        not binding_name(spelling(s,tree,item)) or not binding_name(spelling(s,tree,first)) or
+        reduce and same_key(s,tree,item,first) { return 0; }
+    for j in body..n {
+        pause();
+        let k = peek(tree,j * 16);
+        if k == 32u8 {
+            let arrow = j + 2;
+            let call = if reduce { j + 4 } else { j + 3 };
+            if call >= n or subtree(tree,j) != body or peek(tree,(j + 1) * 16) != 17u8 or
+                peek(tree,arrow * 16) != 37u8 or subtree(tree,arrow) != first or
+                node_start(tree,arrow) != node_start(tree,item + 2) or
+                peek(tree,call * 16) != 12u8 or closed_callee(tree,call) != member or
+                reduce and peek(tree,(j + 3) * 16) != 9u8 { return 0; }
+            return call;
+        }
+        if k != 2u8 and k != 3u8 and k != 9u8 and k != 11u8 and k != 21u8 and k != 26u8 and k != 29u8 { return 0; }
+        if k == 21u8 and (j < 2 or not same_key(s,tree,j - 2,item) or subtree(tree,j) != j - 2) { return 0; }
+    }
+    0
+}
+
+// Slot zero holds the initial count. Each later slot holds the inclusive
+// count and the predicate captured at the same source position.
+fn filter_step(mut buf: []u8, at: u64, slot: u64, predicate: u64, one: u64,
+    file: u64, row: u64, col: u64) -> u64 {
+    let mut p = io_var(mut buf,at,1,slot +% 4096);
+    p = io_ref(mut buf,p,predicate,file,row,col);
+    p = io_var(mut buf,p,1,slot);
+    p = byte(mut buf,p,2);
+    p = io_var(mut buf,p,0,predicate);
+    p = byte(mut buf,p,3);
+    p = byte(mut buf,p,0);
+    p = io_var(mut buf,p,0,slot -% 1);
+    p = io_var(mut buf,p,0,one);
+    p = io_span(mut buf,p,file,row,col);
+    io_ref(mut buf,p,slot -% 1,file,row,col)
+}
+
+// Print a separator only when a previous element was selected.
+fn filtered_join(mut buf: []u8, at: u64, ids: []u64, mask: u64, items: u64,
+    count: u64, sep: u64, row: u64, col: u64) -> u64 / {HostIO}
+where ids.len == 44 {
+    if count > 64 { return 0; }
+    let mut p = at;
+    for j in 0..count {
+        pause();
+        let slot = items +% j;
+        p = io_var(mut buf,p,1,slot +% 4096);
+        p = byte(mut buf,p,2);
+        p = io_var(mut buf,p,0,mask +% j +% 4097);
+        p = io_var(mut buf,p,1,slot +% 8192);
+        p = byte(mut buf,p,3);
+        p = byte(mut buf,p,15);
+        p = io_var(mut buf,p,0,mask);
+        p = io_var(mut buf,p,0,mask +% j);
+        p = io_span(mut buf,p,ids[10],row,col);
+        p = io_var(mut buf,p,1,slot +% 12288);
+        p = byte(mut buf,p,2);
+        p = io_var(mut buf,p,0,slot +% 8192);
+        p = io_call(mut buf,p,ids[7],1);
+        p = io_var(mut buf,p,0,sep);
+        p = io_span(mut buf,p,ids[10],row,col);
+        p = unit_expr(mut buf,p,row,col);
+        p = io_span(mut buf,p,ids[10],row,col);
+        p = io_call(mut buf,p,ids[7],1);
+        p = io_var(mut buf,p,0,slot);
+        for span in 0..3 { p = io_span(mut buf,p,ids[10],row,col); }
+        p = unit_expr(mut buf,p,row,col);
+        p = io_span(mut buf,p,ids[10],row,col);
+    }
+    p = io_call(mut buf,p,ids[6],0);
+    p = io_span(mut buf,p,ids[10],row,col);
+    for j in 0..count { p = io_span(mut buf,p,ids[10],row,col); }
+    p
+}

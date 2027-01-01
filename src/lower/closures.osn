@@ -25,7 +25,8 @@ fn invoke_update(mut buf: []u8, at: u64, id: u64, cell: u64, rhs: u64, op: u8,
     p = io_var(mut buf,p,0,id +% 4096);
     p = io_var(mut buf,p,0,rhs);
     p = io_span(mut buf,p,file,row,col);
-    p = io_var(mut buf,p,1,id +% 8192);
+    // The text writer uses id + 8192 when this call is a string operand.
+    p = io_var(mut buf,p,1,id +% 12288);
     p = io_var(mut buf,p,23,cell);
     io_var(mut buf,p,0,id)
 }

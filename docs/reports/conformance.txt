@@ -18,13 +18,13 @@ aspect examples passed failed unsupported
 17-math 11 11 0 0
 18-vectors 10 10 0 0
 19-text 10 10 0 0
-20-collections 15 6 0 9
+20-collections 15 9 0 6
 21-simulation 8 8 0 0
 22-patterns 10 2 1 7
-total 204 144 14 46
-runtime 98 72 1 25
+total 204 147 14 43
+runtime 98 75 1 22
 open 0 0 0 0
-decided 204 144 14 46
+decided 204 147 14 43
 failures by first mismatch
 0 wrong output
 9 wrong tool
@@ -36,12 +36,11 @@ unsupported by diagnostic
 4 function call
 3 cannot compile call to `isInteger()`
 2 binary expression
-2 cannot compile call to `filter()`
-2 cannot compile call to `find()`
 2 cannot compile call to `slice()`
 2 for-of statement
-1 array literal
 1 arrow function
+1 cannot compile call to `filter()`
+1 cannot compile call to `find()`
 1 cannot compile call to `join()`
 1 cannot compile call to `log()`
 1 cannot compile call to `now()`
@@ -62,11 +61,10 @@ runtime unsupported by diagnostic
 5 indexed read
 3 cannot compile call to `isInteger()`
 3 cannot compile call to `push()`
-2 cannot compile call to `filter()`
-2 cannot compile call to `find()`
 2 cannot compile call to `slice()`
-1 array literal
 1 binary expression
+1 cannot compile call to `filter()`
+1 cannot compile call to `find()`
 1 cannot compile call to `join()`
 1 constructor call
 1 function call
@@ -117,12 +115,9 @@ failed 15-dynamic/delete-field.mjs — wrong location (expected tests/conformanc
 unsupported 15-dynamic/key-from-closed-list.mjs — osnovajs unsupported at tests/conformance/15-dynamic/key-from-closed-list.mjs:7 — for-of statement
 unsupported 15-dynamic/typeof-narrowing.mjs — osnovajs unsupported at tests/conformance/15-dynamic/typeof-narrowing.mjs:8 — function call
 unsupported 20-collections/binary-search.mjs — osnovajs unsupported at tests/conformance/20-collections/binary-search.mjs:14 — binary expression
-unsupported 20-collections/filter-map-reduce.mjs — osnovajs unsupported at tests/conformance/20-collections/filter-map-reduce.mjs:15 — cannot compile call to `filter()`
 unsupported 20-collections/grid.mjs — osnovajs unsupported at tests/conformance/20-collections/grid.mjs:9 — cannot compile call to `isInteger()`
 unsupported 20-collections/queue-drained-by-time.mjs — osnovajs unsupported at tests/conformance/20-collections/queue-drained-by-time.mjs:15 — logical expression
-unsupported 20-collections/remove-at-checked-index.mjs — osnovajs unsupported at tests/conformance/20-collections/remove-at-checked-index.mjs:8 — array literal
 unsupported 20-collections/ring-buffer.mjs — osnovajs unsupported at tests/conformance/20-collections/ring-buffer.mjs:21 — cannot compile call to `join()`
-unsupported 20-collections/search.mjs — osnovajs unsupported at tests/conformance/20-collections/search.mjs:17 — cannot compile call to `find()`
 unsupported 20-collections/slice-concat-reverse.mjs — osnovajs unsupported at tests/conformance/20-collections/slice-concat-reverse.mjs:12 — cannot compile call to `slice()`
 unsupported 20-collections/sort-records.mjs — osnovajs unsupported at tests/conformance/20-collections/sort-records.mjs:14 — cannot compile call to `slice()`
 unsupported 22-patterns/entities.mjs — osnovajs unsupported at tests/conformance/22-patterns/entities.mjs:21 — cannot compile call to `filter()`

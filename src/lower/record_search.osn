@@ -1,0 +1,91 @@
+use numbers { byte }
+use syntax { record_field }
+use osnc { word }
+use std/host { HostIO, pause }
+
+// A selector is a sequence of boolean bindings, in source order. The
+// first true slot wins, including when several records have the same key.
+fn first_index(mut buf: []u8, at: u64, first: u64, count: u64, file: u64, row: u64, col: u64) -> u64 / {HostIO} {
+    if count > 64 { return 0; }
+    let mut p = at;
+    for j in 0..count {
+        pause();
+        p = byte(mut buf,p,2);
+        p = io_var(mut buf,p,0,first +% j);
+        p = byte(mut buf,p,0);
+        p = byte(mut buf,p,3);
+        p = word(mut buf,p,f64(j).bits());
+        p = byte(mut buf,p,1);
+        p = io_span(mut buf,p,file,row,col);
+    }
+    p = byte(mut buf,p,0);
+    p = byte(mut buf,p,3);
+    p = word(mut buf,p,13830554455654793216);
+    p = byte(mut buf,p,1);
+    for j in 0..count { p = io_span(mut buf,p,file,row,col); }
+    p
+}
+
+fn found_output(mut buf: []u8, at: u64, s: []u8, tree: []u8, key: u64,
+    first: u64, count: u64, mask: u64, fallback: u64, ids: []u64,
+    bindings: []u64, types: []u8, values: []u64, links: []u64, row: u64, col: u64) -> u64 / {HostIO}
+where ids.len == 44, bindings.len == 4096, types.len == 4096, values.len == 4096, links.len == 4096 {
+    if count > 64 { return 0; }
+    let mut p = at;
+    let mut next = first;
+    for j in 0..count {
+        pause();
+        let item = next;
+        if item > 0 and item < 4096 {
+            let field = record_field(s,tree,values[item],key) +% 1;
+            if field < 4096 {
+                let value = bindings[field];
+                if value > 0 and value < 4096 and types[value] == 2u8 {
+                    p = byte(mut buf,p,2);
+                    p = io_var(mut buf,p,0,mask +% j +% 4097);
+                    p = io_output(mut buf,p,ids,2u8,values[value],mask +% j +% 8193,row,col);
+                } else { return 0; }
+            } else { return 0; }
+            next = links[item];
+        } else { return 0; }
+    }
+    p = io_output(mut buf,p,ids,2u8,fallback,mask +% 8192,row,col);
+    for j in 0..count { p = io_span(mut buf,p,ids[10],row,col); }
+    p
+}
+
+fn numeric_list(links: []u64, types: []u8, first: u64, count: u64) -> bool / {HostIO}
+where links.len == 4096, types.len == 4096 {
+    if count > 64 { return false; }
+    let mut next = first;
+    for j in 0..count {
+        pause();
+        let item = next;
+        if item > 0 and item < 4096 and types[item] == 1u8 { next = links[item]; }
+        else { return false; }
+    }
+    next == 0
+}
+
+fn strict_index(mut buf: []u8, at: u64, links: []u64, values: []u64, first: u64,
+    count: u64, start: u64, query: u64, id: u64, file: u64, row: u64, col: u64) -> u64 / {HostIO}
+where links.len == 4096, values.len == 4096 {
+    if count > 64 { return 0; }
+    let mut p = at;
+    let mut next = first;
+    for j in 0..count {
+        pause();
+        let item = next;
+        if item > 0 and item < 4096 {
+            p = io_var(mut buf,p,1,start +% j);
+            p = byte(mut buf,p,3);
+            p = byte(mut buf,p,14);
+            p = io_var(mut buf,p,0,values[item]);
+            p = io_var(mut buf,p,0,query);
+            p = io_span(mut buf,p,file,row,col);
+            next = links[item];
+        } else { return 0; }
+    }
+    p = io_var(mut buf,p,1,id);
+    first_index(mut buf,p,start,count,file,row,col)
+}

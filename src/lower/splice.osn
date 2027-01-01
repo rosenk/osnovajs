@@ -1,0 +1,58 @@
+use numbers { byte, peek, read_number }
+use syntax { subtree, same_key, spelling }
+use lexer { equal }
+use osnc { word }
+use std/host { HostIO, pause }
+
+// The guard and the splice must read the same index and the same array.
+// The actual boolean guard is retained even when its bounds are tighter.
+fn checked_removal(s: []u8, tree: []u8, test: u64) -> bool / {HostIO}
+where tree.len <= 65536 {
+    if test < 14 or test >= tree.len / 16 or test + 8 >= tree.len / 16 { return false; }
+    let arr = test + 1;
+    let index = test + 4;
+    integer_guard(s,tree,test,index) and subtree(tree,test - 1) == test - 5 and
+        peek(tree,(test - 4) * 16) == 2u8 and same_key(s,tree,test - 4,arr) and
+        equal(spelling(s,tree,test - 3),"length") and peek(tree,(test - 2) * 16) == 21u8 and
+        peek(tree,arr * 16) == 2u8 and equal(spelling(s,tree,arr + 1),"splice") and
+        peek(tree,(arr + 2) * 16) == 21u8 and peek(tree,index * 16) == 2u8 and
+        peek(tree,(index + 1) * 16) == 9u8 and read_number(spelling(s,tree,index + 1)) == 1.0 and
+        peek(tree,(index + 2) * 16) == 12u8 and subtree(tree,index + 2) == arr and
+        peek(tree,(index + 3) * 16) == 32u8 and peek(tree,(index + 4) * 16) == 47u8
+}
+
+// The length and the surviving text slots share the same prefix counts
+// as filter(). Each slot contributes exactly once, in source order.
+fn removal_mask(mut buf: []u8, at: u64, mask: u64, count: u64, condition: u64,
+    index: u64, file: u64, row: u64, col: u64) -> u64 / {HostIO} {
+    if count > 64 { return 0; }
+    let mut p = number_binding(mut buf,at,mask,0);
+    p = io_span(mut buf,p,file,row,col);
+    p = number_binding(mut buf,p,mask +% 4096,4607182418800017408);
+    for j in 0..count {
+        pause();
+        let slot = mask +% j +% 1;
+        p = io_span(mut buf,p,file,row,col);
+        p = io_var(mut buf,p,1,slot +% 8192);
+        p = byte(mut buf,p,3);
+        p = byte(mut buf,p,14);
+        p = io_var(mut buf,p,0,index);
+        p = byte(mut buf,p,3);
+        p = word(mut buf,p,f64(j).bits());
+        p = byte(mut buf,p,1);
+        p = io_span(mut buf,p,file,row,col);
+        p = io_var(mut buf,p,1,slot +% 12288);
+        p = byte(mut buf,p,2);
+        p = io_var(mut buf,p,0,slot +% 8192);
+        p = byte(mut buf,p,3);
+        p = byte(mut buf,p,14);
+        p = io_var(mut buf,p,0,condition);
+        p = byte(mut buf,p,4);
+        p = byte(mut buf,p,0);
+        p = io_span(mut buf,p,file,row,col);
+        p = lower_boolean(mut buf,p,1,file,row,col);
+        p = io_span(mut buf,p,file,row,col);
+        p = filter_step(mut buf,p,slot,slot +% 12288,mask +% 4096,file,row,col);
+    }
+    p
+}

@@ -213,6 +213,24 @@ Straight-line lists support single-element `push`, `pop`, `shift`, literal
 indices and iteration over records. Membership must be known during
 translation. Element values can depend on input. Empty removals and
 conditional changes to membership are rejected.
+
+For a nonempty list of up to 64 records, pure expression arrows can
+filter by a boolean, project a text field from the result for immediate
+`join` output, or reduce the original records to a number with a numeric
+literal seed. A filter stores one decision per source element and counts
+the selected prefix. Reading its length and printing the projection reuse
+those decisions and preserve the original order.
+
+Record searches support `some`, `every`, `findIndex` and a guarded text
+read such as `hit ? hit.name : "none"` after `find`. The selectors can
+evaluate all predicates, so calls and mutations inside these arrows are
+rejected. Numeric literals in an array can be mixed with numeric
+expressions for `includes` and `indexOf`. Only `includes` matches NaN.
+
+A nonempty array of up to 64 text literals also supports one checked
+`splice(i, 1)` statement followed by `length` or direct `join` output.
+The condition must check that the same index is an integer in range.
+
 Run `python3 tests/runtime_arrays.py` and `python3 tests/runtime_sequences.py`
 for the supported and rejected cases. The optional
 `python3 tests/vectors_reference.py` compares the vector examples,
@@ -702,7 +720,7 @@ operator values or JavaScript semantics.
 On three.core.js the current tree matches 142369 of 142369 records with
 0 extras. A Linux x86-64 run took 0.19 seconds with 8860 KiB peak RSS.
 The [compiler trust report](docs/trust.json) gives a stack bound of
-9312 bytes, zero Grow and Busy, and finite per-region bounds.
+11360 bytes, zero Grow and Busy, and finite per-region bounds.
 RSS is a measurement on this input, not a proven total bound.
 
 ## Expression inventory

@@ -251,3 +251,38 @@ const Error = 0;
 try { console.log(ratio(n)); } catch (e) { console.log(e.message); }
 """, reject="frontend")
 print("Closure state, conditional errors and heterogeneous instance lists passed")
+
+check("""
+const rows = [{key: 1, title: "a"}, {key: 2, title: "b"}, {key: 1, title: "c"}];
+const kept = rows.filter((entry) => entry.key === n);
+console.log(kept.length);
+console.log(kept.map((entry) => entry.title).join("|"));
+console.log(rows.reduce((total, entry) => total * 10 + entry.key, 3));
+const hit = rows.find((entry) => entry.key === n);
+console.log(hit ? hit.title : "-");
+console.log(rows.findIndex((entry) => entry.key === n));
+console.log(rows.some((entry) => entry.key < n));
+console.log(rows.every((entry) => entry.key < n));
+""", {"1": "2\na|c\n3121\na\n0\nfalse\nfalse\n",
+      "2": "1\nb\n3121\nb\n1\ntrue\nfalse\n",
+      "3": "0\n\n3121\n-\n-1\ntrue\ntrue\n"})
+check("""
+console.log([n, 0, n].includes(n));
+console.log([n, 0, n].indexOf(n));
+""", {"NaN": "true\n-1\n", "-0": "true\n0\n", "5": "true\n0\n"})
+for callback in ("(v) => v.key++", "(v) => n++ > v.key", "(v) => v.check()", "(v, i) => i > n"):
+    check("const rows = [{key: 1}]; const kept = rows.filter(" + callback + "); console.log(kept.length);",
+          reject="frontend")
+print("Record filtering, reduction, first matches and numeric membership passed")
+
+check("""
+const xs = ["ябълка", "", "🌳"];
+if (Number.isInteger(n) && n >= 0 && n < xs.length) xs.splice(n, 1);
+console.log(xs.join("|"));
+console.log(xs.length);
+""", {"-0": "|🌳\n2\n", "1": "ябълка|🌳\n2\n", "2": "ябълка|\n2\n",
+      "3": "ябълка||🌳\n3\n", "0.5": "ябълка||🌳\n3\n"})
+for expr in ("xs.splice(n, 2)", "xs.splice(0, 1)", "xs.splice(n + 1, 1)"):
+    check('const xs = ["a","b"]; if (Number.isInteger(n) && n >= 0 && n < xs.length) ' +
+          expr + '; console.log(xs.length);', reject="frontend")
+print("Checked text removal and separator checks passed")
