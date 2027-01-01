@@ -1,0 +1,14 @@
+fully-typed 38  result-only 1168  unknown 2010  total 3216
+count	diagnostic	examples
+1501	parameter types need direct call analysis	three.core.js:1843 three.core.js:1969 three.core.js:3073
+156	callee or receiver type unresolved	three.core.js:1886 three.core.js:3636 three.core.js:3647
+96	cannot infer local declaration or assignment	three.core.js:3528 three.core.js:3542 three.core.js:3556
+79	ambiguous binding or incompatible uses	three.core.js:1855 three.core.js:1871 three.core.js:2126
+54	binding type unresolved	three.core.js:1931 three.core.js:2096 three.core.js:2317
+47	receiver field type requires a contract	three.core.js:3096 three.core.js:3113 three.core.js:4061
+20	operator or operand type unresolved	three.core.js:3625 three.core.js:4493 three.core.js:5552
+18	aggregate shape unresolved	three.core.js:3228 three.core.js:4158 three.core.js:4994
+17	cannot infer control flow	three.core.js:2130 three.core.js:19484 three.core.js:42513
+15	async or generator result	three.core.js:3885 three.core.js:4787 three.core.js:6044
+4	cannot infer a single type across control-flow paths	three.core.js:24380 three.core.js:28395 three.module.js:6557
+3	unsupported expression	three.core.js:54428 three.module.js:14234 three.module.js:16399

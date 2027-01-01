@@ -1,0 +1,12 @@
+fully-typed 15  result-only 395  unknown 318  total 728
+count	diagnostic	examples
+201	parameter types need direct call analysis	animation.js:60 audio.js:3 audio.js:39
+46	ambiguous binding or incompatible uses	animation.js:57 bike.js:19 bridge.js:13
+23	callee or receiver type unresolved	bike.js:22 bike.js:60 bike.js:1108
+16	cannot infer local declaration or assignment	animation.js:1 bridge.js:43 collectibles.js:143
+16	binding type unresolved	audio.js:102 audio.js:252 audio.js:321
+6	operator or operand type unresolved	audio.js:230 audio.js:234 bridge.js:132
+4	aggregate shape unresolved	finish.js:293 finish.js:294 finish.js:400
+3	async or generator result	main.js:1041 scene.js:29 sky.js:44
+2	cannot infer control flow	controls.js:14 controls.js:91
+1	cannot infer a single type across control-flow paths	finish.js:316

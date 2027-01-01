@@ -1,0 +1,19 @@
+typed 34  unknown 3182  total 3216
+first	only	any	obstacle	examples
+72	57	1657	this property	three.core.js:2204 three.core.js:2231 three.core.js:2247
+31	31	2506	parameter types	three.core.js:1801 three.core.js:1843 three.core.js:1855
+56	29	2018	external binding	three.core.js:1843 three.core.js:1855 three.core.js:1871
+45	2	671	aggregate	three.core.js:1947 three.core.js:2003 three.core.js:2041
+1	1	34	receiver value	three.core.js:6211 three.core.js:14606 three.core.js:14634
+1	1	60	template	three.core.js:7790 three.core.js:14704 three.core.js:21615
+2070	0	2070	multiple statements	three.core.js:1801 three.core.js:1886 three.core.js:1947
+335	0	2039	method call	three.core.js:1855 three.core.js:1871 three.core.js:1947
+163	0	2105	locals or mutation	three.core.js:1801 three.core.js:1886 three.core.js:1920
+131	0	1227	control flow	three.core.js:1801 three.core.js:1947 three.core.js:1969
+113	0	1001	other call	three.core.js:1886 three.core.js:1947 three.core.js:2003
+58	0	559	construction	three.core.js:1843 three.core.js:2096 three.core.js:2126
+45	0	2010	other property	three.core.js:1855 three.core.js:1871 three.core.js:1886
+42	0	1144	parameter property	three.core.js:1801 three.core.js:1947 three.core.js:1969
+16	0	672	indexed access	three.core.js:1843 three.core.js:2078 three.core.js:2204
+3	0	272	nested function	three.core.js:2096 three.core.js:2128 three.core.js:2126
+0	0	15	async or generator	three.core.js:3885 three.core.js:4787 three.core.js:6044

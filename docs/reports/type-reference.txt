@@ -1,0 +1,119 @@
+osnovajs f83fa90, TypeScript 5.8.2, Playwright 1.53.2, Three.js r186
+24 game modules and two build modules. See tests/type_reference.cjs.
+Counts compare function results. Expression spans are byte offsets.
+One scenic ride, 33 simulation steps. The music asset was unavailable.
+128 samples per function at most. Destructured parameters are skipped.
+2259 parameters had one known observed kind, 1250 in game modules.
+421 game functions with unknown results had one kind for every parameter
+and at least one parameter. This observation is not a static proof.
+
+TypeScript only
+expressions 245801
+source functions agree conflict missing no-reference observed-params total-params
+game 728 41 0 289 398 0 1476
+three.core.js 1944 39 0 1190 715 0 2922
+three.module.js 544 4 0 119 421 0 882
+total 3216 84 0 1598 1534 0 5280
+game ready
+unavailable resource: /lake-lap-v1.mp3
+Failed to load resource: net::ERR_FAILED
+race 33
+TypeScript and browser
+expressions 245801
+source functions agree conflict missing no-reference observed-params total-params
+game 728 41 0 376 311 1284 1476
+three.core.js 1944 39 0 1219 686 685 2922
+three.module.js 544 4 0 177 363 480 882
+total 3216 84 0 1772 1360 2449 5280
+EXIT=0
+
+osnovajs 91b1287, --project-types, same references. Array and record comparisons use outer categories only.
+expressions 245801
+source functions agree conflict missing no-reference observed-params total-params
+game 728 158 0 172 398 0 1476
+three.core.js 1944 83 0 1146 715 0 2922
+three.module.js 544 49 0 74 421 0 882
+total 3216 290 0 1392 1534 0 5280
+game ready
+unavailable resource: /lake-lap-v1.mp3
+Failed to load resource: net::ERR_FAILED
+race 33
+TypeScript and browser
+expressions 245801
+source functions agree conflict missing no-reference observed-params total-params
+game 728 161 0 256 311 1284 1476
+three.core.js 1944 83 0 1175 686 685 2922
+three.module.js 544 49 0 132 363 480 882
+total 3216 293 0 1563 1360 2449 5280
+
+osnovajs 6d2b9bc, direct parameter evidence and standard Math intrinsics.
+TypeScript only
+expressions 245801
+source functions agree conflict missing no-reference observed-params total-params inferred-all inferred-observed param-agree param-conflict
+game 728 173 0 157 398 0 1476 44 0 0 0
+three.core.js 1944 83 0 1146 715 0 2922 4 0 0 0
+three.module.js 544 49 0 74 421 0 882 4 0 0 0
+total 3216 305 0 1377 1534 0 5280 52 0 0 0
+game ready
+unavailable resource: /lake-lap-v1.mp3
+Failed to load resource: net::ERR_FAILED
+race 33
+TypeScript and browser
+expressions 245801
+source functions agree conflict missing no-reference observed-params total-params inferred-all inferred-observed param-agree param-conflict
+game 728 176 0 241 311 1284 1476 44 37 37 0
+three.core.js 1944 83 0 1175 686 685 2922 4 0 0 0
+three.module.js 544 49 0 132 363 480 882 4 2 2 0
+total 3216 308 0 1548 1360 2449 5280 52 39 39 0
+baseline game functions 421 fully-typed 3 known result 215
+211 result only, unresolved parameters
+162 parameter types need direct call analysis
+36 ambiguous binding or incompatible uses
+
+osnovajs b2a7885, callbacks and fresh receiver evidence.
+TypeScript only
+expressions 245801
+source functions agree conflict missing no-reference observed-params total-params inferred-all inferred-observed param-agree param-conflict
+game 728 173 0 157 398 0 1476 54 0 0 0
+three.core.js 1944 83 0 1146 715 0 2922 4 0 0 0
+three.module.js 544 49 0 74 421 0 882 4 0 0 0
+total 3216 305 0 1377 1534 0 5280 62 0 0 0
+game ready
+unavailable resource: /lake-lap-v1.mp3
+Failed to load resource: net::ERR_FAILED
+race 33
+TypeScript and browser
+expressions 245801
+source functions agree conflict missing no-reference observed-params total-params inferred-all inferred-observed param-agree param-conflict
+game 728 176 0 241 311 1284 1476 54 47 47 0
+three.core.js 1944 83 0 1175 686 685 2922 4 0 0 0
+three.module.js 544 49 0 132 363 480 882 4 2 2 0
+total 3216 308 0 1548 1360 2449 5280 62 49 49 0
+baseline game functions 421 fully-typed 3 known result 215
+208 result only, unresolved parameters
+157 parameter types need direct call analysis
+36 ambiguous binding or incompatible uses
+
+osnovajs 1521352, shared lexical initializer evidence and expression inventory.
+TypeScript only
+expressions 245801
+source functions agree conflict missing no-reference observed-params total-params inferred-all inferred-observed param-agree param-conflict
+game 728 173 0 157 398 0 1476 55 0 0 0
+three.core.js 1944 90 0 1139 715 0 2922 4 0 0 0
+three.module.js 544 49 0 74 421 0 882 4 0 0 0
+total 3216 312 0 1370 1534 0 5280 63 0 0 0
+game ready
+unavailable resource: /lake-lap-v1.mp3
+Failed to load resource: net::ERR_FAILED
+race 33
+TypeScript and browser
+expressions 245801
+source functions agree conflict missing no-reference observed-params total-params inferred-all inferred-observed param-agree param-conflict
+game 728 176 0 241 311 1284 1476 55 48 48 0
+three.core.js 1944 92 0 1166 686 685 2922 4 0 0 0
+three.module.js 544 49 0 132 363 480 882 4 2 2 0
+total 3216 317 0 1539 1360 2449 5280 63 50 50 0
+baseline game functions 421 fully-typed 3 known result 215
+208 result only, unresolved parameters
+157 parameter types need direct call analysis
+36 ambiguous binding or incompatible uses

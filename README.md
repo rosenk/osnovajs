@@ -1,5 +1,7 @@
 # osnovajs
 
+[Compiler reports and development history](docs/README.md)
+
 A static, strict-only JavaScript compiler targeting Osnova Core packages
 (`.osnc`). The compiler is written in Osnova. The numeric subset
 accepts one `console.log(...)` containing a closed expression, or one

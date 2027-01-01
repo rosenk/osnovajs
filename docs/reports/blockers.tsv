@@ -1,0 +1,21 @@
+fully-typed 38  result-only 1168  unknown 2010  total 3216
+unknown bodies with multiple statements: 1344
+first	only	any	obstacle	examples
+47	47	47	receiver field contract	three.core.js:3096 three.core.js:3113 three.core.js:4061
+31	27	1135	external binding	three.core.js:1843 three.core.js:1855 three.core.js:1871
+17	17	1602	parameter types	three.core.js:1843 three.core.js:1855 three.core.js:1871
+7	7	7	receiver operator constraints	three.core.js:3625 three.core.js:4493 three.core.js:5552
+1	1	26	receiver value	three.core.js:6211 three.core.js:14606 three.core.js:14634
+834	0	1262	locals or mutation	three.core.js:1886 three.core.js:1969 three.core.js:2317
+458	0	1223	method call	three.core.js:1855 three.core.js:1871 three.core.js:1969
+247	0	690	control flow	three.core.js:1969 three.core.js:2096 three.core.js:2130
+216	0	587	other call	three.core.js:1886 three.core.js:2130 three.core.js:2434
+58	0	409	construction	three.core.js:1843 three.core.js:2096 three.core.js:2126
+32	0	1171	other property	three.core.js:1855 three.core.js:1871 three.core.js:1886
+21	0	713	parameter property	three.core.js:1969 three.core.js:2631 three.core.js:2688
+15	0	390	indexed access	three.core.js:1843 three.core.js:2317 three.core.js:3421
+13	0	1224	this property	three.core.js:3073 three.core.js:3102 three.core.js:3119
+7	0	142	nested function	three.core.js:2096 three.core.js:2126 three.core.js:6694
+6	0	15	async or generator	three.core.js:3885 three.core.js:4787 three.core.js:6044
+0	0	362	aggregate	three.core.js:6115 three.core.js:6694 three.core.js:6963
+0	0	30	template	three.core.js:7790 three.core.js:21615 three.core.js:31235
