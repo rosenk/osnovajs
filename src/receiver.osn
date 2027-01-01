@@ -1,5 +1,4 @@
 use std/bytes { little_u32 }
-use std/text { equal }
 
 // A field read has an unknown runtime value. Some operators determine
 // the result on normal completion even without the field's contract.

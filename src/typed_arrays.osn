@@ -1,5 +1,4 @@
 use std/host { HostIO, pause }
-use std/text { equal }
 
 fn array_decimal(s: []u8, tree: []u8, id: u64) -> u64 {
     let digits = spelling(s,tree,id);

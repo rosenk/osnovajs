@@ -1,7 +1,6 @@
 use std/bytes { little_u32 }
 use std/fail { Fail }
 use std/host { HostIO, pause }
-use std/text { equal }
 
 // Partition a token stream into explicit-semicolon statements and block
 // declarations. This is a structural index, not a syntax acceptance test.

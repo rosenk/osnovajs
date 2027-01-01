@@ -16,8 +16,41 @@ Core branches. Both paths can return values of the same type or assign
 one local that the function then returns. The same translation handles
 nested branches and conditional expressions with parameter or literal
 operands. Run `python3 tests/exports.py` to exercise both outcomes of a
-single compiled function. Command-line input through `process.argv` is
-still unsupported.
+single compiled function.
+
+## Command-line input
+
+On Linux, build once and pass different values to the executable.
+
+```sh
+target/osnovajs tests/conformance/16-input/divide.mjs target/divide.osnc
+osnova build --forbid-busy -o target/divide target/divide.osnc
+target/divide 1 3
+target/divide 12 4
+```
+
+The same executable prints `0.3333333333333333` and `3`. Input starts at
+`process.argv[2]` in JavaScript and argument 1 of the native executable.
+The compiler emits Core operations for binary64 arithmetic, comparisons,
+`Number`, `Number.isNaN`, and selection between values in a log call.
+String output supports direct arguments, unescaped literals and their
+concatenation. String length counts UTF-16 code units for valid UTF-8.
+Missing arguments compare equal to `undefined`. Reading their length
+raises `InputError::TypeError`.
+
+This subset handles straight-line programs with up to 160 syntax nodes
+and constant argument indices from 2 through 4096. The current reader
+uses Linux `/proc/self/cmdline`, examines the first 4096 bytes including
+the executable path and accepts up to 256 bytes per argument. On other
+targets, or when the executable name cannot be read, the program fails
+with `InputError::ArgumentsUnavailable`. An argument outside these limits
+appears missing. Numeric input accepts ASCII
+whitespace, a sign, bounded decimal literals, infinity and unsigned
+binary, octal and hexadecimal integers. Decimal inputs outside the
+[reader limits](#closed-expressions) may yield NaN. See the
+[runtime notes](runtime/README.md) for the link step and regeneration.
+
+## Closed expressions
 
 The closed-expression evaluator follows control flow in the syntax tree.
 It supports boolean branches, simple counted loops with literal bounds,

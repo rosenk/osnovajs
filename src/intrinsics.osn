@@ -1,5 +1,4 @@
 use std/host { HostIO, pause }
-use std/text { equal }
 
 // Inventory assumes standard Math intrinsics. No call is executed or
 // folded. A successful call has a numeric result even if an argument

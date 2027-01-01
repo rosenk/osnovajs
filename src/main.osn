@@ -4,19 +4,8 @@ use std/fail { Fail, fail }
 use std/fs { read_all, write_all }
 use std/host { DiskError, HostIO, HostWait, pause, print_text, print_error }
 use std/option { Option }
-use std/text { equal }
 
 enum CompileError { Rejected }
-
-fn decimal(mut buf: []u8, n: u64) -> start: u64 where 20 <= buf.len, start < 20 {
-    let mut rest = n;
-    for i in 0..20 with first = 19 where first < 20 {
-        let digit_byte = u8(rest % 10) + '0';
-        buf[19 - i] = digit_byte;
-        rest = rest / 10;
-        if digit_byte != '0' { 19 - i } else { first }
-    }
-}
 
 fn error_number(n: u64) -> unit / {HostIO} {
     let mut buf = [20]0u8;
@@ -100,6 +89,7 @@ where src.len <= 4096 {
     pause();
     let bytes = nodes(file,src,tokens[0..size],mut storage);
     let tree = storage[0..bytes];
+    pause();
     let route = runtime_route(src,tree);
     let mut ordered = [32768]0u8;
     let moved = if route == 1 { declaration_first(src,tokens[0..size],mut ordered) } else { 0 };
@@ -115,13 +105,20 @@ where src.len <= 4096 {
     let start = for i in 0..begin with p = 0 where p <= begin { if src[i] == '\n' { i + 1 } else { p } };
     let col = begin - start + 1;
     if route == 0 {
+        let mut program = [360448]0u8;
+        pause();
+        let count_out = input_package(mut program,file,src,tree);
+        pause();
+        if count_out > 0 and count_out < program.len { return write_all(output,program[0..count_out]); }
         let mut library = [65536]0u8;
         let bytes_out = export_package(mut library,file,src,tree);
+        pause();
         if bytes_out > 0 and bytes_out < library.len { return write_all(output,library[0..bytes_out]); }
         let mut text = [4096]0u8;
         pause();
         let mut fault = [2]0;
         let len = scalar_logs(file,src,tree,mut text,mut fault);
+        pause();
         let at = fault[1];
         if fault[0] != 0 and at < src.len {
             let row = for i in 0..at with n = 1 { if src[i] == 10u8 { n +% 1 } else { n } };
@@ -160,9 +157,11 @@ where src.len <= 4096 {
         if label.len > 0 and at < src.len { return reject(file,src,at,label); }
         return reject(file,src,0,"[unsupported]: statement");
     }
+    pause();
     if route == 2 { return emit_record(file,src,table,n,output); }
     if route == 3 { return statement_package(file,src,table,n,output); }
     let total = closed_call(file,src,table,n);
+    pause();
     let mut data = [1536]0u8;
     let size = package_bytes(mut data, file, total, line, begin - start + 1);
     if size >= data.len { return reject(file, src, begin, "[capacity]: packageBytes capacity exceeded"); }

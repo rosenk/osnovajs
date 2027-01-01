@@ -1,6 +1,5 @@
 use std/bytes { little_u32 }
 use std/host { HostIO, pause }
-use std/text { equal }
 
 fn local_slot(s: []u8, tree: []u8, keys: []u64, id: u64) -> u64 {
     let label = spelling(s,tree,id);

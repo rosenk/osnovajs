@@ -1,6 +1,5 @@
 use std/fail { Fail }
 use std/host { HostIO, pause }
-use std/text { equal }
 
 fn array_number(file: []u8, src: []u8, tokens: []u8, i: u64) -> u64 / {HostIO, Fail[CompileError]}
 where src.len <= 4096 {

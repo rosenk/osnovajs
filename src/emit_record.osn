@@ -1,7 +1,6 @@
 use std/fail { Fail }
 use std/fs { write_all }
 use std/host { DiskError, HostIO, HostWait, pause }
-use std/text { equal }
 
 // One constructor and an ordered field name table encode a Core struct.
 // VarIds 0, 1 and 2 are the object, the read result and the parameter.

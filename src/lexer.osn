@@ -1,13 +1,10 @@
 use std/bytes { put_little_u32 }
 use std/host { pause, HostIO }
 use std/fail { Fail }
-use std/text { equal }
 
 fn letter(c: u8) -> bool {
     c == '_' or c == '$' or 'A' <= c and c <= 'Z' or 'a' <= c and c <= 'z'
 }
-
-fn peek(s: []u8, i: u64) -> u8 { if i < s.len { s[i] } else { 0u8 } }
 
 fn operator_width(a: u8, b: u8, c: u8, d: u8) -> n: u64 where 1 <= n, n <= 4 {
     if a == '.' and b == '.' and c == '.' { return 3; }
@@ -175,4 +172,11 @@ where s.len <= 2097152, used <= out.len {
     if (block_comment or quote != 0u8) and from <= s.len { reject(file, s, from, "[syntax]: unterminated literal or comment"); }
     if depth != 0 { reject(file, s, s.len, "[syntax]: unclosed delimiter"); }
     if pos <= out.len { pos } else { 0 }
+}
+
+// Comparisons are for keywords, names and module paths. Bound this work
+// independently of the size of embedded runtime data.
+fn equal(a: []u8, b: []u8) -> bool {
+    if a.len != b.len or a.len > 256 { return false; }
+    for i in 0..a.len with same = true { same and a[i] == b[i] }
 }

@@ -1,7 +1,6 @@
 use std/bytes { little_u32, put_little_u32 }
 use std/fail { Fail }
 use std/host { HostIO, pause }
-use std/text { equal }
 
 // Postorder records: kind, start, exclusive end, first descendant index.
 // The preceding record is the last child. Skip its subtree to walk siblings.

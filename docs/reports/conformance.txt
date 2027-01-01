@@ -14,19 +14,19 @@ aspect examples passed failed unsupported
 13-ownership 9 0 5 4
 14-budget 2 0 0 2
 15-dynamic 8 3 2 3
-16-input 20 0 2 18
-total 140 57 23 60
-runtime 34 1 2 31
+16-input 20 7 2 11
+total 140 64 23 53
+runtime 34 8 2 24
 open 10 3 5 2
-decided 130 54 18 58
+decided 130 61 18 51
 failures by first mismatch
 0 wrong output
 15 wrong tool
 6 wrong code
 2 wrong location
 unsupported by diagnostic
-20 method call
-13 indexed read
+19 method call
+7 indexed read
 4 function call
 4 import declaration
 2 class declaration
@@ -108,21 +108,14 @@ failed 15-dynamic/delete-field.mjs (open) — wrong location (expected tests/con
 unsupported 15-dynamic/key-from-closed-list.mjs — osnovajs unsupported at tests/conformance/15-dynamic/key-from-closed-list.mjs:7 — for-of statement
 failed 15-dynamic/method-chosen-by-text.mjs — wrong code (expected infer): osnovajs unsupported at tests/conformance/15-dynamic/method-chosen-by-text.mjs:13 — indexed read
 unsupported 15-dynamic/typeof-narrowing.mjs — osnovajs unsupported at tests/conformance/15-dynamic/typeof-narrowing.mjs:8 — function call
-unsupported 16-input/add.mjs — osnovajs unsupported at tests/conformance/16-input/add.mjs:6 — indexed read
 unsupported 16-input/array-with-clamped-length.mjs — osnovajs unsupported at tests/conformance/16-input/array-with-clamped-length.mjs:12 — method call
-unsupported 16-input/branch.mjs — osnovajs unsupported at tests/conformance/16-input/branch.mjs:6 — indexed read
 unsupported 16-input/checked-index.mjs — osnovajs unsupported at tests/conformance/16-input/checked-index.mjs:11 — method call
 unsupported 16-input/class.mjs — osnovajs unsupported at tests/conformance/16-input/class.mjs:9 — class declaration
 unsupported 16-input/closure.mjs — osnovajs unsupported at tests/conformance/16-input/closure.mjs:6 — indexed read
-unsupported 16-input/divide.mjs — osnovajs unsupported at tests/conformance/16-input/divide.mjs:7 — indexed read
 unsupported 16-input/loop-with-clamped-count.mjs — osnovajs unsupported at tests/conformance/16-input/loop-with-clamped-count.mjs:7 — indexed read
-unsupported 16-input/missing-argument.mjs — osnovajs unsupported at tests/conformance/16-input/missing-argument.mjs:7 — indexed read
-unsupported 16-input/not-a-number.mjs — osnovajs unsupported at tests/conformance/16-input/not-a-number.mjs:7 — method call
-unsupported 16-input/number-formats.mjs — osnovajs unsupported at tests/conformance/16-input/number-formats.mjs:9 — indexed read
 unsupported 16-input/record.mjs — osnovajs unsupported at tests/conformance/16-input/record.mjs:7 — indexed read
 unsupported 16-input/sort-with-any-comparator.mjs — osnovajs unsupported at tests/conformance/16-input/sort-with-any-comparator.mjs:8 — method call
 unsupported 16-input/switch-on-text.mjs — osnovajs unsupported at tests/conformance/16-input/switch-on-text.mjs:7 — unexpected token in closed function or console.log(...)
-unsupported 16-input/text.mjs — osnovajs unsupported at tests/conformance/16-input/text.mjs:7 — indexed read
 unsupported 16-input/try-catch.mjs — osnovajs unsupported at tests/conformance/16-input/try-catch.mjs:11 — try statement
 unsupported 16-input/two-classes.mjs — osnovajs unsupported at tests/conformance/16-input/two-classes.mjs:8 — class declaration
 unsupported 16-input/typed-array.mjs — osnovajs unsupported at tests/conformance/16-input/typed-array.mjs:8 — method call

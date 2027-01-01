@@ -1,6 +1,5 @@
 use std/bytes { little_u32 }
 use std/host { HostIO, pause }
-use std/text { equal }
 
 // A literal subtree is its own record descriptor. Only ordinary named
 // properties with primitive literals or nested records are admissible.

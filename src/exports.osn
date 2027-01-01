@@ -1,5 +1,4 @@
 use std/host { HostIO, pause }
-use std/text { equal }
 
 // Each postorder node has a Core expression and an exit kind. Joining
 // two assignments is safe only when both define the same local. A return
@@ -31,6 +30,7 @@ where s.len <= 4096, tree.len <= 65536 {
     p = word(mut buf,p,1);
     p = word(mut buf,p,0);
     p = name(mut buf,p,label);
+    pause();
     p = word(mut buf,p,0);
     p = word(mut buf,p,arity);
     let mut types = [4096]0u8;
@@ -150,6 +150,7 @@ where s.len <= 4096, tree.len <= 65536 {
     let off = offsets[answer];
     if off >= used { return 0; }
     p = raw(mut buf,p,code[off..used]);
+    pause();
     if start >= 4096 { return 0; }
     p = location(mut buf,p,lines[start],start -% bases[start] +% 1);
     p = word(mut buf,p,arity);

@@ -1,5 +1,4 @@
 use std/host { HostIO, pause }
-use std/text { equal }
 
 fn foldable_node(k: u8) -> bool {
     k == 71u8 or k == 82u8 or k == 83u8 or k == 4u8 or k == 7u8 or k == 15u8 or k == 34u8 or k == 35u8 or k == 36u8 or

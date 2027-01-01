@@ -1,5 +1,4 @@
 use std/host { HostIO, pause, print_error }
-use std/text { equal }
 
 // Only a directly adjacent documentation comment can constrain a
 // declaration. Missing, malformed and unsupported types give no evidence.

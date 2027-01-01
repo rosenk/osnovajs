@@ -1,5 +1,4 @@
 use std/host { HostIO, pause }
-use std/text { equal }
 
 // A method signature is reusable only when every construction of this
 // module-local class is immediately followed by a known invocation.

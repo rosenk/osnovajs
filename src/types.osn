@@ -1,6 +1,5 @@
 use std/bytes { little_u32 }
 use std/host { HostIO, pause, print_text }
-use std/text { equal }
 
 // Inventory only. These tags never authorize lowering or constant evaluation.
 // Values 1..5 are scalar results. Other tags explain an analysis gap.

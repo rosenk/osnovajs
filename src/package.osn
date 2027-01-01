@@ -2,23 +2,11 @@
 // Every writer returns the buffer length on overflow. A complete package
 // must leave at least one unused byte, so this sentinel is sticky.
 use std/bytes { put_little_u32, put_little_u64 }
-use std/text { copy }
-
-fn byte(mut buf: []u8, at: u64, x: u8) -> u64 {
-    if at < buf.len { buf[at] = x; at + 1 } else { buf.len }
-}
 
 fn word(mut buf: []u8, at: u64, x: u64) -> u64 {
     if at <= buf.len and 8 <= buf.len - at {
         put_little_u64(mut buf, at, x);
         at + 8
-    } else { buf.len }
-}
-
-fn raw(mut buf: []u8, at: u64, data: []u8) -> u64 {
-    if at <= buf.len and data.len <= buf.len - at {
-        copy(mut buf[at..at + data.len], data);
-        at + data.len
     } else { buf.len }
 }
 

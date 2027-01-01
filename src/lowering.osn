@@ -1,5 +1,4 @@
 use std/host { HostIO, pause }
-use std/text { equal }
 
 // Select existing runtime emitters only when the program tree consists
 // of their declaration and use. Other programs go through statement lowering.

@@ -1,0 +1,80 @@
+// Maintainer tool only. Split a checked OSNC at the body of main and
+// the JS source label. The frontend writes real Core expressions there.
+use osnova::core::{Span, ast::*, package};
+use std::fs;
+
+fn unique(data: &[u8], key: &[u8]) -> usize {
+    let mut hits = data
+        .windows(key.len())
+        .enumerate()
+        .filter(|(_, s)| *s == key);
+    let at = hits.next().expect("missing relocation").0;
+    assert!(hits.next().is_none());
+    at
+}
+
+fn main() {
+    let mut p = package::decode(&fs::read("target/io.osnc").unwrap()).unwrap();
+    let entry = p.main.unwrap();
+    let mut slots = Vec::<u64>::new();
+    for label in [
+        "js_number",
+        "js_missing",
+        "js_length",
+        "js_print_number",
+        "js_print_bool",
+        "js_write_arg",
+        "js_newline",
+        "js_write_text",
+        "js_nan",
+    ] {
+        slots.push(p.fns.iter().position(|f| f.name == label).unwrap() as u64);
+    }
+    slots.push(p.vars.len() as u64);
+    for i in 0..352 {
+        p.vars.push(format!("js{i}"));
+    }
+    p.source_paths.clear();
+    for f in &mut p.fns {
+        if let Some(local) = f.name.strip_prefix("std/host::") {
+            f.name = format!("io_{local}");
+        }
+    }
+    for (_, origin) in p.hidden.values_mut() {
+        *origin = "io".into();
+    }
+    for file in &mut p.source_files {
+        if file.starts_with("std/") {
+            *file = format!("io/{}", file.rsplit('/').next().unwrap());
+        }
+    }
+    let marker = "JS_INPUT_SOURCE";
+    slots.push(p.source_files.len() as u64);
+    p.source_files.push(marker.into());
+    let body = &mut p.fns[entry].body;
+    assert!(matches!(body.kind, ExprKind::Atom(Atom::Unit)));
+    body.span = Span {
+        file: 0,
+        line: 987654,
+        col: 123456,
+    };
+    let data = package::encode(&p).unwrap();
+    let mut key = vec![0, 5, 0, 0, 0, 0];
+    key.extend(987654u32.to_le_bytes());
+    key.extend(123456u32.to_le_bytes());
+    let begin = unique(&data, &key);
+    let end = unique(&data, marker.as_bytes()) - 8;
+    assert!(begin + key.len() < end);
+    slots.extend([begin as u64, (end - begin - key.len()) as u64]);
+    slots.push(p.fns.iter().position(|f| f.name == "js_init").unwrap() as u64);
+    let mut out: Vec<_> = slots.into_iter().flat_map(u64::to_le_bytes).collect();
+    out.extend(&data[..begin]);
+    out.extend(&data[begin + key.len()..end]);
+    out.extend(&data[end + 8 + marker.len()..]);
+    assert!(!out.windows(4).any(|s| s == b"std/"));
+    let part = out.len().div_ceil(8);
+    assert!(out.len() < 327680);
+    for (i, section) in out.chunks(part).enumerate() {
+        fs::write(format!("target/io.{i}"), section).unwrap();
+    }
+}

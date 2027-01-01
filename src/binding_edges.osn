@@ -1,5 +1,4 @@
 use std/host { HostIO, pause }
-use std/text { equal }
 
 // A collision is a barrier. Never skip an unresolved inner declaration
 // to use a binding from an outer block.

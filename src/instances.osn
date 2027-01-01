@@ -1,6 +1,5 @@
 use std/bytes { little_u32 }
 use std/host { HostIO, pause }
-use std/text { equal }
 
 fn node_start(tree: []u8, i: u64) -> u64 {
     let at = i *% 16;

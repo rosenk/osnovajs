@@ -32,6 +32,13 @@ checks the package without invoking its functions. The separate
 `python3 tests/exports.py` test calls an exported function with both
 boolean arguments through a Core test entry.
 
+`python3 tests/input.py` removes the fixture headers, compiles each input
+program once and runs it with different arguments after deleting both
+the source and the package. It also checks missing arguments, UTF-16
+lengths, signed zero, non-decimal integers and rounding ties.
+The optional `python3 tests/input_reference.py` compares a single compiled
+program against Node on 54 input pairs.
+
 A frontend limitation on a positive example counts as unsupported.
 An incorrect rejection diagnostic counts as failed. The report groups
 each rejection by the first mismatch in tool, code or source location.

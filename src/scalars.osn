@@ -1,6 +1,5 @@
 use std/fail { Fail }
 use std/host { HostIO, pause }
-use std/text { equal }
 
 // Record slots hold syntax keys. Values use the same handles as array
 // elements so copies of a reference observe each other's field writes.

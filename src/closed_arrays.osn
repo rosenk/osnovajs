@@ -1,5 +1,4 @@
 use std/host { HostIO, pause }
-use std/text { equal }
 
 fn element_width(name: []u8) -> u8 {
     if name.len > 64 { return 0u8; }

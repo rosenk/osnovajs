@@ -1,0 +1,125 @@
+use std/env { arg }
+use std/fail { Fail, fail }
+use std/host { HostIO, HostWait, os_kind, print_text }
+use std/option { Option }
+use std/text { equal }
+
+enum InputError { TypeError, ArgumentsUnavailable }
+
+// A missing command line must not turn every argument into undefined.
+fn js_init() -> unit / {HostIO, HostWait, Fail[InputError]} {
+    if os_kind() != 0 { fail(InputError::ArgumentsUnavailable); }
+    let mut buffer = [256]0u8;
+    if arg(0,mut buffer) is Some(path) { return (); }
+    fail(InputError::ArgumentsUnavailable)
+}
+
+// Argument indices here are JS indices. The native executable has no
+// separate script name. Keep the missing value distinct from "".
+fn js_missing(index: u64) -> bool / {HostIO, HostWait} {
+    let mut buffer = [256]0u8;
+    if arg(index -% 1,mut buffer) is Some(value) { return false; }
+    true
+}
+
+fn js_length(index: u64) -> f64 / {HostIO, HostWait, Fail[InputError]} {
+    let mut buffer = [256]0u8;
+    if arg(index -% 1,mut buffer) is Some(bytes) {
+        let n = for j in 0..bytes.len with count = 0 {
+            let c = bytes[j];
+            if c >= 240u8 { count +% 2 } else if c < 128u8 or c >= 192u8 { count +% 1 } else { count }
+        };
+        return f64(n);
+    }
+    fail(InputError::TypeError)
+}
+
+fn js_number(index: u64) -> f64 / {HostIO, HostWait} {
+    let mut buffer = [256]0u8;
+    if arg(index -% 1,mut buffer) is Some(value) {
+        if value.len <= 256 { return input_number(value); }
+    }
+    f64::from_bits(9221120237041090560)
+}
+
+fn js_nan(value: f64) -> bool { value != value }
+
+fn js_space(c: u8) -> bool { c == 32u8 or c >= 9u8 and c <= 13u8 }
+
+// Keep the leading 53 significant bits, the rounding bit and whether
+// any later bit was set. This rounds a long binary/octal/hex integer once.
+fn radix_number(digits: []u8, width: u64) -> f64 where digits.len <= 256, width <= 4 {
+    let mut bits = 0;
+    let mut size = 0;
+    let mut round = false;
+    let mut sticky = false;
+    let mut valid = digits.len != 0;
+    for i in 0..digits.len {
+        let c = digits[i];
+        let value = if c >= '0' and c <= '9' { u64(c - '0') }
+            else if c >= 'a' and c <= 'f' { u64(c - 'a') +% 10 }
+            else if c >= 'A' and c <= 'F' { u64(c - 'A') +% 10 } else { 16 };
+        if value >= 1 << width { valid = false; }
+        for j in 0..width {
+            let shift = width - 1 - j;
+            let bit = value >> shift & 1;
+            if size > 0 or bit != 0 {
+                if size < 53 { bits = bits *% 2 +% bit; }
+                else if size == 53 { round = bit != 0; }
+                else if bit != 0 { sticky = true; }
+                size = size +% 1;
+            }
+        }
+    }
+    if not valid { return f64::from_bits(9221120237041090560); }
+    if size <= 53 { return f64(bits); }
+    let up = if round and (sticky or bits % 2 == 1) { 1 } else { 0 };
+    let exponent = size +% 1021;
+    f64::from_bits((exponent << 52) +% bits +% up)
+}
+
+fn input_number(bytes: []u8) -> f64 / {HostIO} where bytes.len <= 256 {
+    let size = bytes.len;
+    let nan = f64::from_bits(9221120237041090560);
+    let start = for i in 0..size with p = 0 { if i == p and js_space(bytes[i]) { i + 1 } else { p } };
+    let end = for i in 0..size with p = 0 { if js_space(bytes[i]) { p } else { i + 1 } };
+    if start >= end or end > bytes.len { return 0.0; }
+    if end - start >= 2 and bytes[start] == '0' {
+        let c = bytes[start + 1];
+        let width = if c == 'x' or c == 'X' { 4 } else if c == 'o' or c == 'O' { 3 }
+            else if c == 'b' or c == 'B' { 1 } else { 0 };
+        if width != 0 { return radix_number(bytes[start + 2..end],width); }
+    }
+    let negative = bytes[start] == '-';
+    let first = if negative or bytes[start] == '+' { start + 1 } else { start };
+    if first >= end { return nan; }
+    let at = for i in first..end with p = first {
+        if i == p and bytes[i] == '0' and i + 1 < end and bytes[i + 1] >= '0' and bytes[i + 1] <= '9' { i + 1 } else { p }
+    };
+    if at >= end { return nan; }
+    let magnitude = if end - at == 8 and equal(bytes[at..end],"Infinity") {
+        f64::from_bits(9218868437227405312)
+    } else { read_number(bytes[at..end]) };
+    if negative { f64::from_bits(magnitude.bits() ^ 9223372036854775808) } else { magnitude }
+}
+
+fn js_print_number(x: f64) -> unit / {HostIO} {
+    let mut buf = [64]0u8;
+    let n = number_text(mut buf,0,x,true);
+    if n < buf.len { print_text(buf[0..n]); print_text("\n"); }
+}
+
+fn js_write_arg(index: u64) -> unit / {HostIO, HostWait} {
+    let mut buffer = [256]0u8;
+    if arg(index -% 1,mut buffer) is Some(value) { print_text(value); }
+    else { print_text("undefined"); }
+}
+
+fn js_write_text(text: []u8) -> unit / {HostIO} { print_text(text) }
+fn js_newline() -> unit / {HostIO} { print_text("\n") }
+
+fn js_print_bool(value: bool) -> unit / {HostIO} {
+    if value { print_text("true\n"); } else { print_text("false\n"); }
+}
+
+fn main() -> unit / {HostIO, HostWait, Fail[InputError]} { () }

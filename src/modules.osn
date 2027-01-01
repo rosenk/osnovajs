@@ -3,7 +3,7 @@ use std/fail { Fail }
 use std/fs { read_all }
 use std/host { DiskError, HostIO, HostWait, pause }
 use std/option { Option }
-use std/text { copy, equal }
+use std/text { copy }
 
 // Exact keys are a path and an exported identifier. A hash collision
 // loses coverage instead of transferring facts across unrelated files.

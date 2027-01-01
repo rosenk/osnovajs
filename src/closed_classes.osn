@@ -1,5 +1,4 @@
 use std/host { HostIO, pause }
-use std/text { equal }
 
 // A named declaration or an anonymous class assigned to a module binding.
 // Allow ordinary methods and instance accessors. Reject computed names,

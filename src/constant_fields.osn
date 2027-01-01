@@ -1,6 +1,5 @@
 use std/fail { Fail }
 use std/host { HostIO, pause }
-use std/text { equal }
 
 // Safe integers end at 2^53 - 1. During folding, a larger value names
 // the opening brace token of a validated record. It never enters Core.

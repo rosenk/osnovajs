@@ -1,6 +1,5 @@
 use std/bytes { little_u32 }
 use std/host { HostIO, pause }
-use std/text { equal }
 
 fn spelling(s: []u8, tree: []u8, i: u64) -> []u8 {
     let at = i *% 16;
