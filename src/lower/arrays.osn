@@ -205,3 +205,33 @@ fn array_join(mut buf: []u8, at: u64, ids: []u64, arr: u64, narrow: bool, sep: u
     for j in 0..3 { p = io_span(mut buf,p,file,row,col); }
     p
 }
+
+fn byte_array(mut buf: []u8, at: u64, id: u64, region_id: u64, size: u64) -> u64 {
+    let mut p = io_var(mut buf,at,1,id);
+    p = byte(mut buf,p,13);
+    p = io_var(mut buf,p,0,region_id);
+    p = io_var(mut buf,p,0,size);
+    integer_atom(mut buf,p,0,8)
+}
+
+// Recheck the converted index against the actual length for Core.
+fn byte_store(mut buf: []u8, at: u64, id: u64, arr: u64, index: u64, value: u64,
+    file: u64, row: u64, col: u64) -> u64 {
+    let mut p = io_var(mut buf,at,1,id +% 4096);
+    p = io_var(mut buf,p,14,arr);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_var(mut buf,p,1,id +% 8192);
+    p = byte(mut buf,p,3);
+    p = byte(mut buf,p,15);
+    p = io_var(mut buf,p,0,index);
+    p = io_var(mut buf,p,0,id +% 4096);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_var(mut buf,p,1,id);
+    p = byte(mut buf,p,2);
+    p = io_var(mut buf,p,0,id +% 8192);
+    p = io_var(mut buf,p,17,arr);
+    p = io_var(mut buf,p,0,index);
+    p = integer_atom(mut buf,p,value,8);
+    p = io_span(mut buf,p,file,row,col);
+    unit_expr(mut buf,p,row,col)
+}

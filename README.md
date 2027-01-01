@@ -251,6 +251,13 @@ The array length must still cover the resulting index range.
 A directly preceding guard of the form
 `if (!(Number.isInteger(n) && n >= 0 && n <= 64)) n = 64;` can establish
 a bound for `new Float32Array(n)`. The compiler retains the runtime length.
+The same guard can bound a [square byte grid](tests/conformance/20-collections/grid.mjs)
+allocated with `new Uint8Array(n * n)`. Both zero-based counters must stay
+strictly below the unchanged dimension. The compiler supports row-major
+stores of nonnegative numeric literals, reads of `.length` and iteration
+with `for...of`. It checks the converted index against the actual length
+before each store. Run `python3 tests/grid.py` for comparisons with Node
+and examples where the index proof fails.
 Numeric arrays support `reduce((s, x) => s + x, initial)` with a numeric
 initial value and conditional reads guarded by
 `Number.isInteger(i) && i >= 0 && i < xs.length ? xs[i] : fallback`.

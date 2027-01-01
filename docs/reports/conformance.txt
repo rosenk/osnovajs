@@ -18,13 +18,13 @@ aspect examples passed failed unsupported
 17-math 11 11 0 0
 18-vectors 10 10 0 0
 19-text 10 10 0 0
-20-collections 15 11 0 4
+20-collections 15 12 0 3
 21-simulation 8 8 0 0
 22-patterns 10 2 1 7
-total 204 192 1 11
-runtime 98 86 1 11
+total 204 193 1 10
+runtime 98 87 1 10
 open 0 0 0 0
-decided 204 192 1 11
+decided 204 193 1 10
 failures by first mismatch
 0 wrong output
 1 wrong tool
@@ -36,7 +36,6 @@ unsupported by diagnostic
 2 indexed read
 1 cannot compile call to `filter()`
 1 cannot compile call to `isInteger()`
-1 constructor call
 1 function call
 1 logical expression
 runtime unsupported by diagnostic
@@ -45,10 +44,8 @@ runtime unsupported by diagnostic
 2 indexed read
 1 cannot compile call to `filter()`
 1 cannot compile call to `isInteger()`
-1 constructor call
 1 function call
 1 logical expression
-unsupported 20-collections/grid.mjs — osnovajs unsupported at tests/conformance/20-collections/grid.mjs:10 — constructor call
 unsupported 20-collections/queue-drained-by-time.mjs — osnovajs unsupported at tests/conformance/20-collections/queue-drained-by-time.mjs:15 — logical expression
 unsupported 20-collections/slice-concat-reverse.mjs — osnovajs unsupported at tests/conformance/20-collections/slice-concat-reverse.mjs:12 — cannot compile call to `slice()`
 unsupported 20-collections/sort-records.mjs — osnovajs unsupported at tests/conformance/20-collections/sort-records.mjs:14 — cannot compile call to `slice()`

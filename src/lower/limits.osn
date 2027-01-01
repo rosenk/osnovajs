@@ -89,12 +89,14 @@ where tree.len <= 65536 {
     if not (from >= 0.0 and from <= 65535.0 and trunc_number(from) == from) { return 0; }
     let mut limit = 0;
     let mut allowed = 4096;
+    let mut scope = root;
     if peek(tree,rhs * 16) == 9u8 {
         let end = read_number(spelling(s,tree,rhs));
         if end >= 0.0 and end <= 65535.0 and trunc_number(end) == end { limit = u64(end) +% 1; }
     } else if peek(tree,rhs * 16) == 2u8 {
-        // Walk previous siblings and require a top-level loop.
-        let mut cursor = first;
+        // Walk previous siblings of the enclosing loop.
+        scope = loop_scope(s,tree,root,rhs);
+        let mut cursor = subtree(tree,scope);
         for j in 0..first {
             pause();
             let c = cursor;
@@ -108,7 +110,7 @@ where tree.len <= 65536 {
     for j in 0..tree.len / 16 {
         pause();
         let k = peek(tree,j * 16);
-        if allowed < 4096 and j > root and subtree(tree,j) <= root and k != 1u8 { return 0; }
+        if allowed < 4096 and j > scope and subtree(tree,j) <= scope and k != 1u8 { return 0; }
         if (k == 27u8 or k == 30u8) and j != step and j != allowed {
             let name_at = subtree(tree,j);
             if j > step and j < root and same_key(s,tree,name_at,head) { return 0; }
@@ -303,4 +305,68 @@ fn cyclic_limit(s: []u8, tree: []u8, decl: u64, index: u64) -> u64 / {HostIO} {
         }
     }
     limit
+}
+
+// A nested counting loop can reuse a guard preceding the outermost loop.
+// Cross only blocks and for loops. A second binding could shadow the guard.
+fn loop_scope(s: []u8, tree: []u8, root: u64, rhs: u64) -> u64 / {HostIO}
+where tree.len <= 65536 {
+    let n = tree.len / 16;
+    if root >= n { return root; }
+    let mut outer = root;
+    for j in root + 1..n {
+        pause();
+        if subtree(tree,j) <= root {
+            let k = peek(tree,j * 16);
+            if k == 48u8 { outer = j; }
+            else if k != 18u8 and k != 1u8 { return root; }
+        }
+    }
+    if outer != root {
+        for j in 0..n {
+            pause();
+            if j >= subtree(tree,outer) and j < outer and peek(tree,j * 16) == 8u8 and same_key(s,tree,j,rhs) { return root; }
+        }
+    }
+    outer
+}
+
+// Keep the dimension's binding, not just its maximum. The guard must
+// dominate the allocation and no later iteration may change its value.
+fn square_limit(s: []u8, tree: []u8, ctor: u64, dim: u64) -> u64 / {HostIO}
+where tree.len <= 65536 {
+    if ctor < 9 or ctor >= 4096 or dim >= ctor or peek(tree,dim * 16) != 8u8 or
+        peek(tree,(ctor + 1) * 16) != 2u8 or peek(tree,(ctor + 2) * 16) != 2u8 or
+        peek(tree,(ctor + 3) * 16) != 26u8 or not same_key(s,tree,ctor + 1,ctor + 2) or
+        not equal(scalar_op(s,node_end(tree,ctor + 1),node_start(tree,ctor + 2)),"*") { return 0; }
+    let limit = allocation_limit(s,tree,ctor,ctor + 1);
+    if limit == 0 or limit > 65536 { return 0; }
+    for j in 0..tree.len / 16 {
+        pause();
+        let k = peek(tree,j * 16);
+        if k == 8u8 and j != dim and same_key(s,tree,j,dim) { return 0; }
+        if (k == 27u8 or k == 30u8) and j != ctor - 4 and same_key(s,tree,subtree(tree,j),dim) { return 0; }
+    }
+    let top = limit - 1;
+    top * top + 1
+}
+
+// For two zero-based counters strictly below the same unchanged n,
+// i*n+j is at most (n-1)*n+(n-1). A zero dimension gives no iterations.
+fn square_index(s: []u8, tree: []u8, at: u64, ctor: u64, slots: []u64, counters: []u64) -> bool
+where slots.len == 4096, counters.len == 4096 {
+    if at < 6 or at >= 4096 or ctor < 4 or ctor >= at { return false; }
+    let x = at - 5;
+    let y = at - 2;
+    let dim = slots[ctor - 3];
+    if peek(tree,x * 16) != 2u8 or peek(tree,(x + 1) * 16) != 2u8 or peek(tree,(x + 2) * 16) != 26u8 or
+        peek(tree,y * 16) != 2u8 or peek(tree,(at - 1) * 16) != 26u8 or slots[x + 1] != dim or
+        not equal(scalar_op(s,node_end(tree,x),node_start(tree,x + 1)),"*") or
+        not equal(scalar_op(s,node_end(tree,x + 2),node_start(tree,y)),"+") { return false; }
+    for j in 0..2 {
+        let decl = slots[if j == 0 { x } else { y }] -% 1;
+        if decl >= 4091 or counters[decl] <= at or slots[decl + 5] != dim or
+            not equal(scalar_op(s,node_end(tree,decl + 4),node_start(tree,decl + 5)),"<") { return false; }
+    }
+    true
 }

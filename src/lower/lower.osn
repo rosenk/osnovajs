@@ -169,7 +169,7 @@ fn number_binding(mut buf: []u8, at: u64, id: u64, bits: u64) -> u64 {
 
 fn builtin_name(key: []u8) -> bool {
     equal(key,"Infinity") or equal(key,"parseInt") or equal(key,"parseFloat") or
-    equal(key,"Map") or equal(key,"Set") or equal(key,"Float32Array") or
+    equal(key,"Map") or equal(key,"Set") or equal(key,"Uint8Array") or equal(key,"Float32Array") or
     equal(key,"process") or equal(key,"Math") or equal(key,"Number") or
     equal(key,"String") or equal(key,"console") or equal(key,"undefined")
 }
@@ -948,6 +948,14 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                     pc = frame;
                 } else { pc = frame + 1; }
                 current_frame = parents[frame];
+            } else if k == 15u8 and f < r and r < i and r == f + 3 and types[f] == 135u8 and types[r] == 1u8 and
+                subtree(tree,r) == f + 1 and targets[f + 1] == targets[f + 2] {
+                let limit = square_limit(s,tree,f,targets[f + 1] -% 1);
+                if limit == 0 { return 0; }
+                p = array_length(mut buf,p,id,values[r],limit,ids[10],row,col);
+                extra = 3;
+                types[i] = 136u8;
+                p = byte_array(mut buf,p,id,region_id,id +% 12288);
             } else if k == 15u8 and f < r and r < i and f + 1 == r and types[f] == 43u8 and types[r] == 1u8 and peek(tree,r * 16) == 2u8 {
                 let limit = allocation_limit(s,tree,f,r);
                 p = array_length(mut buf,p,id,values[r],limit,ids[10],row,col);
@@ -1167,6 +1175,7 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                 else if equal(key,"parseFloat") { types[i] = 65u8; }
                 else if equal(key,"Map") { types[i] = 96u8; }
                 else if equal(key,"Set") { types[i] = 92u8; }
+                else if equal(key,"Uint8Array") { types[i] = 135u8; }
                 else if equal(key,"Float32Array") { types[i] = 43u8; }
                 else if equal(key,"String") { types[i] = 86u8; }
                 else if equal(key,"Number") { types[i] = 11u8; }
@@ -1577,7 +1586,7 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                         } else { valid = false; }
                     } else { valid = false; }
                 }
-                else if (types[obj] == 41u8 or types[obj] == 42u8) and equal(prop,"length") {
+                else if (types[obj] == 41u8 or types[obj] == 42u8 or types[obj] == 136u8) and equal(prop,"length") {
                     types[i] = 1u8;
                     p = io_var(mut buf,p,1,id +% 4096);
                     p = io_var(mut buf,p,14,values[obj]);
@@ -1631,6 +1640,10 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                 p = io_var(mut buf,p,0,values[f - 1]);
                 p = checked_load(mut buf,p,id,values[f],values[r],length,values[r],types[f] == 42u8,ids[10],row,col);
                 p = io_ref(mut buf,p,values[r],ids[10],row,col);
+            } else if k == 13u8 and f < r and r < i and types[f] == 136u8 and r == f + 5 and types[r] == 1u8 and
+                square_index(s,tree,i,targets[f] -% 1,targets,counters) {
+                types[i] = 137u8;
+                p = array_index(mut buf,p,id,values[r]);
             } else if k == 13u8 and f < r and r < i and (types[f] == 41u8 or types[f] == 42u8) and
                 types[r] == 1u8 and (index_guard(s,tree,f,r) or last_guard(s,tree,f,r)) {
                 // Emit the actual load inside the selected conditional arm.
@@ -1754,6 +1767,10 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                     } else { walking = 0; }
                 } else { walking = 0; }
             } else if k == 24u8 and f < r and r < i and subtree(tree,r) == f + 1 and peek(tree,f * 16) == 8u8 and
+                types[r] == 136u8 and peek(tree,r * 16) == 15u8 and declaration_word(s,tree,i + 1) == 'c' {
+                bindings[f] = r;
+                targets[f] = r + 1;
+            } else if k == 24u8 and f < r and r < i and subtree(tree,r) == f + 1 and peek(tree,f * 16) == 8u8 and
                 (types[r] == 41u8 or types[r] == 42u8 or types[r] == 66u8 or types[r] == 93u8 or types[r] == 97u8) and (peek(tree,r * 16) == 14u8 or peek(tree,r * 16) == 15u8 or peek(tree,r * 16) == 12u8) {
                 bindings[f] = r;
             } else if k == 24u8 and f < r and r < 4096 and types[r] == 23u8 and peek(tree,r * 16) == 37u8 {
@@ -1793,7 +1810,13 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                 let l = subtree(tree,r) -% 1;
                 if l < r and subtree(tree,l) == f {
                     let slot = targets[l] -% 1;
-                    if f < l and peek(tree,l * 16) == 13u8 and (types[f] == 41u8 or types[f] == 42u8) and
+                    if f < l and types[l] == 137u8 and types[f] == 136u8 and peek(tree,r * 16) == 9u8 and
+                        equal(scalar_op(s,node_end(tree,l),node_start(tree,r)),"=") {
+                        let v = read_number(spelling(s,tree,r));
+                        if not (v >= 0.0 and v <= 9007199254740991.0) { return 0; }
+                        p = byte_store(mut buf,p,id,values[f],values[l],u64(v) % 256,ids[10],row,col);
+                        extra = 2;
+                    } else if f < l and peek(tree,l * 16) == 13u8 and (types[f] == 41u8 or types[f] == 42u8) and
                         types[r] == 1u8 and equal(scalar_op(s,node_end(tree,l),node_start(tree,r)),"=") {
                         let literal = peek(tree,(l - 1) * 16) == 9u8;
                         let ix = if literal { u64(read_number(spelling(s,tree,l - 1))) } else { serial[l] +% 4096 };
@@ -2682,9 +2705,9 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
             if k == 2u8 and each[i] > 0 and i >= 3 {
                 if walking != 0 or frame != 0 { return 0; }
                 let owner = each[i];
-                if owner < n and (types[i] == 41u8 or types[i] == 42u8) {
+                if owner < n and (types[i] == 41u8 or types[i] == 42u8 or types[i] == 136u8) {
                     let arr = values[i];
-                    let narrow = types[i] == 42u8;
+                    let narrow = types[i] == 42u8 or types[i] == 136u8;
                     let result = id +% 8192;
                     p = io_var(mut buf,p,1,id +% 4096);
                     p = io_var(mut buf,p,14,arr);
