@@ -134,3 +134,27 @@ fn index_guard(s: []u8, tree: []u8, arr: u64, index: u64) -> bool / {HostIO} {
         equal(scalar_op(s,node_end(tree,high),node_start(tree,high + 1)),"<") and
         equal(scalar_op(s,node_end(tree,arr - 1),node_start(tree,arr)),"?")
 }
+
+// An argument has at most 256 UTF-8 bytes and therefore at most
+// 256 UTF-16 code units. Only apply this to an actual argument binding.
+fn argument_loop(s: []u8, tree: []u8, root: u64, head: u64, step: u64,
+    bindings: []u64, types: []u8) -> bool / {HostIO}
+where bindings.len == 4096, types.len == 4096 {
+    if head < 4 or head >= root or root >= 4096 or step != head + 6 or
+        subtree(tree,root) != head - 4 or peek(tree,(head - 3) * 16) != 9u8 or
+        read_number(spelling(s,tree,head - 3)) != 0.0 or not same_key(s,tree,head - 4,head) or
+        not same_key(s,tree,head,head + 5) or peek(tree,(head + 3) * 16) != 21u8 or
+        not equal(spelling(s,tree,head + 2),"length") or
+        not equal(scalar_op(s,node_end(tree,head),node_start(tree,head + 1)),"<") { return false; }
+    let mut found = false;
+    for j in 0..root {
+        pause();
+        if j < head and peek(tree,j * 16) == 8u8 and same_key(s,tree,j,head + 1) {
+            let bound = bindings[j];
+            found = bound > 0 and bound < head and types[bound] == 4u8;
+        }
+        let k = peek(tree,j * 16);
+        if j > step and (k == 27u8 or k == 30u8) and same_key(s,tree,subtree(tree,j),head) { return false; }
+    }
+    found
+}

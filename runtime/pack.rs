@@ -110,16 +110,19 @@ fn main() {
     slots.extend([count, count_at as u64, (vars_at - begin - key.len()) as u64]);
     slots.push(p.fns.iter().position(|f| f.name == "js_parse").unwrap() as u64);
     slots.push(p.fns.iter().position(|f| f.name == "js_matches").unwrap() as u64);
-    slots.push(p.fns.iter().position(|f| f.name == "js_hex").unwrap() as u64);
+    slots.push(p.fns.iter().position(|f| f.name == "js_radix").unwrap() as u64);
     slots.push(p.fns.iter().position(|f| f.name == "js_integer").unwrap() as u64);
+    for label in ["js_fixed", "js_fixed_input", "js_decimal", "js_decimal_length", "js_char_code"] {
+        slots.push(p.fns.iter().position(|f| f.name == label).unwrap() as u64);
+    }
     slots.extend(patches);
     let mut out: Vec<_> = slots.into_iter().flat_map(u64::to_le_bytes).collect();
     out.extend(&data[..begin]);
     out.extend(&data[begin + key.len()..end]);
     out.extend(&data[end + 8 + marker.len()..]);
     assert!(!out.windows(4).any(|s| s == b"std/"));
-    let part = out.len().div_ceil(10);
-    assert!(out.len() < 655360, "size {}", out.len());
+    let part = out.len().div_ceil(11);
+    assert!(out.len() < 720896, "size {}", out.len());
     for (i, section) in out.chunks(part).enumerate() {
         fs::write(format!("target/io.{i}"), section).unwrap();
     }

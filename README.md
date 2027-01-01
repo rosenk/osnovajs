@@ -53,10 +53,17 @@ comparison near poles, at large angles and at binary64 boundaries.
 Numeric and boolean fields of plain
 objects share updates through aliases inside loops.
 String output supports direct arguments, unescaped literals and their
-concatenation. A log call can also print a number in hexadecimal with
-`x.toString(16)`, an optional literal prefix and optional
-`.padStart(width, "0")` for literal integer widths from 0 to 256.
-String length counts UTF-16 code units for valid UTF-8.
+concatenation, including numeric operands and unescaped template literals.
+Log calls support `String(x)`, `x.toString()` and literal radices 2, 10 and 16
+for numeric values, with optional `.padStart(width, "0")` for literal
+integer widths from 0 to 256. `String(x).length` counts decimal output
+characters. Direct `x.toFixed(digits)` output rounds the exact binary value.
+A literal precision from 0 to 100 or a conditional integer range guard
+can establish that the call cannot raise a range error. An unchecked
+precision requires an error effect and is rejected by Osnova.
+String length and `charCodeAt(i)` on command-line arguments use UTF-16
+code units for valid UTF-8. Run `python3 tests/text_reference.py` for
+optional comparisons with Node.
 Missing arguments compare equal to `undefined`. Reading their length
 raises `InputError::TypeError`.
 

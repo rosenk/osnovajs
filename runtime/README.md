@@ -1,7 +1,7 @@
 # Command-line runtime
 
-Build the compiler from the repository root. Osnova embeds the ten
-checked-in sections `io.0` through `io.9` in the compiler. JavaScript
+Build the compiler from the repository root. Osnova embeds the eleven
+checked-in sections `io.0` through `io.10` in the compiler. JavaScript
 compilation never opens the sections or starts another program. The
 sections keep the maximum size of a single static constant bounded for
 Osnova's analysis of work between suspension points.
@@ -29,9 +29,9 @@ to use a different build. From the repository root, run
 
 ```sh
 bash runtime/prepare.sh
-for i in 0 1 2 3 4 5 6 7 8 9; do cmp "target/io.$i" "runtime/io.$i"; done
+for i in 0 1 2 3 4 5 6 7 8 9 10; do cmp "target/io.$i" "runtime/io.$i"; done
 ```
 
-To update the sections, copy the ten generated files into `runtime/`,
+To update the sections, copy the eleven generated files into `runtime/`,
 rebuild the compiler and run `python3 tests/input.py`. The tests use the
 ordinary Core checker and native backend.

@@ -346,40 +346,40 @@ fn js_matches(index: u64, text: []u8, label: []u8) -> bool / {HostIO, HostWait} 
     false
 }
 
-// A finite binary64 has at most 256 whole hex digits and 269 fractional
-// digits. Scale by powers of sixteen so even subnormals remain exact.
-fn js_hex(x: f64, width: u64) -> unit / {HostIO} {
-    let mut out = [540]0u8;
-    let mut start = 269;
-    let mut end = 270;
+// Reserve room for all 1024 whole and 1074 fractional binary digits.
+fn js_radix(x: f64, width: u64, base: u64) -> unit / {HostIO} {
+    let radix = f64(base);
+    let mut out = [2100]0u8;
+    let mut start = 1024;
+    let mut end = 1025;
     if not js_finite(x) {
         let text = if x != x { "NaN" } else if x < 0.0 { "-Infinity" } else { "Infinity" };
-        for j in 0..10 { if j < text.len { out[269 + j] = text[j]; } }
-        end = 269 +% text.len;
+        for j in 0..10 { if j < text.len { out[1024 + j] = text[j]; } }
+        end = 1024 +% text.len;
     } else {
         let mut a = f64::from_bits(x.bits() & 9223372036854775807);
         let digits = "0123456789abcdef";
-        for j in 0..256 {
-            if a >= 16.0 { a = a / 16.0; start = start -% 1; }
+        for j in 0..1024 {
+            if a >= radix { a = a / radix; start = start -% 1; }
         }
-        out[270] = '.';
-        for j in 0..540 {
-            if j >= start and j != 270 and (j < 270 or a > 0.0) {
+        out[1025] = '.';
+        for j in 0..2100 {
+            if j >= start and j != 1025 and (j < 1025 or a > 0.0) {
                 let d = u64(a);
                 if d < digits.len { out[j] = digits[d]; }
-                a = (a - f64(d)) * 16.0;
+                a = (a - f64(d)) * radix;
                 end = j + 1;
             }
         }
         if x < 0.0 {
             start = start -% 1;
             let sign = start;
-            if sign < 540 { out[sign] = '-'; }
+            if sign < 2100 { out[sign] = '-'; }
         }
     }
     for j in 0..256 {
         let pos = start;
-        if pos > 0 and pos <= 540 and end -% pos < width {
+        if pos > 0 and pos <= 2100 and end -% pos < width {
             out[pos - 1] = '0';
             start = pos - 1;
         }
@@ -387,9 +387,107 @@ fn js_hex(x: f64, width: u64) -> unit / {HostIO} {
     let first = start;
     let last = end;
     if first < last and last <= out.len { print_text(out[first..last]); }
-    print_text("\n")
+    ()
 }
 
 fn js_integer(x: f64) -> bool {
     js_finite(x) and js_math(3,x) == x
+}
+
+enum FormatError { RangeError }
+
+// Scale the exact binary value to decimal before rounding. Digits are
+// least significant first. At a tie JS chooses the larger magnitude.
+fn js_fixed(x: f64, precision: f64) -> unit / {HostIO} {
+    if not js_finite(x) or x >= 1e21 or x <= -1e21 { return js_print_number(x); }
+    let places = u64(precision);
+    let mag = x.bits() & 9223372036854775807;
+    let exp = mag >> 52;
+    let e = if exp == 0 { 1 } else { exp };
+    let m = mag & 4503599627370495;
+    let significand = if exp == 0 { m } else { m +% 4503599627370496 };
+    let mut digits = [800]0u8;
+    scaled_digits(mut digits,significand *% 4,e);
+    let point = if e < 1077 { 1077 - e } else { 0 };
+    let cut = if point > places { point - places } else { 0 };
+    let mut carry = if cut > 0 and peek(digits,cut - 1) >= 5u8 { 1u8 } else { 0u8 };
+    let mut top = point;
+    for j in 0..800 {
+        if j >= cut {
+            let d = digits[j] +% carry;
+            digits[j] = d % 10u8;
+            carry = d / 10u8;
+            if j > point and digits[j] != 0u8 { top = j; }
+        }
+    }
+    let mut out = [128]0u8;
+    let mut p = 0;
+    if x < 0.0 { p = byte(mut out,p,'-'); }
+    for j in 0..22 {
+        if j <= top -% point { p = byte(mut out,p,'0' +% peek(digits,top -% j)); }
+    }
+    if places > 0 { p = byte(mut out,p,'.'); }
+    for j in 0..100 {
+        if j < places { p = byte(mut out,p,'0' +% peek(digits,point -% j -% 1)); }
+    }
+    let end = p;
+    if end <= out.len { print_text(out[0..end]); }
+    print_text("\n")
+}
+
+fn js_fixed_input(x: f64, precision: f64) -> unit / {HostIO, Fail[FormatError]} {
+    let places = if precision != precision { 0.0 } else { js_math(3,precision) };
+    if places < 0.0 or places > 100.0 { fail(FormatError::RangeError) }
+    else { js_fixed(x,places) }
+}
+
+fn js_decimal(x: f64, width: u64) -> unit / {HostIO} {
+    let mut buf = [320]0u8;
+    let end = number_text(mut buf,256,x,false);
+    let mut start = 256;
+    for j in 0..256 {
+        if end -% start < width {
+            buf[255 - j] = '0';
+            start = 255 - j;
+        }
+    }
+    let first = start;
+    if first < end and end <= buf.len { print_text(buf[first..end]); }
+}
+
+fn js_decimal_length(x: f64) -> f64 / {HostIO} {
+    let mut buf = [64]0u8;
+    f64(number_text(mut buf,0,x,false))
+}
+
+// Argument storage is UTF-8. JavaScript indexes UTF-16 units, including
+// the two independently addressable halves of a supplementary character.
+fn js_char_code(index: u64, position: f64) -> f64 / {HostIO, HostWait, Fail[InputError]} {
+    let mut buffer = [256]0u8;
+    if arg(index -% 1,mut buffer) is Some(bytes) {
+        let target = if position != position { 0.0 } else { js_math(3,position) };
+        let mut offset = 0;
+        let mut value = 0;
+        let mut rest = 0;
+        let mut result = f64::from_bits(9221120237041090560);
+        for j in 0..bytes.len {
+            let c = u64(bytes[j]);
+            if c < 128 { value = c; rest = 0; }
+            else if c >= 240 { value = c & 7; rest = 3; }
+            else if c >= 224 { value = c & 15; rest = 2; }
+            else if c >= 192 { value = c & 31; rest = 1; }
+            else { value = value *% 64 +% (c & 63); rest = rest -% 1; }
+            if rest == 0 {
+                if value >= 65536 {
+                    if target == f64(offset) { result = f64(55296 +% (value -% 65536) / 1024); }
+                    offset = offset +% 1;
+                    value = 56320 +% value % 1024;
+                }
+                if target == f64(offset) { result = f64(value); }
+                offset = offset +% 1;
+            }
+        }
+        return result;
+    }
+    fail(InputError::TypeError)
 }

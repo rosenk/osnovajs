@@ -17,25 +17,25 @@ aspect examples passed failed unsupported
 16-input 20 16 0 4
 17-math 11 11 0 0
 18-vectors 10 10 0 0
-19-text 10 0 2 8
+19-text 10 7 1 2
 20-collections 15 4 0 11
 21-simulation 8 3 0 5
 22-patterns 10 2 1 7
-total 204 104 24 76
-runtime 98 47 3 48
+total 204 111 23 70
+runtime 98 54 2 42
 open 0 0 0 0
-decided 204 104 24 76
+decided 204 111 23 70
 failures by first mismatch
 0 wrong output
-15 wrong tool
+14 wrong tool
 7 wrong code
 2 wrong location
 unsupported by diagnostic
 9 indexed read
 5 cannot compile call to `push()`
 5 function call
-4 binary expression
 4 import declaration
+3 binary expression
 3 cannot compile call to `createBuffer()`
 3 cannot compile call to `isInteger()`
 2 array literal
@@ -43,12 +43,10 @@ unsupported by diagnostic
 2 cannot compile call to `find()`
 2 cannot compile call to `has()`
 2 cannot compile call to `slice()`
-2 cannot compile call to `toFixed()`
 2 constructor call
 2 for-of statement
 2 try statement
 1 arrow function
-1 cannot compile call to `charCodeAt()`
 1 cannot compile call to `createTexture()`
 1 cannot compile call to `filter()`
 1 cannot compile call to `get()`
@@ -57,11 +55,9 @@ unsupported by diagnostic
 1 cannot compile call to `min()`
 1 cannot compile call to `now()`
 1 cannot compile call to `random()`
-1 cannot compile call to `round()`
 1 cannot compile call to `shift()`
 1 cannot compile call to `sin()`
 1 cannot compile call to `sort()`
-1 cannot compile call to `toString()`
 1 cannot compile call to `toUpperCase()`
 1 destructuring
 1 expected +, * or )
@@ -74,24 +70,20 @@ unsupported by diagnostic
 1 while statement
 runtime unsupported by diagnostic
 8 indexed read
-3 binary expression
 3 cannot compile call to `createBuffer()`
 3 cannot compile call to `isInteger()`
 3 cannot compile call to `push()`
 2 array literal
 2 assignment
+2 binary expression
 2 cannot compile call to `find()`
 2 cannot compile call to `has()`
 2 cannot compile call to `slice()`
-2 cannot compile call to `toFixed()`
 2 constructor call
-1 cannot compile call to `charCodeAt()`
 1 cannot compile call to `createTexture()`
 1 cannot compile call to `filter()`
 1 cannot compile call to `min()`
-1 cannot compile call to `round()`
 1 cannot compile call to `sort()`
-1 cannot compile call to `toString()`
 1 cannot compile call to `toUpperCase()`
 1 function call
 1 if statement
@@ -166,15 +158,8 @@ unsupported 16-input/sort-with-any-comparator.mjs — osnovajs unsupported at te
 unsupported 16-input/try-catch.mjs — osnovajs unsupported at tests/conformance/16-input/try-catch.mjs:11 — try statement
 unsupported 16-input/two-classes.mjs — osnovajs unsupported at tests/conformance/16-input/two-classes.mjs:18 — constructor call
 unsupported 19-text/comparison.mjs — osnovajs unsupported at tests/conformance/19-text/comparison.mjs:11 — binary expression
-unsupported 19-text/digits.mjs — osnovajs unsupported at tests/conformance/19-text/digits.mjs:10 — cannot compile call to `charCodeAt()`
-unsupported 19-text/lap-time.mjs — osnovajs unsupported at tests/conformance/19-text/lap-time.mjs:10 — binary expression
 unsupported 19-text/methods.mjs — osnovajs unsupported at tests/conformance/19-text/methods.mjs:13 — cannot compile call to `toUpperCase()`
-unsupported 19-text/number-to-text.mjs — osnovajs unsupported at tests/conformance/19-text/number-to-text.mjs:12 — cannot compile call to `toString()`
 failed 19-text/repeat-without-bound.mjs — wrong code (expected A4): osnovajs unsupported at tests/conformance/19-text/repeat-without-bound.mjs:6 — cannot compile call to `repeat()`
-unsupported 19-text/template.mjs — osnovajs unsupported at tests/conformance/19-text/template.mjs:10 — cannot compile call to `round()`
-unsupported 19-text/to-fixed-digits-checked.mjs — osnovajs unsupported at tests/conformance/19-text/to-fixed-digits-checked.mjs:8 — cannot compile call to `toFixed()`
-failed 19-text/to-fixed-digits-from-input.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/19-text/to-fixed-digits-from-input.mjs:7 — cannot compile call to `toFixed()`
-unsupported 19-text/to-fixed.mjs — osnovajs unsupported at tests/conformance/19-text/to-fixed.mjs:11 — cannot compile call to `toFixed()`
 unsupported 20-collections/binary-search.mjs — osnovajs unsupported at tests/conformance/20-collections/binary-search.mjs:14 — binary expression
 unsupported 20-collections/filter-map-reduce.mjs — osnovajs unsupported at tests/conformance/20-collections/filter-map-reduce.mjs:15 — cannot compile call to `filter()`
 unsupported 20-collections/grid.mjs — osnovajs unsupported at tests/conformance/20-collections/grid.mjs:9 — cannot compile call to `isInteger()`
