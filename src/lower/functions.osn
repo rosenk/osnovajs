@@ -41,16 +41,25 @@ where types.len == 4096, actual.len == 4096 {
     false
 }
 
-fn direct_decl(mut out: []u8, at: u64, s: []u8, tree: []u8, decl: u64, types: []u8,
+fn direct_decl(mut out: []u8, at: u64, s: []u8, tree: []u8, decl: u64, types: []u8, loads: []u64, fields: u64,
     base: u64, result: u8, body: []u8, file: u64, row: u64, col: u64) -> u64 / {HostIO}
-where types.len == 4096, body.len <= 262144 {
+where types.len == 4096, loads.len == 4096, body.len <= 262144 {
     let first = subtree(tree,decl);
     let params = subtree(tree,decl -% 1) -% 1;
     let mut p = word(mut out,at,0);
-    p = name(mut out,p,spelling(s,tree,first));
+    p = name(mut out,p,spelling(s,tree,if fields > 0 { first -% 1 } else { first }));
     pause();
     p = word(mut out,p,0);
-    if first < params and params < 4096 {
+    if fields > 0 and first < decl and decl < 4096 {
+        p = word(mut out,p,fields);
+        for j in first..decl {
+            pause();
+            if loads[j] > 0 {
+                p = io_id(mut out,p,base +% j);
+                p = export_type(mut out,p,1u8);
+            }
+        }
+    } else if first < params and params < 4096 {
         let count = (params - first - 1) / 2;
         p = word(mut out,p,count);
         for j in first + 1..params {

@@ -51,6 +51,7 @@
           "array_round: region here payload: at most 8 bytes (0.0078125 KiB)",
           "array_index: region here payload: at most 8 bytes (0.0078125 KiB)",
           "array_access: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "array_fill: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower::comparison: region here payload: at most 8 bytes (0.0078125 KiB)",
           "truth_text: region here payload: at most 8 bytes (0.0078125 KiB)",
           "truth_start: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -72,7 +73,7 @@
           "io_output: region here payload: at most 8 bytes (0.0078125 KiB)",
           "io_record: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower_package: region here payload: at most 1179864 bytes (1152.2109375 KiB)",
-          "math_pi: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "number_binding: region here payload: at most 8 bytes (0.0078125 KiB)",
           "math_extreme: region here payload: at most 32 bytes (0.03125 KiB)",
           "lower_loop: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower_boolean: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -80,14 +81,19 @@
           "lower_increment: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower_member: region here payload: at most 16 bytes (0.015625 KiB)",
           "lower_args: region here payload: at most 160 bytes (0.15625 KiB)",
-          "lower: region here payload: at most 815208 bytes (796.1015625 KiB)",
+          "lower: region here payload: at most 979064 bytes (956.1171875 KiB)",
           "lower: region here payload: at most 24 bytes (0.0234375 KiB)",
-          "lower: region here payload: at most 16 bytes (0.015625 KiB)",
+          "lower: region here payload: at most 32 bytes (0.03125 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "runtime_route: region here payload: at most 0 bytes (0 KiB)",
           "unsupported_node: region here payload: at most 16 bytes (0.015625 KiB)",
+          "method_fields: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "method_fields: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "method_call: region here payload: at most 16 bytes (0.015625 KiB)",
+          "list_binding: region here payload: at most 0 bytes (0 KiB)",
+          "list_item: region here payload: at most 8 bytes (0.0078125 KiB)",
           "loop_body: region here payload: at most 8 bytes (0.0078125 KiB)",
           "array_body: region here payload: at most 8 bytes (0.0078125 KiB)",
           "nullable: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -247,7 +253,7 @@
       {
         "title": "program",
         "lines": [
-          "version 5dd70263ed37beb950917796662845e5",
+          "version 205187b4020e8c6402b2f364a4699c11",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -262,7 +268,7 @@
         ]
       }
     ],
-    "version": "5dd70263ed37beb950917796662845e5",
+    "version": "205187b4020e8c6402b2f364a4699c11",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 7872,
@@ -414,6 +420,11 @@
         "bytes": 8
       },
       {
+        "function": "array_fill",
+        "region": "here",
+        "bytes": 8
+      },
+      {
         "function": "lower::comparison",
         "region": "here",
         "bytes": 8
@@ -519,7 +530,7 @@
         "bytes": 1179864
       },
       {
-        "function": "math_pi",
+        "function": "number_binding",
         "region": "here",
         "bytes": 8
       },
@@ -561,7 +572,7 @@
       {
         "function": "lower",
         "region": "here",
-        "bytes": 815208
+        "bytes": 979064
       },
       {
         "function": "lower",
@@ -571,7 +582,7 @@
       {
         "function": "lower",
         "region": "here",
-        "bytes": 16
+        "bytes": 32
       },
       {
         "function": "lower",
@@ -597,6 +608,31 @@
         "function": "unsupported_node",
         "region": "here",
         "bytes": 16
+      },
+      {
+        "function": "method_fields",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "method_fields",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "method_call",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "list_binding",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "list_item",
+        "region": "here",
+        "bytes": 8
       },
       {
         "function": "loop_body",

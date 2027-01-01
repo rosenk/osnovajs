@@ -38,3 +38,28 @@ fn array_access(mut buf: []u8, at: u64, id: u64, arr: u64, index: u64, constant:
     if write { p = io_var(mut buf,p,0,value); }
     p
 }
+
+// A fill is a bounded Core loop. Evaluate the argument and round it
+// once, then use the array's own length as the proof for each store.
+fn array_fill(mut buf: []u8, at: u64, id: u64, arr: u64, source: u64, state: u64,
+    file: u64, row: u64, col: u64) -> u64 {
+    let mut p = array_round(mut buf,at,id +% 12288,source,false);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_var(mut buf,p,1,id +% 4096);
+    p = io_var(mut buf,p,14,arr);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_var(mut buf,p,1,id);
+    p = io_var(mut buf,p,38,id +% 8192);
+    p = integer_atom(mut buf,p,0,64);
+    p = io_var(mut buf,p,0,id +% 4096);
+    p = io_id(mut buf,p,state);
+    p = byte(mut buf,p,5);
+    p = io_id(mut buf,p,state +% 1);
+    p = word(mut buf,p,0);
+    p = byte(mut buf,p,0);
+    p = byte(mut buf,p,0);
+    p = io_var(mut buf,p,17,arr);
+    p = io_var(mut buf,p,0,id +% 8192);
+    p = io_var(mut buf,p,0,id +% 12288);
+    io_span(mut buf,p,file,row,col)
+}

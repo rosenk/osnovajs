@@ -67,7 +67,13 @@ They support `.length`, indexed reads and standalone indexed assignments.
 A binary32 store rounds before the next read. Zero-based counted loops
 can index these arrays with their counter, including a positive literal
 stride. Core checks array bounds at the original JavaScript access.
-Run `python3 tests/runtime_arrays.py` for the supported and rejected cases.
+`Float32Array.fill(value)` rounds once and fills the whole array.
+Straight-line lists support single-element `push`, `pop`, `shift`, literal
+indices and iteration over records. Membership must be known during
+translation. Element values can depend on input. Empty removals and
+conditional changes to membership are rejected.
+Run `python3 tests/runtime_arrays.py` and `python3 tests/runtime_sequences.py`
+for the supported and rejected cases.
 
 Runtime control flow supports blocks, `if` with optional `else`, `while`
 and `for` with a postfix increment or a positive integer literal step (`i += 3`). Numeric and boolean mutable bindings
@@ -85,8 +91,10 @@ named declarations with scalar parameters, local constants, and a final
 scalar return. Calls with the same argument types share that body.
 Arguments are evaluated in source order. The translator can still expand
 calls with other signatures, captures, nested calls or numeric defaults
-at the call site. For simple classes with an explicit constructor, it expands
-statically resolved method calls at the call site. Numeric instance
+at the call site. For simple classes with an explicit constructor, a method
+returning arithmetic over instance fields can share one Core function.
+Each call reads the current fields of its receiver and arguments. Other
+supported methods expand at the call site. Numeric instance
 fields use separate cells per construction. Methods can return `this`
 and call other methods. Recursive method expansion, inheritance, and
 dynamic method lookup are unsupported. The 4096-node translation budget

@@ -14,24 +14,24 @@ aspect examples passed failed unsupported
 13-ownership 9 0 5 4
 14-budget 2 0 0 2
 15-dynamic 8 4 2 2
-16-input 20 11 1 8
+16-input 20 12 1 7
 17-math 11 11 0 0
-18-vectors 10 5 0 5
+18-vectors 10 8 0 2
 19-text 10 0 2 8
 20-collections 15 1 1 13
 21-simulation 8 2 0 6
 22-patterns 10 2 1 7
-total 204 90 26 88
-runtime 98 33 5 60
+total 204 94 26 84
+runtime 98 37 5 56
 open 0 0 0 0
-decided 204 90 26 88
+decided 204 94 26 84
 failures by first mismatch
 0 wrong output
 17 wrong tool
 7 wrong code
 2 wrong location
 unsupported by diagnostic
-47 method call
+43 method call
 10 indexed read
 4 function call
 4 import declaration
@@ -51,7 +51,7 @@ unsupported by diagnostic
 1 template literal
 1 unexpected token in closed function or console.log(...)
 runtime unsupported by diagnostic
-39 method call
+35 method call
 9 indexed read
 3 while statement
 2 class declaration
@@ -130,13 +130,9 @@ unsupported 16-input/sort-with-any-comparator.mjs — osnovajs unsupported at te
 unsupported 16-input/switch-on-text.mjs — osnovajs unsupported at tests/conformance/16-input/switch-on-text.mjs:7 — unexpected token in closed function or console.log(...)
 unsupported 16-input/try-catch.mjs — osnovajs unsupported at tests/conformance/16-input/try-catch.mjs:11 — try statement
 unsupported 16-input/two-classes.mjs — osnovajs unsupported at tests/conformance/16-input/two-classes.mjs:8 — class declaration
-unsupported 16-input/typed-array.mjs — osnovajs unsupported at tests/conformance/16-input/typed-array.mjs:8 — method call
 failed 16-input/unbounded-array.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/16-input/unbounded-array.mjs:7 — method call
-unsupported 18-vectors/bounding-box.mjs — osnovajs unsupported at tests/conformance/18-vectors/bounding-box.mjs:15 — method call
 unsupported 18-vectors/colour-to-hex.mjs — osnovajs unsupported at tests/conformance/18-vectors/colour-to-hex.mjs:10 — method call
 unsupported 18-vectors/matrix-product.mjs — osnovajs unsupported at tests/conformance/18-vectors/matrix-product.mjs:9 — indexed read
-unsupported 18-vectors/matrix-times-vector.mjs — osnovajs unsupported at tests/conformance/18-vectors/matrix-times-vector.mjs:10 — method call
-unsupported 18-vectors/quaternion-rotation.mjs — osnovajs unsupported at tests/conformance/18-vectors/quaternion-rotation.mjs:11 — method call
 unsupported 19-text/comparison.mjs — osnovajs unsupported at tests/conformance/19-text/comparison.mjs:14 — method call
 unsupported 19-text/digits.mjs — osnovajs unsupported at tests/conformance/19-text/digits.mjs:10 — method call
 unsupported 19-text/lap-time.mjs — osnovajs unsupported at tests/conformance/19-text/lap-time.mjs:7 — method call

@@ -162,6 +162,7 @@ fn js_arc(r: f64, tail: f64, cosine: bool) -> f64 {
         let a = 0.0000027557313707070068 + z * (-0.000000025050760253406863 + z * 0.000000000158969099521155);
         let b = 0.00833333333332249 + z * (-0.0001984126982985795 + z * a);
         let c = -0.16666666666666632;
+        if tail == 0.0 { return r + v * (c + z * b); }
         return r - (z * (0.5 * tail - v * b) - tail - v * c);
     }
     let a = 0.000000002087572321298175 + z * -0.000000000011359647557788195;
@@ -272,6 +273,7 @@ fn large_angle(x: f64) -> Angle {
 }
 
 fn small_angle(a: f64) -> Angle {
+    if a <= 0.7853981633974483 { return Angle { quadrant:0, high:a, low:0.0 }; }
     let n = u64(a * 0.6366197723675814 + 0.5);
     let high = a - f64(n) * 1.5707963267341256;
     // Subtract two more non-overlapping chunks near multiples of pi/2.

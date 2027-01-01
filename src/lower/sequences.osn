@@ -1,0 +1,50 @@
+use lexer { equal }
+use numbers { peek }
+use syntax { subtree, same_key, spelling }
+use std/host { HostIO, pause }
+
+// A list with statically known membership can retain the Core binding
+// of each element. The bindings themselves can contain runtime values.
+// Numeric arrays that need runtime indexing keep their Core storage.
+fn list_binding(s: []u8, tree: []u8, root: u64) -> bool / {HostIO}
+where tree.len <= 65536 {
+    let name_at = subtree(tree,root) -% 1;
+    let n = tree.len / 16;
+    if root >= n or name_at >= root or peek(tree,name_at * 16) != 8u8 { return false; }
+    for j in root + 1..n {
+        pause();
+        if peek(tree,j * 16) == 2u8 and same_key(s,tree,j,name_at) {
+            if peek(tree,(j + 1) * 16) == 3u8 {
+                let key = spelling(s,tree,j + 1);
+                if equal(key,"push") or equal(key,"pop") or equal(key,"shift") { return true; }
+            }
+        }
+    }
+    false
+}
+
+// A conditional or repeated mutation would need a runtime length.
+// Do not update a compile-time list across such a boundary.
+fn single_path(tree: []u8, root: u64) -> bool / {HostIO}
+where tree.len <= 65536 {
+    let n = tree.len / 16;
+    if root >= n { return false; }
+    for j in root + 1..n {
+        pause();
+        let k = peek(tree,j * 16);
+        if subtree(tree,j) <= root and (k == 28u8 or k == 31u8 or k == 33u8 or k == 37u8 or k >= 47u8 and k <= 52u8) { return false; }
+    }
+    true
+}
+
+fn list_item(links: []u64, first: u64, index: u64) -> u64 / {HostIO}
+where links.len == 4096 {
+    if index >= 4096 { return 0; }
+    let mut at = first;
+    for j in 0..index {
+        pause();
+        let slot = at;
+        if slot > 0 and slot < 4096 { at = links[slot]; } else { return 0; }
+    }
+    at
+}
