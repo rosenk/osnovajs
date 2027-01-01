@@ -124,6 +124,11 @@ and performs the increment after the body. Counted loops with a proven
 literal or clamped upper bound use a finite Core range. Other loops
 declare Busy alongside Div and require explicit `--allow-busy` in Osnova.
 Generated loops contain no synthetic suspension points.
+A loop may also read `Number(process.argv[i])` when the counter is proven
+to stay in the supported argument range. Standalone postfix increments
+are supported on mutable numeric variables. A `while` loop with a fresh
+zero-based guard, a literal upper bound in the final AND condition and an
+unconditional final increment can use a bounded Core loop.
 Boolean `&&` and `||` and numeric conditional expressions currently require
 safe-to-evaluate operands. Branches with conditional argument length reads
 are supported in statement form.

@@ -19,19 +19,19 @@ aspect examples passed failed unsupported
 18-vectors 10 10 0 0
 19-text 10 7 1 2
 20-collections 15 4 0 11
-21-simulation 8 3 0 5
+21-simulation 8 4 0 4
 22-patterns 10 2 1 7
-total 204 111 23 70
-runtime 98 54 2 42
+total 204 112 23 69
+runtime 98 55 2 41
 open 0 0 0 0
-decided 204 111 23 70
+decided 204 112 23 69
 failures by first mismatch
 0 wrong output
 14 wrong tool
 7 wrong code
 2 wrong location
 unsupported by diagnostic
-9 indexed read
+8 indexed read
 5 cannot compile call to `push()`
 5 function call
 4 import declaration
@@ -51,6 +51,7 @@ unsupported by diagnostic
 1 cannot compile call to `filter()`
 1 cannot compile call to `get()`
 1 cannot compile call to `inc()`
+1 cannot compile call to `join()`
 1 cannot compile call to `log()`
 1 cannot compile call to `min()`
 1 cannot compile call to `now()`
@@ -66,10 +67,9 @@ unsupported by diagnostic
 1 record literal
 1 switch statement
 1 template literal
-1 update expression
 1 while statement
 runtime unsupported by diagnostic
-8 indexed read
+7 indexed read
 3 cannot compile call to `createBuffer()`
 3 cannot compile call to `isInteger()`
 3 cannot compile call to `push()`
@@ -82,6 +82,7 @@ runtime unsupported by diagnostic
 2 constructor call
 1 cannot compile call to `createTexture()`
 1 cannot compile call to `filter()`
+1 cannot compile call to `join()`
 1 cannot compile call to `min()`
 1 cannot compile call to `sort()`
 1 cannot compile call to `toUpperCase()`
@@ -89,7 +90,6 @@ runtime unsupported by diagnostic
 1 if statement
 1 logical expression
 1 try statement
-1 update expression
 1 while statement
 unsupported 02-scope/closure-counter.mjs — osnovajs unsupported at tests/conformance/02-scope/closure-counter.mjs:7 — arrow function
 unsupported 02-scope/loop-closure.mjs — osnovajs unsupported at tests/conformance/02-scope/loop-closure.mjs:6 — cannot compile call to `push()`
@@ -166,12 +166,11 @@ unsupported 20-collections/grid.mjs — osnovajs unsupported at tests/conformanc
 unsupported 20-collections/map-with-checked-key.mjs — osnovajs unsupported at tests/conformance/20-collections/map-with-checked-key.mjs:14 — cannot compile call to `has()`
 unsupported 20-collections/queue-drained-by-time.mjs — osnovajs unsupported at tests/conformance/20-collections/queue-drained-by-time.mjs:15 — logical expression
 unsupported 20-collections/remove-at-checked-index.mjs — osnovajs unsupported at tests/conformance/20-collections/remove-at-checked-index.mjs:8 — array literal
-unsupported 20-collections/ring-buffer.mjs — osnovajs unsupported at tests/conformance/20-collections/ring-buffer.mjs:17 — update expression
+unsupported 20-collections/ring-buffer.mjs — osnovajs unsupported at tests/conformance/20-collections/ring-buffer.mjs:21 — cannot compile call to `join()`
 unsupported 20-collections/search.mjs — osnovajs unsupported at tests/conformance/20-collections/search.mjs:17 — cannot compile call to `find()`
 unsupported 20-collections/set.mjs — osnovajs unsupported at tests/conformance/20-collections/set.mjs:12 — cannot compile call to `has()`
 unsupported 20-collections/slice-concat-reverse.mjs — osnovajs unsupported at tests/conformance/20-collections/slice-concat-reverse.mjs:12 — cannot compile call to `slice()`
 unsupported 20-collections/sort-records.mjs — osnovajs unsupported at tests/conformance/20-collections/sort-records.mjs:14 — cannot compile call to `slice()`
-unsupported 21-simulation/accumulator.mjs — osnovajs unsupported at tests/conformance/21-simulation/accumulator.mjs:12 — indexed read
 unsupported 21-simulation/best-time.mjs — osnovajs unsupported at tests/conformance/21-simulation/best-time.mjs:12 — cannot compile call to `min()`
 unsupported 21-simulation/height-lookup.mjs — osnovajs unsupported at tests/conformance/21-simulation/height-lookup.mjs:13 — assignment
 unsupported 21-simulation/next-gate.mjs — osnovajs unsupported at tests/conformance/21-simulation/next-gate.mjs:8 — indexed read

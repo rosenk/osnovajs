@@ -416,7 +416,7 @@ where table.len == 4, functions.len == 262144, ids.len == 29, tree.len <= 65536,
     for j in 0..n - 1 {
         pause();
         let kind = peek(tree,j * 16);
-        if kind == 14u8 or kind == 15u8 { controls = true; }
+        if kind == 14u8 or kind == 15u8 or kind == 30u8 { controls = true; }
         if kind == 50u8 and j > 0 {
             let key = subtree(tree,j);
             if key < j and key + 4 < j and subtree(tree,j - 1) == key + 4 and
@@ -543,11 +543,18 @@ where table.len == 4, functions.len == 262144, ids.len == 29, tree.len <= 65536,
             let loop_at = begin[i];
             if loop_at > i and loop_at < n {
                 heads[loop_at] = depth;
-                let limit = if frame == 0 and argument_loop(s,tree,loop_at,i,step[loop_at],bindings,types) { 256 }
+                let limit = if peek(tree,loop_at * 16) == 51u8 { while_limit(s,tree,loop_at,i) }
+                    else if frame == 0 and argument_loop(s,tree,loop_at,i,step[loop_at],bindings,types) { 256 }
                     else { loop_limit(s,tree,loop_at,i,step[loop_at],strides[loop_at]) };
                 let decl = subtree(tree,loop_at);
                 if limit > 0 and decl < i and read_number(spelling(s,tree,decl + 1)) == 0.0 {
                     counters[decl] = loop_at;
+                }
+                if limit > 0 and decl < i and i + 1 < n and peek(tree,loop_at * 16) == 48u8 and
+                    peek(tree,(i + 1) * 16) == 9u8 and read_number(spelling(s,tree,decl + 1)) >= 2.0 and
+                    (read_number(spelling(s,tree,i + 1)) <= 4096.0 or
+                        read_number(spelling(s,tree,i + 1)) == 4097.0 and equal(scalar_op(s,node_end(tree,i),node_start(tree,i + 1)),"<")) {
+                    links[decl] = loop_at;
                 }
                 if limit == 0 { table[2] = 1; }
                 let mut length = 0;
@@ -574,9 +581,6 @@ where table.len == 4, functions.len == 262144, ids.len == 29, tree.len <= 65536,
                         let to = read_number(spelling(s,tree,i + 1));
                         let size = if from < to { limit } else { 0 };
                         p = array_new(mut buf,p,array,region_id,size,true,false);
-                        if loop_at == i + 17 and peek(tree,(loop_at - 3) * 16) == 12u8 {
-                            links[i + 13] = loop_at;
-                        }
                     } else {
                         let mut source = 0;
                         let mut cell = 0;
@@ -1135,7 +1139,9 @@ where table.len == 4, functions.len == 262144, ids.len == 29, tree.len <= 65536,
                     p = array_round(mut buf,p,id,id +% 8192,true);
                     extra = extra +% 1;
                 }
-            } else if k == 13u8 and i >= 2 and links[i] > i and types[i - 2] == 14u8 and types[i - 1] == 1u8 {
+            } else if k == 13u8 and i >= 2 and types[i - 2] == 14u8 and types[i - 1] == 1u8 and peek(tree,(i - 1) * 16) == 2u8 {
+                let decl = targets[i - 1] -% 1;
+                if decl >= i or links[decl] <= i { return 0; }
                 p = array_index(mut buf,p,id,values[i - 1]);
                 types[i] = 82u8;
                 input = true;
@@ -1172,6 +1178,15 @@ where table.len == 4, functions.len == 262144, ids.len == 29, tree.len <= 65536,
                         p = io_var(mut buf,p,0,values[bound]);
                     }
                 }
+            }
+            else if k == 30u8 and f < i and f + 1 == i and peek(tree,f * 16) == 2u8 and types[f] == 1u8 and
+                peek(tree,(i + 1) * 16) == 32u8 and subtree(tree,i + 1) == f and equal(scalar_op(s,node_end(tree,f),b),"++") {
+                let slot = targets[f] -% 1;
+                if slot < i and cells[slot] != 0 {
+                    p = io_var(mut buf,p,1,id +% 8192);
+                    p = lower_increment(mut buf,p,id,cells[slot],1,ids[10],row,col);
+                    types[i] = 20u8;
+                } else { return 0; }
             }
             else if k == 27u8 and r < 4096 and peek(tree,(i + 1) * 16) == 32u8 and subtree(tree,i + 1) == f {
                 let l = subtree(tree,r) -% 1;

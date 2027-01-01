@@ -158,3 +158,36 @@ where bindings.len == 4096, types.len == 4096 {
     }
     found
 }
+
+// A freshly initialized counter, tested in a conjunction and advanced
+// unconditionally at the end of the body, bounds a while loop. Reject
+// alternate writes, calls, and control flow that could skip the update.
+fn while_limit(s: []u8, tree: []u8, root: u64, head: u64) -> u64 / {HostIO} {
+    if head < 4 or head >= root or root >= 4096 or root < head + 9 { return 0; }
+    let decl = head - 4;
+    let last = root - 4;
+    let body = subtree(tree,root - 1);
+    if body < head + 5 or body > last or peek(tree,(root - 1) * 16) != 18u8 or
+        peek(tree,decl * 16) != 8u8 or peek(tree,(decl + 1) * 16) != 9u8 or
+        peek(tree,(decl + 2) * 16) != 24u8 or peek(tree,(decl + 3) * 16) != 23u8 or
+        subtree(tree,decl + 3) != decl or read_number(spelling(s,tree,decl + 1)) != 0.0 or
+        not equal(scalar_op(s,node_start(tree,decl + 3),node_start(tree,decl)),"let") { return 0; }
+    let counter = body - 4;
+    if peek(tree,(body - 1) * 16) != 28u8 or peek(tree,(body - 2) * 16) != 26u8 or
+        subtree(tree,body - 2) != counter or not same_key(s,tree,decl,counter) or
+        peek(tree,(counter + 1) * 16) != 9u8 or
+        not equal(scalar_op(s,node_end(tree,counter - 1),node_start(tree,counter)),"&&") or
+        not equal(scalar_op(s,node_end(tree,counter),node_start(tree,counter + 1)),"<") or
+        not same_key(s,tree,decl,last) or peek(tree,(last + 1) * 16) != 30u8 or
+        peek(tree,(last + 2) * 16) != 32u8 or not equal(scalar_op(s,node_end(tree,last),node_end(tree,last + 1)),"++") { return 0; }
+    for j in head..last {
+        pause();
+        let k = peek(tree,j * 16);
+        if k == 27u8 or k == 30u8 {
+            if same_key(s,tree,subtree(tree,j),decl) { return 0; }
+        } else if k != 2u8 and k != 9u8 and k != 26u8 and k != 28u8 and k != 32u8 { return 0; }
+    }
+    let cap = read_number(spelling(s,tree,counter + 1));
+    if cap > 0.0 and cap <= 65536.0 and trunc_number(cap) == cap { return u64(cap); }
+    0
+}

@@ -5,7 +5,7 @@
       {
         "title": "proved for every run",
         "lines": [
-          "others wait for at most 965017 calls",
+          "others wait for at most 974327 calls",
           "open at one time: at most 1 File",
           "stack: at most 7968 bytes",
           "asks the system only for: write, read, close, open"
@@ -80,6 +80,7 @@
           "allocation_limit: region here payload: at most 0 bytes (0 KiB)",
           "index_guard: region here payload: at most 0 bytes (0 KiB)",
           "argument_loop: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "while_limit: region here payload: at most 0 bytes (0 KiB)",
           "push_loop: region here payload: at most 0 bytes (0 KiB)",
           "last_guard: region here payload: at most 0 bytes (0 KiB)",
           "io_call: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -273,7 +274,7 @@
       {
         "title": "program",
         "lines": [
-          "version b76c498dfacfdc0a681660fe5f9959ba",
+          "version 0e9734321e16ffe87cc7914b031206b9",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -288,11 +289,11 @@
         ]
       }
     ],
-    "version": "b76c498dfacfdc0a681660fe5f9959ba",
+    "version": "0e9734321e16ffe87cc7914b031206b9",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 7968,
-    "pace_calls": 965017,
+    "pace_calls": 974327,
     "regions": [
       {
         "function": "main",
@@ -583,6 +584,11 @@
         "function": "argument_loop",
         "region": "here",
         "bytes": 8
+      },
+      {
+        "function": "while_limit",
+        "region": "here",
+        "bytes": 0
       },
       {
         "function": "push_loop",
