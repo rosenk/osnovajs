@@ -71,8 +71,6 @@ with tempfile.TemporaryDirectory() as folder:
         subprocess.run([binary], check=True)
         print(f"{key}: source locations, JSON, color and valid counterpart passed")
     for expr, tag in [
-        ("function inc(x){return x+1} console.log(inc(9007199254740991))", "precision"),
-        ("function twice(x){return x*2} console.log(twice(4503599627370496))", "precision"),
         (" " * 4097, "capacity"),
     ]:
         js = base / "frontend.js"
@@ -84,3 +82,12 @@ with tempfile.TemporaryDirectory() as folder:
         assert (
             run.returncode and not out.exists() and f"error[{tag}]" in run.stderr
         ), run
+
+with tempfile.TemporaryDirectory(dir="target") as folder:
+    js = Path(folder) / "property.mjs"
+    out = js.with_suffix(".osnc")
+    for operand in ["p.x", 'p["x"]', "(p.x)"]:
+        js.write_text(f"const p = {{ x: 1, y: 2 }};\n  delete {operand};\nconsole.log(p.y);")
+        run = subprocess.run(["target/osnovajs", js, out], text=True, capture_output=True, env={"PATH": ""})
+        assert run.returncode and not out.exists(), run
+        assert "error[unsupported]: delete" in run.stderr and "property.mjs:2:3" in run.stderr, run

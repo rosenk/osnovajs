@@ -37,8 +37,8 @@ with tempfile.TemporaryDirectory() as folder:
             binary.unlink()
             package.unlink()
     for expr in [
-        "p.x == 18", "p.x >= call()", "p.x >= 9007199254740992",
-        "p.x >= 1 + 1", "other.x >= 2", "p.y >= 1", "p[x] >= 2",
+        "p.x >= call()", "p.x >= 9007199254740992",
+        "other.x >= 2", "p.y >= 1", "p[x] >= 2",
     ]:
         js.write_text(f"const check = (p) => {expr}; console.log(check({{x:2}}));")
         result = subprocess.run(["target/osnovajs", js, package], capture_output=True)

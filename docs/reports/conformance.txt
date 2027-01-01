@@ -1,19 +1,19 @@
 aspect examples passed failed unsupported
 01-numbers 10 10 0 0
 02-scope 6 6 0 0
-03-control 9 7 0 2
-04-functions 10 4 3 3
-05-records 11 9 0 2
+03-control 9 9 0 0
+04-functions 10 10 0 0
+05-records 11 11 0 0
 06-classes 11 11 0 0
-07-arrays 14 8 3 3
+07-arrays 14 14 0 0
 08-typed-arrays 6 6 0 0
 09-missing-values 7 7 0 0
-10-folding 5 2 1 2
+10-folding 5 5 0 0
 11-modules 6 6 0 0
 12-environment 6 6 0 0
 13-ownership 9 9 0 0
 14-budget 2 2 0 0
-15-dynamic 8 7 1 0
+15-dynamic 8 8 0 0
 16-input 20 20 0 0
 17-math 11 11 0 0
 18-vectors 10 10 0 0
@@ -21,67 +21,35 @@ aspect examples passed failed unsupported
 20-collections 15 9 0 6
 21-simulation 8 8 0 0
 22-patterns 10 2 1 7
-total 204 170 9 25
-runtime 98 79 1 18
+total 204 190 1 13
+runtime 98 84 1 13
 open 0 0 0 0
-decided 204 170 9 25
+decided 204 190 1 13
 failures by first mismatch
 0 wrong output
-5 wrong tool
-3 wrong code
-1 wrong location
+1 wrong tool
+0 wrong code
+0 wrong location
 unsupported by diagnostic
-3 cannot compile call to `isInteger()`
-3 cannot compile call to `push()`
-3 indexed read
-2 cannot compile call to `slice()`
-1 binary expression
-1 cannot compile call to `filter()`
-1 cannot compile call to `join()`
-1 cannot compile call to `sin()`
-1 constructor call
-1 destructuring
-1 expected +, * or )
-1 for-of statement
-1 function call
-1 if statement
-1 logical expression
-1 this value does not have this property
-1 try statement
-1 while statement
-runtime unsupported by diagnostic
-3 cannot compile call to `isInteger()`
-3 cannot compile call to `push()`
+2 cannot compile call to `isInteger()`
+2 cannot compile call to `push()`
 2 cannot compile call to `slice()`
 2 indexed read
 1 binary expression
 1 cannot compile call to `filter()`
 1 cannot compile call to `join()`
-1 constructor call
 1 function call
-1 if statement
 1 logical expression
-1 while statement
-unsupported 03-control/optional-result.mjs — osnovajs unsupported at tests/conformance/03-control/optional-result.mjs:6 — if statement
-unsupported 03-control/try-catch.mjs — osnovajs unsupported at tests/conformance/03-control/try-catch.mjs:8 — try statement
-unsupported 04-functions/closed-recursion.mjs — osnovajs unsupported at tests/conformance/04-functions/closed-recursion.mjs:5 — expected +, * or )
-failed 04-functions/contract-contradicted.mjs — wrong code (expected infer): osnovajs unsupported at tests/conformance/04-functions/contract-contradicted.mjs:8 — expected a decimal integer
-unsupported 04-functions/loop-instead-of-recursion.mjs — osnovajs unsupported at tests/conformance/04-functions/loop-instead-of-recursion.mjs:6 — while statement
-failed 04-functions/no-callers-no-contract.mjs — wrong code (expected infer): osnovajs unsupported at tests/conformance/04-functions/no-callers-no-contract.mjs:5 — function call
-unsupported 04-functions/rest-and-spread.mjs — osnovajs unsupported at tests/conformance/04-functions/rest-and-spread.mjs:7 — for-of statement
-failed 04-functions/unbounded-recursion.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/04-functions/unbounded-recursion.mjs:6 — function call
-unsupported 05-records/destructuring.mjs — osnovajs unsupported at tests/conformance/05-records/destructuring.mjs:5 — destructuring
-unsupported 05-records/keys-in-order.mjs — osnovajs unsupported at tests/conformance/05-records/keys-in-order.mjs:11 — indexed read
-failed 07-arrays/checked-index-may-be-fraction.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/07-arrays/checked-index-may-be-fraction.mjs:9 — indexed read
-unsupported 07-arrays/checked-integer-index.mjs — osnovajs unsupported at tests/conformance/07-arrays/checked-integer-index.mjs:8 — cannot compile call to `isInteger()`
-unsupported 07-arrays/push-with-clamped-count.mjs — osnovajs unsupported at tests/conformance/07-arrays/push-with-clamped-count.mjs:8 — cannot compile call to `push()`
-failed 07-arrays/push-without-bound.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/07-arrays/push-without-bound.mjs:7 — cannot compile call to `push()`
-unsupported 07-arrays/queue-with-shift.mjs — osnovajs unsupported at tests/conformance/07-arrays/queue-with-shift.mjs:7 — this value does not have this property
-failed 07-arrays/unknown-index.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/07-arrays/unknown-index.mjs:9 — indexed read
-failed 10-folding/loop-that-never-ends.mjs — wrong code (expected A4): osnovajs capacity at tests/conformance/10-folding/loop-that-never-ends.mjs:4 — this program runs too long during the translation
-unsupported 10-folding/sine-table.mjs — osnovajs unsupported at tests/conformance/10-folding/sine-table.mjs:8 — cannot compile call to `sin()`
-unsupported 10-folding/table-then-unknown-input.mjs — osnovajs unsupported at tests/conformance/10-folding/table-then-unknown-input.mjs:4 — constructor call
-failed 15-dynamic/delete-field.mjs — wrong location (expected tests/conformance/15-dynamic/delete-field.mjs:[5]): osnovajs unsupported at tests/conformance/15-dynamic/delete-field.mjs:4 — record literal
+runtime unsupported by diagnostic
+2 cannot compile call to `isInteger()`
+2 cannot compile call to `push()`
+2 cannot compile call to `slice()`
+2 indexed read
+1 binary expression
+1 cannot compile call to `filter()`
+1 cannot compile call to `join()`
+1 function call
+1 logical expression
 unsupported 20-collections/binary-search.mjs — osnovajs unsupported at tests/conformance/20-collections/binary-search.mjs:14 — binary expression
 unsupported 20-collections/grid.mjs — osnovajs unsupported at tests/conformance/20-collections/grid.mjs:9 — cannot compile call to `isInteger()`
 unsupported 20-collections/queue-drained-by-time.mjs — osnovajs unsupported at tests/conformance/20-collections/queue-drained-by-time.mjs:15 — logical expression

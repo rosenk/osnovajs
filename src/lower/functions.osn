@@ -9,11 +9,11 @@ use std/host { HostIO, pause }
 // Other calls still use the receiver/capture-aware expansion path.
 fn direct_body(s: []u8, tree: []u8, decl: u64, types: []u8, actual: []u64) -> bool / {HostIO}
 where types.len == 4096, actual.len == 4096 {
-    if decl < 3 or decl >= 4096 or peek(tree,(decl - 2) * 16) != 25u8 { return false; }
-    let first = subtree(tree,decl);
+    if decl < 3 or decl >= 4096 or peek(tree,(decl - 2) * 16) != 25u8 and not arrow_value(s,tree,decl,decl - 2) { return false; }
     let params = subtree(tree,decl - 1) -% 1;
-    if first < params and params < decl {
-        for j in first + 1..params {
+    let first = subtree(tree,params);
+    if first <= params and params < decl {
+        for j in first..params {
             pause();
             let kind = peek(tree,j * 16);
             if kind == 8u8 {
@@ -26,7 +26,7 @@ where types.len == 4096, actual.len == 4096 {
             let k = peek(tree,j * 16);
             if k == 2u8 {
                 let mut known = equal(spelling(s,tree,j),"Math");
-                for q in first + 1..j {
+                for q in first..j {
                     pause();
                     if peek(tree,q * 16) == 8u8 and same_key(s,tree,q,j) { known = true; }
                 }
@@ -44,10 +44,10 @@ where types.len == 4096, actual.len == 4096 {
 fn direct_decl(mut out: []u8, at: u64, s: []u8, tree: []u8, decl: u64, types: []u8, loads: []u64, fields: u64,
     base: u64, result: u8, body: []u8, file: u64, row: u64, col: u64) -> u64 / {HostIO}
 where types.len == 4096, loads.len == 4096, body.len <= 262144 {
-    let first = subtree(tree,decl);
     let params = subtree(tree,decl -% 1) -% 1;
+    let first = if fields > 0 { subtree(tree,decl) } else { subtree(tree,params) };
     let mut p = word(mut out,at,0);
-    p = name(mut out,p,spelling(s,tree,if fields > 0 { first -% 1 } else { first }));
+    p = name(mut out,p,spelling(s,tree,first -% 1));
     pause();
     p = word(mut out,p,0);
     if fields > 0 and first < decl and decl < 4096 {
@@ -59,10 +59,10 @@ where types.len == 4096, loads.len == 4096, body.len <= 262144 {
                 p = export_type(mut out,p,1u8);
             }
         }
-    } else if first < params and params < 4096 {
-        let count = (params - first - 1) / 2;
+    } else if first <= params and params < 4096 {
+        let count = (params - first) / 2;
         p = word(mut out,p,count);
-        for j in first + 1..params {
+        for j in first..params {
             pause();
             if peek(tree,j * 16) == 8u8 {
                 p = io_id(mut out,p,base +% j);
@@ -83,10 +83,10 @@ where types.len == 4096, loads.len == 4096, body.len <= 262144 {
 // expansion path without overwriting the first function's signature.
 fn direct_match(tree: []u8, decl: u64, signature: []u8, types: []u8, actual: []u64) -> bool / {HostIO}
 where signature.len == 4096, types.len == 4096, actual.len == 4096 {
-    let first = subtree(tree,decl);
     let params = subtree(tree,decl -% 1) -% 1;
-    if first < params and params < 4096 {
-        for j in first + 1..params {
+    let first = subtree(tree,params);
+    if first <= params and params < 4096 {
+        for j in first..params {
             pause();
             if peek(tree,j * 16) == 8u8 {
                 let arg = actual[j];
@@ -101,11 +101,11 @@ where signature.len == 4096, types.len == 4096, actual.len == 4096 {
 fn direct_call(mut buf: []u8, at: u64, tree: []u8, decl: u64, fn_id: u64,
     values: []u64, actual: []u64) -> u64 / {HostIO}
 where values.len == 4096, actual.len == 4096 {
-    let first = subtree(tree,decl);
     let params = subtree(tree,decl -% 1) -% 1;
-    if first < params and params < 4096 {
-        let mut p = io_call(mut buf,at,fn_id,(params - first - 1) / 2);
-        for j in first + 1..params {
+    let first = subtree(tree,params);
+    if first <= params and params < 4096 {
+        let mut p = io_call(mut buf,at,fn_id,(params - first) / 2);
+        for j in first..params {
             pause();
             if peek(tree,j * 16) == 8u8 {
                 let arg = actual[j];

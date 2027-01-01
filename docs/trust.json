@@ -5,9 +5,9 @@
       {
         "title": "proved for every run",
         "lines": [
-          "others wait for at most 977840 calls",
+          "others wait for at most 977846 calls",
           "open at one time: at most 1 File",
-          "stack: at most 113696 bytes",
+          "stack: at most 3091680 bytes",
           "asks the system only for: write, read, close, open"
         ]
       },
@@ -21,15 +21,15 @@
         "title": "memory per activation",
         "lines": [
           "target LinuxX86_64",
-          "stack: at most 113696 bytes (111.03125 KiB)",
+          "stack: at most 3091680 bytes (3019.21875 KiB)",
           "main: region here payload: at most 512 bytes (0.5 KiB)",
           "main: region here payload: at most 8208 bytes (8.015625 KiB)",
           "main: region here payload: at most 4194312 bytes (4096.0078125 KiB)",
           "main: region here payload: at most 4194304 bytes (4096 KiB)",
           "main: region here payload: at most 262144 bytes (256 KiB)",
           "complain_number: region here payload: at most 24 bytes (0.0234375 KiB)",
-          "math_value: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "joined: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "resources::math_value: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "resources::joined: region here payload: at most 8 bytes (0.0078125 KiB)",
           "native_call: region here payload: at most 8 bytes (0.0078125 KiB)",
           "capture_slot: region here payload: at most 8 bytes (0.0078125 KiB)",
           "captures: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -37,8 +37,8 @@
           "read_contract: region here payload: at most 40 bytes (0.0390625 KiB)",
           "read_contract: region here payload: at most 8 bytes (0.0078125 KiB)",
           "member: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "parameter_type: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "parameter_type: region here payload: at most 16 bytes (0.015625 KiB)",
+          "resources::parameter_type: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "resources::parameter_type: region here payload: at most 16 bytes (0.015625 KiB)",
           "emit_type: region here payload: at most 8 bytes (0.0078125 KiB)",
           "named_variable: region here payload: at most 0 bytes (0 KiB)",
           "settle: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -60,18 +60,18 @@
           "data_parameter: region here payload: at most 16 bytes (0.015625 KiB)",
           "contract_service: region here payload: at most 40 bytes (0.0390625 KiB)",
           "environment_service: region here payload: at most 0 bytes (0 KiB)",
-          "semicolons: region here payload: at most 16 bytes (0.015625 KiB)",
+          "resources::semicolons: region here payload: at most 16 bytes (0.015625 KiB)",
           "quick: region here payload: at most 16 bytes (0.015625 KiB)",
           "quick: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "text_length: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "resources::text_length: region here payload: at most 8 bytes (0.0078125 KiB)",
           "spread_value: region here payload: at most 8 bytes (0.0078125 KiB)",
           "next_timer: region here payload: at most 8 bytes (0.0078125 KiB)",
           "slow: region here payload: at most 0 bytes (0 KiB)",
           "children: region here payload: at most 16 bytes (0.015625 KiB)",
           "child: region here payload: at most 8 bytes (0.0078125 KiB)",
           "inner: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "between: region here payload: at most 16 bytes (0.015625 KiB)",
-          "global_value: region here payload: at most 0 bytes (0 KiB)",
+          "resources::between: region here payload: at most 16 bytes (0.015625 KiB)",
+          "resources::global_value: region here payload: at most 0 bytes (0 KiB)",
           "for_parts: region here payload: at most 32 bytes (0.03125 KiB)",
           "leave_loop: region here payload: at most 8 bytes (0.0078125 KiB)",
           "resources::parameters: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -108,7 +108,7 @@
           "emit_functions: region here payload: at most 8 bytes (0.0078125 KiB)",
           "exported_functions: region here payload: at most 8 bytes (0.0078125 KiB)",
           "only_declarations: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "locate: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "resources::locate: region here payload: at most 24 bytes (0.0234375 KiB)",
           "lend: region here payload: at most 16 bytes (0.015625 KiB)",
           "take: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower_call: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -153,6 +153,7 @@
           "array_length: region here payload: at most 8 bytes (0.0078125 KiB)",
           "array_sum: region here payload: at most 8 bytes (0.0078125 KiB)",
           "checked_load: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "initialized_arrow: region here payload: at most 8 bytes (0.0078125 KiB)",
           "nested_binding: region here payload: at most 8 bytes (0.0078125 KiB)",
           "record_arrow: region here payload: at most 0 bytes (0 KiB)",
           "filter_step: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -206,7 +207,7 @@
           "lower_increment: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower::lower_member: region here payload: at most 16 bytes (0.015625 KiB)",
           "lower_args: region here payload: at most 160 bytes (0.15625 KiB)",
-          "lower: region here payload: at most 1118352 bytes (1092.140625 KiB)",
+          "lower: region here payload: at most 1151120 bytes (1124.140625 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 32 bytes (0.03125 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -224,6 +225,7 @@
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "runtime_route: region here payload: at most 0 bytes (0 KiB)",
+          "property_removal: region here payload: at most 0 bytes (0 KiB)",
           "unsupported_node: region here payload: at most 16 bytes (0.015625 KiB)",
           "map_keys: region here payload: at most 8 bytes (0.0078125 KiB)",
           "map_keys: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -259,7 +261,7 @@
           "read_body: region here payload: at most 8 bytes (0.0078125 KiB)",
           "text_case: region here payload: at most 8 bytes (0.0078125 KiB)",
           "at_word: region here payload: at most 0 bytes (0 KiB)",
-          "named: region here payload: at most 0 bytes (0 KiB)",
+          "modules::named: region here payload: at most 0 bytes (0 KiB)",
           "quoted: region here payload: at most 0 bytes (0 KiB)",
           "top_level: region here payload: at most 24 bytes (0.0234375 KiB)",
           "assigned: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -273,6 +275,77 @@
           "module_path: region here payload: at most 16 bytes (0.015625 KiB)",
           "module_text: region here payload: at most 40 bytes (0.0390625 KiB)",
           "has_break: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "bounds_package: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "sorted_as_text: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "namespace_method: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "literal_key: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "arrange: region here payload: at most 16 bytes (0.015625 KiB)",
+          "run: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "run: region here payload: at most 16 bytes (0.015625 KiB)",
+          "run: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "run: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "run: region here payload: at most 16 bytes (0.015625 KiB)",
+          "run: region here payload: at most 16 bytes (0.015625 KiB)",
+          "run: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "run: region here payload: at most 32 bytes (0.03125 KiB)",
+          "run: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "run: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "run: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "run: region here payload: at most 32 bytes (0.03125 KiB)",
+          "run: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "run: region here payload: at most 32 bytes (0.03125 KiB)",
+          "run: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "run: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "missing_items: region here payload: at most 16 bytes (0.015625 KiB)",
+          "fold/program::parameter_type: region here payload: at most 0 bytes (0 KiB)",
+          "write_function: region here payload: at most 32 bytes (0.03125 KiB)",
+          "fold/program::locate: region here payload: at most 16 bytes (0.015625 KiB)",
+          "collect_functions: region here payload: at most 16 bytes (0.015625 KiB)",
+          "undocumented: region here payload: at most 16 bytes (0.015625 KiB)",
+          "without_parentheses: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "list_contract: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "contract_line: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "fold/program::gap: region here payload: at most 16 bytes (0.015625 KiB)",
+          "listed: region here payload: at most 16 bytes (0.015625 KiB)",
+          "gap_pair: region here payload: at most 16 bytes (0.015625 KiB)",
+          "fold/program::statements: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "surrounded: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "rule: region here payload: at most 0 bytes (0 KiB)",
+          "values: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "only_not: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "only: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "targets: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "last_kind: region here payload: at most 16 bytes (0.015625 KiB)",
+          "parameter_list: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "cases: region here payload: at most 16 bytes (0.015625 KiB)",
+          "template: region here payload: at most 16 bytes (0.015625 KiB)",
+          "remainder: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "fold/program::between: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "link_children: region here payload: at most 16 bytes (0.015625 KiB)",
+          "fold/program::documented: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "fold/program::named: region here payload: at most 0 bytes (0 KiB)",
+          "lookup: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "declare: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "declare_variables: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "hoist: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "hoist_functions: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "hoist_cases: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "next_turn: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "literal: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "fold/program::text_length: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "fold/program::joined: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "arithmetic_result: region here payload: at most 16 bytes (0.015625 KiB)",
+          "table_element: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "pushed_in: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "exits: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "translate: region here payload: at most 16 bytes (0.015625 KiB)",
+          "translate: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "translate: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "translate: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "translate: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "translate: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "translate: region here payload: at most 16 bytes (0.015625 KiB)",
+          "translate: region here payload: at most 24 bytes (0.0234375 KiB)",
           "typed_copy: region here payload: at most 8 bytes (0.0078125 KiB)",
           "joined_array: region here payload: at most 8 bytes (0.0078125 KiB)",
           "fold::callback_arity: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -388,14 +461,18 @@
           "nodes: region here payload: at most 517472 bytes (505.34375 KiB)",
           "nodes: region here payload: at most 8 bytes (0.0078125 KiB)",
           "nodes: region here payload: at most 48 bytes (0.046875 KiB)",
-          "outline: region here payload: at most 48 bytes (0.046875 KiB)",
+          "lexer::outline: region here payload: at most 48 bytes (0.046875 KiB)",
           "link_modules: region here payload: at most 346544 bytes (338.421875 KiB)",
           "link_modules: region here payload: at most 264 bytes (0.2578125 KiB)",
           "compile: region here payload: at most 1050120 bytes (1025.5078125 KiB)",
           "compile: region here payload: at most 69648 bytes (68.015625 KiB)",
           "compile: region here payload: at most 1792 bytes (1.75 KiB)",
           "compile: region here payload: at most 6144 bytes (6 KiB)",
+          "check_statements: region here payload: at most 0 bytes (0 KiB)",
           "resource_library: region here payload: at most 547200 bytes (534.375 KiB)",
+          "closed_program: region here payload: at most 3773208 bytes (3684.7734375 KiB)",
+          "closed_program: region here payload: at most 2048 bytes (2 KiB)",
+          "exported_program: region here payload: at most 3736072 bytes (3648.5078125 KiB)",
           "scalar_logs: region here payload: at most 8741056 bytes (8536.1875 KiB)",
           "scalar_logs: region here payload: at most 16 bytes (0.015625 KiB)",
           "scalar_logs: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -419,6 +496,7 @@
           "fixed_predicate: region here payload: at most 2048 bytes (2 KiB)",
           "std/host::open: region here payload: at most 4096 bytes (4 KiB)",
           "resources::report: region here payload: at most 0 bytes (0 KiB)",
+          "check_default: region here payload: at most 16 bytes (0.015625 KiB)",
           "modules::load: region here payload: at most 48 bytes (0.046875 KiB)",
           "module_items: region here payload: at most 16 bytes (0.015625 KiB)",
           "module_names: region here payload: at most 2195480 bytes (2144.0234375 KiB)",
@@ -440,7 +518,7 @@
       {
         "title": "program",
         "lines": [
-          "version 0305cadb4769bb3ce164df556fa9dd4b",
+          "version ad87e6589489d9060953130597bc0edd",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -455,11 +533,11 @@
         ]
       }
     ],
-    "version": "0305cadb4769bb3ce164df556fa9dd4b",
+    "version": "ad87e6589489d9060953130597bc0edd",
     "target": "LinuxX86_64",
     "profile": "default",
-    "stack_bytes": 113696,
-    "pace_calls": 977840,
+    "stack_bytes": 3091680,
+    "pace_calls": 977846,
     "regions": [
       {
         "function": "main",
@@ -492,12 +570,12 @@
         "bytes": 24
       },
       {
-        "function": "math_value",
+        "function": "resources::math_value",
         "region": "here",
         "bytes": 8
       },
       {
-        "function": "joined",
+        "function": "resources::joined",
         "region": "here",
         "bytes": 8
       },
@@ -537,12 +615,12 @@
         "bytes": 8
       },
       {
-        "function": "parameter_type",
+        "function": "resources::parameter_type",
         "region": "here",
         "bytes": 8
       },
       {
-        "function": "parameter_type",
+        "function": "resources::parameter_type",
         "region": "here",
         "bytes": 16
       },
@@ -652,7 +730,7 @@
         "bytes": 0
       },
       {
-        "function": "semicolons",
+        "function": "resources::semicolons",
         "region": "here",
         "bytes": 16
       },
@@ -667,7 +745,7 @@
         "bytes": 8
       },
       {
-        "function": "text_length",
+        "function": "resources::text_length",
         "region": "here",
         "bytes": 8
       },
@@ -702,12 +780,12 @@
         "bytes": 8
       },
       {
-        "function": "between",
+        "function": "resources::between",
         "region": "here",
         "bytes": 16
       },
       {
-        "function": "global_value",
+        "function": "resources::global_value",
         "region": "here",
         "bytes": 0
       },
@@ -892,7 +970,7 @@
         "bytes": 8
       },
       {
-        "function": "locate",
+        "function": "resources::locate",
         "region": "here",
         "bytes": 24
       },
@@ -1113,6 +1191,11 @@
       },
       {
         "function": "checked_load",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "initialized_arrow",
         "region": "here",
         "bytes": 8
       },
@@ -1384,7 +1467,7 @@
       {
         "function": "lower",
         "region": "here",
-        "bytes": 1118352
+        "bytes": 1151120
       },
       {
         "function": "lower",
@@ -1468,6 +1551,11 @@
       },
       {
         "function": "runtime_route",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "property_removal",
         "region": "here",
         "bytes": 0
       },
@@ -1647,7 +1735,7 @@
         "bytes": 0
       },
       {
-        "function": "named",
+        "function": "modules::named",
         "region": "here",
         "bytes": 0
       },
@@ -1715,6 +1803,361 @@
         "function": "has_break",
         "region": "here",
         "bytes": 8
+      },
+      {
+        "function": "bounds_package",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "sorted_as_text",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "namespace_method",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "literal_key",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "arrange",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "run",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "run",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "run",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "run",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "run",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "run",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "run",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "run",
+        "region": "here",
+        "bytes": 32
+      },
+      {
+        "function": "run",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "run",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "run",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "run",
+        "region": "here",
+        "bytes": 32
+      },
+      {
+        "function": "run",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "run",
+        "region": "here",
+        "bytes": 32
+      },
+      {
+        "function": "run",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "run",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "missing_items",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "fold/program::parameter_type",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "write_function",
+        "region": "here",
+        "bytes": 32
+      },
+      {
+        "function": "fold/program::locate",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "collect_functions",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "undocumented",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "without_parentheses",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "list_contract",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "contract_line",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "fold/program::gap",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "listed",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "gap_pair",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "fold/program::statements",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "surrounded",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "rule",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "values",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "only_not",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "only",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "targets",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "last_kind",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "parameter_list",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "cases",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "template",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "remainder",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "fold/program::between",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "link_children",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "fold/program::documented",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "fold/program::named",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "lookup",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "declare",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "declare_variables",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "hoist",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "hoist_functions",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "hoist_cases",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "next_turn",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "literal",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "fold/program::text_length",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "fold/program::joined",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "arithmetic_result",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "table_element",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "pushed_in",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "exits",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "translate",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "translate",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "translate",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "translate",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "translate",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "translate",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "translate",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "translate",
+        "region": "here",
+        "bytes": 24
       },
       {
         "function": "typed_copy",
@@ -2292,7 +2735,7 @@
         "bytes": 48
       },
       {
-        "function": "outline",
+        "function": "lexer::outline",
         "region": "here",
         "bytes": 48
       },
@@ -2327,9 +2770,29 @@
         "bytes": 6144
       },
       {
+        "function": "check_statements",
+        "region": "here",
+        "bytes": 0
+      },
+      {
         "function": "resource_library",
         "region": "here",
         "bytes": 547200
+      },
+      {
+        "function": "closed_program",
+        "region": "here",
+        "bytes": 3773208
+      },
+      {
+        "function": "closed_program",
+        "region": "here",
+        "bytes": 2048
+      },
+      {
+        "function": "exported_program",
+        "region": "here",
+        "bytes": 3736072
       },
       {
         "function": "scalar_logs",
@@ -2445,6 +2908,11 @@
         "function": "resources::report",
         "region": "here",
         "bytes": 0
+      },
+      {
+        "function": "check_default",
+        "region": "here",
+        "bytes": 16
       },
       {
         "function": "modules::load",

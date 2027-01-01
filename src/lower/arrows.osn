@@ -1,0 +1,108 @@
+use numbers { peek }
+use syntax { node_start, same_key, subtree }
+use std/host { HostIO, pause }
+
+// Name, parameters, body, 17, 37, 24, 23: the first parameter directly
+// follows the name, as in a function declaration.
+// An expression body has the same block node as a return body, but its
+// only statement is the expression and its span does not start at '{'.
+fn arrow_value(s: []u8, tree: []u8, decl: u64, at: u64) -> bool {
+    decl >= 3 and decl < 4096 and at +% 2 == decl and peek(tree,decl * 16) == 37u8 and
+        peek(tree,at *% 16) == 32u8 and peek(s,node_start(tree,decl - 1)) != '{'
+}
+
+// The name of an arrow that a top-level const declares, plus one.
+// The body may hold only the statements and expressions listed here:
+// nested functions, this, allocation, loops and exceptions keep their
+// diagnostics. A body without a direct final return yields undefined.
+fn const_arrow(s: []u8, tree: []u8, decl: u64) -> u64 / {HostIO}
+where tree.len <= 65536 {
+    let n = tree.len / 16;
+    if decl < 3 or decl >= 4096 or decl + 2 >= n or peek(tree,decl * 16) != 37u8 or
+        peek(tree,(decl + 1) * 16) != 24u8 { return 0; }
+    let name_at = subtree(tree,decl + 1);
+    if name_at >= decl or peek(tree,name_at * 16) != 8u8 or subtree(tree,decl) != name_at + 1 or
+        not top_constant(s,tree,name_at,decl + 2) { return 0; }
+    let params = subtree(tree,decl - 1) -% 1;
+    if params >= decl or peek(tree,params * 16) != 19u8 or subtree(tree,params) != name_at + 1 { return 0; }
+    // The span of an async arrow starts before its parameters.
+    if node_start(tree,params) != node_start(tree,decl) { return 0; }
+    for j in params + 1..decl - 1 {
+        pause();
+        let k = peek(tree,j * 16);
+        if k != 2u8 and k != 3u8 and k != 5u8 and k != 8u8 and k != 9u8 and k != 10u8 and k != 11u8 and
+            k != 12u8 and k != 13u8 and k != 18u8 and k != 21u8 and k != 23u8 and k != 24u8 and
+            k != 25u8 and k != 26u8 and k != 27u8 and k != 28u8 and k != 29u8 and k != 31u8 and
+            k != 32u8 and k != 47u8 { return 0; }
+        // The walk keeps one binding per name for the whole body. It
+        // is exact only when a declaration precedes each use and stays
+        // visible until the end.
+        if k == 24u8 {
+            let local = subtree(tree,j);
+            for q in params + 1..decl - 1 {
+                pause();
+                if q < j and peek(tree,q * 16) == 2u8 and same_key(s,tree,q,local) or
+                    q > j and peek(tree,q * 16) == 18u8 and subtree(tree,q) <= local { return 0; }
+            }
+        }
+    }
+    name_at + 1
+}
+
+// A result must be a scalar or a command-line argument. Zero rejects
+// the body. A log or a call without a result produces undefined, which
+// keeps the tag of a call without a return statement.
+fn arrow_result(tag: u8) -> u8 {
+    if tag >= 1u8 and tag <= 4u8 { tag } else if tag == 20u8 or tag == 21u8 or tag == 71u8 { 21u8 } else { 0u8 }
+}
+
+// The declaration of an arrow with this name, or zero.
+fn named_arrow(s: []u8, tree: []u8, at: u64, arrows: []u64) -> u64 / {HostIO}
+where arrows.len == 4096 {
+    for j in 0..4096 {
+        if arrows[j] > 0 {
+            pause();
+            if same_key(s,tree,j,at) { return arrows[j]; }
+        }
+    }
+    0
+}
+
+// A function can name a const that follows it. The arrow exists only
+// if its declaration precedes the outermost active call.
+fn initialized_arrow(s: []u8, tree: []u8, at: u64, frame: u64, parents: []u64, bindings: []u64, arrows: []u64) -> u64 / {HostIO}
+where parents.len == 4096, bindings.len == 4096, arrows.len == 4096 {
+    let decl = named_arrow(s,tree,at,arrows);
+    let name_at = subtree(tree,decl +% 1);
+    if decl == 0 or name_at >= decl or name_at >= 4096 or bindings[name_at] != decl { return 0; }
+    let mut outer = frame;
+    for j in 0..4096 {
+        let call = outer;
+        if call < 4096 {
+            if parents[call] == 0 { return if decl +% 2 < call { decl } else { 0 }; }
+            outer = parents[call];
+        } else { return 0; }
+    }
+    0
+}
+
+// Inside a function body, a local with the name of an arrow must be
+// declared earlier, in a block that is still open. Otherwise the name
+// is in its temporal dead zone or denotes the arrow again.
+fn hidden_arrow(s: []u8, tree: []u8, at: u64, first: u64, end: u64, arrows: []u64) -> bool / {HostIO}
+where arrows.len == 4096 {
+    if at >= 4096 or end > 4096 { return true; }
+    if named_arrow(s,tree,at,arrows) == 0 { return false; }
+    for j in first..end {
+        pause();
+        if peek(tree,j * 16) == 8u8 and same_key(s,tree,j,at) {
+            if j > at { return true; }
+            for b in j + 1..at {
+                pause();
+                let k = peek(tree,b * 16);
+                if (k == 18u8 or k == 48u8 or k == 50u8) and subtree(tree,b) <= j { return true; }
+            }
+        }
+    }
+    false
+}

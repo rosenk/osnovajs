@@ -1,0 +1,206 @@
+use syntax { node_start, subtree }
+use std/host { HostIO, pause }
+
+// A scope is a chain of cells: name, value, next cell and a flag for a
+// constant. A closure keeps the first cell of its chain, so each call
+// and each turn of a loop has its own variables.
+fn lookup(g: []u64, name: u64) -> u64 / {HostIO} {
+    let mut c = at(g,ENV);
+    for j in 0..65536 {
+        pause();
+        if c == 0 { return 0; }
+        if at(g,c) == name { return c; }
+        c = at(g,c +% 2);
+    }
+    0
+}
+
+fn new_cell(mut g: []u64, name: u64, v: u64, constant: bool, node: u64) -> unit {
+    let c = at(g,CELLS);
+    if c +% 4 > CELL_END { let none = stop(mut g,CAPACITY,node); return; }
+    put(mut g,CELLS,c +% 4);
+    put(mut g,c,name);
+    put(mut g,c +% 1,v);
+    let env = at(g,ENV);
+    put(mut g,c +% 2,env);
+    put(mut g,c +% 3,if constant { 1 } else { 0 });
+    put(mut g,ENV,c);
+}
+
+// Cells from OUTER on belong to the enclosing scopes.
+fn declare(mut g: []u64, i: u64, constant: bool, outer: u64) -> unit / {HostIO} {
+    let name = at(g,NAME +% i);
+    let mut c = at(g,ENV);
+    for j in 0..4096 {
+        pause();
+        if c != outer and c != 0 {
+            if at(g,c) == name { let none = stop(mut g,UNSUPPORTED,i); return; }
+            c = at(g,c +% 2);
+        }
+    }
+    new_cell(mut g,name,ABSENT,constant,i);
+}
+
+fn declare_target(tree: []u8, mut g: []u64, target: u64, constant: bool, outer: u64) -> unit / {HostIO} {
+    for i in subtree(tree,target)..target +% 1 {
+        pause();
+        let k = kind(tree,i);
+        if k == 17u8 or k == 33u8 { let none = stop(mut g,UNSUPPORTED,i); return; }
+        if k == 8u8 { declare(mut g,i,constant,outer); }
+    }
+}
+
+fn declare_variables(t: []u8, tree: []u8, mut g: []u64, statement: u64, outer: u64) -> unit / {HostIO} {
+    let c = leading(t,tree,statement);
+    if c != 'l' and c != 'c' { let none = stop(mut g,UNSUPPORTED,statement); return; }
+    let mut d = first(g,statement);
+    for j in 0..256 {
+        pause();
+        if d < NONE { let target = first(g,d); declare_target(tree,mut g,target,c == 'c',outer); d = next(g,d); }
+    }
+    if d < NONE { let none = stop(mut g,CAPACITY,statement); }
+}
+
+fn exported(tree: []u8, g: []u64, statement: u64) -> u64 { if kind(tree,statement) == 40u8 { first(g,statement) } else { statement } }
+
+// Declare the names of a statement list before its first statement runs.
+// Functions are ready at once. Other names are absent until their
+// declaration.
+fn hoist(t: []u8, tree: []u8, mut g: []u64, list: u64, outer: u64) -> unit / {HostIO} {
+    let mut c = list;
+    for j in 0..NONE {
+        pause();
+        if c >= NONE { return hoist_functions(t,tree,mut g,list); }
+        let s = exported(tree,g,c);
+        let k = kind(tree,s);
+        if k == 23u8 { declare_variables(t,tree,mut g,s,outer); }
+        else if k == 33u8 and kind(tree,first(g,s)) == 8u8 { let name = first(g,s); declare(mut g,name,false,outer); }
+        else if k == 33u8 or k == 34u8 or k == 39u8 or s != c { let none = stop(mut g,UNSUPPORTED,s); }
+        c = next(g,c);
+    }
+}
+
+fn hoist_functions(t: []u8, tree: []u8, mut g: []u64, list: u64) -> unit / {HostIO} {
+    let mut c = list;
+    for j in 0..NONE {
+        pause();
+        if c >= NONE { return; }
+        let s = exported(tree,g,c);
+        if kind(tree,s) == 33u8 and not stopped(g) {
+            let f = closure(t,tree,mut g,s);
+            let name = at(g,NAME +% first(g,s));
+            let cell = lookup(g,name);
+            put(mut g,cell +% 1,f);
+        }
+        c = next(g,c);
+    }
+}
+
+// All cases of a switch share one scope.
+fn hoist_cases(t: []u8, tree: []u8, mut g: []u64, cases: u64, outer: u64) -> unit / {HostIO} {
+    let mut c = cases;
+    for j in 0..256 {
+        pause();
+        if c < NONE { let list = case_body(t,tree,g,c); hoist(t,tree,mut g,list,outer); c = next(g,c); }
+    }
+    if c < NONE { let none = stop(mut g,CAPACITY,c); }
+}
+
+fn is_default(t: []u8, tree: []u8, c: u64) -> bool { leading(t,tree,c) == 'd' }
+
+fn case_body(t: []u8, tree: []u8, g: []u64, c: u64) -> u64 { if is_default(t,tree,c) { first(g,c) } else { next(g,first(g,c)) } }
+
+fn parameters(tree: []u8, g: []u64, f: u64) -> u64 { let a = first(g,f); if kind(tree,a) == 19u8 { a } else { next(g,a) } }
+
+fn hoist_parameters(tree: []u8, mut g: []u64, f: u64, outer: u64) -> unit / {HostIO} {
+    let list = parameters(tree,g,f);
+    for i in subtree(tree,list)..list {
+        pause();
+        let k = kind(tree,i);
+        let p = kind(tree,parent(g,i));
+        if k == 17u8 { let none = stop(mut g,UNSUPPORTED,i); return; }
+        if k == 8u8 and (p == 22u8 or p == 69u8 or p == 44u8 or p == 46u8 or p == 68u8) { declare(mut g,i,false,outer); }
+    }
+}
+
+fn expression_body(t: []u8, tree: []u8, body: u64) -> bool { leading(t,tree,body) != '{' }
+
+// Generators and asynchronous functions have another form of call.
+fn closure(t: []u8, tree: []u8, mut g: []u64, f: u64) -> u64 / {HostIO} {
+    let list = parameters(tree,g,f);
+    let start = node_start(tree,f);
+    let head = node_start(tree,first(g,f));
+    let plain = start == node_start(tree,list) or kind(tree,f) == 33u8 and leading(t,tree,f) == 'f' and between(t,start +% 8,head) == 0;
+    if not plain { return stop(mut g,UNSUPPORTED,f); }
+    let h = reserve(mut g,3,f);
+    let env = at(g,ENV);
+    let this = at(g,THIS);
+    put(mut g,h,f);
+    put(mut g,h +% 1,env);
+    put(mut g,h +% 2,this);
+    let count = at(g,CLOSURES);
+    put(mut g,CLOSURES,count +% 1);
+    tagged(FUNCTION,h)
+}
+
+// A scope without new closures gives its cells back.
+fn leave_scope(mut g: []u64, env: u64, cells: u64, closures: u64) -> unit {
+    put(mut g,ENV,env);
+    if at(g,CLOSURES) == closures { put(mut g,CELLS,cells); }
+}
+
+// Each turn of a `for` statement has new variables with the old values.
+fn next_turn(mut g: []u64, outer: u64, node: u64) -> unit / {HostIO} {
+    let mut c = at(g,ENV);
+    put(mut g,ENV,outer);
+    for j in 0..256 {
+        pause();
+        if c != outer and c != 0 {
+            let name = at(g,c);
+            let v = at(g,c +% 1);
+            let constant = at(g,c +% 3) == 1;
+            new_cell(mut g,name,v,constant,node);
+            c = at(g,c +% 2);
+        }
+    }
+}
+
+fn read_name(mut g: []u64, i: u64) -> u64 / {HostIO} {
+    let c = lookup(g,at(g,NAME +% i));
+    let v = if c == 0 { fact(g,i) } else { at(g,c +% 1) };
+    if c == 0 and (v == ABSENT or v == tagged(BUILTIN,ARGUMENTS)) { return stop(mut g,UNSUPPORTED,i); }
+    if v == ABSENT { return stop(mut g,REFERENCE,i); }
+    v
+}
+
+fn write_name(mut g: []u64, i: u64, v: u64) -> unit / {HostIO} {
+    let c = lookup(g,at(g,NAME +% i));
+    if c == 0 { let none = stop(mut g,UNSUPPORTED,i); return; }
+    if at(g,c +% 1) == ABSENT { let none = stop(mut g,REFERENCE,i); return; }
+    if at(g,c +% 3) == 1 { let none = stop(mut g,TYPE,i); return; }
+    put(mut g,c +% 1,v);
+}
+
+// A duplicate name is an error even when its scope never runs.
+fn check_scopes(t: []u8, tree: []u8, mut g: []u64) -> unit / {HostIO} {
+    for i in 0..tree.len / 16 {
+        pause();
+        let k = kind(tree,i);
+        let cells = at(g,CELLS);
+        let heap = at(g,HEAP);
+        let p = parent(g,i);
+        if k == 17u8 {
+            hoist_parameters(tree,mut g,p,0);
+            if not expression_body(t,tree,i) { let list = first(g,i); hoist(t,tree,mut g,list,0); }
+        } else if k == 18u8 and kind(tree,p) == 61u8 {
+            let e = first(g,p);
+            if e != i { declare_target(tree,mut g,e,false,0); }
+            let list = first(g,i);
+            hoist(t,tree,mut g,list,0);
+        } else if k == 1u8 or k == 18u8 { let list = first(g,i); hoist(t,tree,mut g,list,0); }
+        else if k == 58u8 { let list = next(g,first(g,i)); hoist_cases(t,tree,mut g,list,0); }
+        put(mut g,ENV,0);
+        put(mut g,CELLS,cells);
+        put(mut g,HEAP,heap);
+    }
+}

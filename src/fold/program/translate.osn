@@ -1,0 +1,960 @@
+use numbers { peek }
+use syntax { node_end, node_start, spelling, subtree }
+use std/host { HostIO, pause }
+
+const AS_VALUE:u64 = 0;
+const AS_LIST:u64 = 1;
+const AS_STATEMENT:u64 = 2;
+const AS_CHOICE:u64 = 3;
+const AS_LOOP:u64 = 4;
+const AS_ASSIGNMENT:u64 = 5;
+const AS_REST:u64 = 6;
+
+// Each function has four words: its node, the types of its results, one
+// when it can run forever, and the first word of its parameter types.
+fn function_word(g: []u64, j: u64, field: u64) -> u64 { at(g,at(g,FUNCTIONS) +% j *% 4 +% field) }
+
+fn function_named(tree: []u8, g: []u64, callee: u64) -> u64 / {HostIO} {
+    if kind(tree,callee) != 2u8 or slot_of(g,callee) < NONE { return NONE; }
+    for j in 0..at(g,COUNT) { pause(); if at(g,NAME +% first(g,function_word(g,j,0))) == at(g,NAME +% callee) { return j; } }
+    NONE
+}
+
+fn number_type(t: u64) -> bool { t == WHOLE or t == REAL }
+
+// The bits of a result type: 1 a number, 2 a truth value, 4 nothing, 8 a
+// new list of numbers.
+fn result_bit(t: u64) -> u64 { if number_type(t) { 1 } else if t == TRUTH { 2 } else if t == NOTHING { 4 } else if t == REALS { 8 } else { 16 } }
+
+fn local_name(tree: []u8, g: []u64, i: u64) -> bool / {HostIO} {
+    let f = function_word(g,at(g,CURRENT),0);
+    for j in subtree(tree,f)..f { pause(); if kind(tree,j) == 8u8 and at(g,NAME +% j) == at(g,NAME +% i) and parent(g,j) != f { return true; } }
+    false
+}
+
+// A name without a slot is a constant that the module computed once.
+fn constant_value(tree: []u8, mut g: []u64, i: u64) -> u64 / {HostIO} {
+    if local_name(tree,g,i) { return fail(mut g); }
+    let c = lookup(g,at(g,NAME +% i));
+    let v = if c == 0 { fact(g,i) } else { at(g,c +% 1) };
+    if v == ABSENT { return fail(mut g); }
+    if is_number(v) { return operand(mut g,REAL,true,v); }
+    if v == TRUE or v == FALSE { return truth(mut g,v == TRUE); }
+    if v == UNDEFINED { return operand(mut g,NOTHING,true,0); }
+    if sort_of(v) == ARRAY { operand(mut g,TABLE,true,v) } else { fail(mut g) }
+}
+
+fn name_value(tree: []u8, mut buf: []u8, mut g: []u64, i: u64) -> u64 / {HostIO} {
+    let j = slot_of(g,i);
+    if j >= NONE { return constant_value(tree,mut g,i); }
+    let t = slot(g,j,TYPE_OF);
+    if t == PENDING { return fail(mut g); }
+    if slot(g,j,SAME) != 0 { return slot(g,j,SAME); }
+    let place = slot(g,j,PLACE);
+    let o = if slot(g,j,CELLED) == 1 { read_cell(mut buf,mut g,place,t,node_start(tree,i)) } else { operand(mut g,t,false,place) };
+    put(mut g,o +% SLOT,j +% 1);
+    if t == WHOLE and has(g,j,BOUNDED) { let most = u64(float(slot(g,j,UPPER))); put(mut g,o +% LARGEST,most); }
+    o
+}
+
+// Keep the low 32 bits of the integer part and apply a mask below 2^31.
+fn masked(mut buf: []u8, mut g: []u64, x: u64, mask: u64, site: u64) -> u64 {
+    let o = to_real(mut buf,mut g,x,site);
+    let bits = float_operation(mut buf,mut g,2u8,false,o,WHOLE,site);
+    let n52 = whole(mut g,52);
+    let high = apply(mut buf,mut g,SHIFT_RIGHT,bits,n52,WHOLE,site);
+    let n2047 = whole(mut g,2047);
+    let e = apply(mut buf,mut g,AND,high,n2047,WHOLE,site);
+    let fraction = whole(mut g,4503599627370495);
+    let low = apply(mut buf,mut g,AND,bits,fraction,WHOLE,site);
+    let leading_bit = whole(mut g,4503599627370496);
+    let m = apply(mut buf,mut g,OR,low,leading_bit,WHOLE,site);
+    let n1075 = whole(mut g,1075);
+    let n63 = whole(mut g,63);
+    let down = apply(mut buf,mut g,SUBTRACT_WRAP,n1075,e,WHOLE,site);
+    let down_by = apply(mut buf,mut g,AND,down,n63,WHOLE,site);
+    let right = apply(mut buf,mut g,SHIFT_RIGHT,m,down_by,WHOLE,site);
+    let up = apply(mut buf,mut g,SUBTRACT_WRAP,e,n1075,WHOLE,site);
+    let up_by = apply(mut buf,mut g,AND,up,n63,WHOLE,site);
+    let left = apply(mut buf,mut g,SHIFT_LEFT,m,up_by,WHOLE,site);
+    let n1023 = whole(mut g,1023);
+    let n1107 = whole(mut g,1107);
+    let none = whole(mut g,0);
+    let is_down = apply(mut buf,mut g,LESS,e,n1075,TRUTH,site);
+    let is_small = apply(mut buf,mut g,LESS,e,n1023,TRUTH,site);
+    let is_known = apply(mut buf,mut g,LESS,e,n1107,TRUTH,site);
+    let shifted = choose(mut buf,mut g,is_down,right,left,site);
+    let not_small = choose(mut buf,mut g,is_small,none,shifted,site);
+    let size = choose(mut buf,mut g,is_known,not_small,none,site);
+    let zero = real(mut g,0.0);
+    let is_negative = apply(mut buf,mut g,LESS,o,zero,TRUTH,site);
+    let other = apply(mut buf,mut g,SUBTRACT_WRAP,none,size,WHOLE,site);
+    let word = choose(mut buf,mut g,is_negative,other,size,site);
+    let limit = whole(mut g,mask);
+    let answer = apply(mut buf,mut g,AND,word,limit,WHOLE,site);
+    put(mut g,answer +% LARGEST,mask);
+    answer
+}
+
+fn magnitude_of(mut buf: []u8, mut g: []u64, o: u64, site: u64) -> u64 {
+    let bits = float_operation(mut buf,mut g,2u8,false,o,WHOLE,site);
+    let mask = whole(mut g,9223372036854775807);
+    let positive = apply(mut buf,mut g,AND,bits,mask,WHOLE,site);
+    float_operation(mut buf,mut g,3u8,false,positive,REAL,site)
+}
+
+// Every number from 2^52 on is an integer, except infinity.
+fn is_integer(mut buf: []u8, mut g: []u64, o: u64, site: u64) -> u64 {
+    let a = magnitude_of(mut buf,mut g,o,site);
+    let edge = real(mut g,4503599627370496.0);
+    let end = operand(mut g,REAL,true,9218868437227405312);
+    let big = apply(mut buf,mut g,AT_MOST,edge,a,TRUTH,site);
+    let bounded = apply(mut buf,mut g,LESS,a,end,TRUTH,site);
+    let n = to_whole(mut buf,mut g,a,site);
+    let back = to_real(mut buf,mut g,n,site);
+    let same_number = apply(mut buf,mut g,EQUAL,back,a,TRUTH,site);
+    choose(mut buf,mut g,big,bounded,same_number,site)
+}
+
+// A number used as a condition is false for zero and NaN.
+fn condition(mut buf: []u8, mut g: []u64, o: u64, site: u64) -> u64 {
+    let t = at(g,o);
+    if t == TRUTH { return o; }
+    if not number_type(t) { return fail(mut g); }
+    let x = to_real(mut buf,mut g,o,site);
+    let zero = real(mut g,0.0);
+    let above = apply(mut buf,mut g,LESS,zero,x,TRUTH,site);
+    let below = apply(mut buf,mut g,LESS,x,zero,TRUTH,site);
+    choose(mut buf,mut g,above,above,below,site)
+}
+
+// A literal can take the type of a whole operand in a comparison. Then
+// Osnova sees the relation between a length and an index.
+fn as_whole(mut g: []u64, o: u64, other: u64) -> u64 {
+    let x = float(at(g,o +% DATA));
+    if at(g,other) == WHOLE and at(g,o) == REAL and at(g,o +% LITERAL) == 1 and integral(x) and x >= 0.0 and x <= 9007199254740992.0 { whole(mut g,u64(x)) } else { o }
+}
+
+fn arithmetic_result(mut buf: []u8, mut g: []u64, op: u64, a: u64, b: u64, site: u64) -> u64 {
+    let ta = at(g,a);
+    let tb = at(g,b);
+    let equality = op == 4013373 or op == 2178365;
+    if ta == TRUTH and tb == TRUTH and equality {
+        let equal = apply(mut buf,mut g,EQUAL,a,b,TRUTH,site);
+        return if op == 4013373 { equal } else { negated(mut buf,mut g,equal,site) };
+    }
+    if not number_type(ta) or not number_type(tb) { return fail(mut g); }
+    if op == 38 {
+        let x = float(at(g,b +% DATA));
+        if at(g,b +% LITERAL) == 0 or tb != REAL or not integral(x) or x < 0.0 or x > 2147483647.0 { return fail(mut g); }
+        return masked(mut buf,mut g,a,u64(x),site);
+    }
+    if equality or op == 60 or op == 62 or op == 15421 or op == 15933 {
+        let mut x = as_whole(mut g,a,b);
+        let mut y = as_whole(mut g,b,a);
+        if at(g,x) != at(g,y) { x = to_real(mut buf,mut g,x,site); y = to_real(mut buf,mut g,y,site); }
+        if op == 62 or op == 15933 { let z = x; x = y; y = z; }
+        let code = if equality { EQUAL } else if op == 60 or op == 62 { LESS } else { AT_MOST };
+        let answer = apply(mut buf,mut g,code,x,y,TRUTH,site);
+        return if op == 2178365 { negated(mut buf,mut g,answer,site) } else { answer };
+    }
+    if op != 43 and op != 45 and op != 42 and op != 47 { return fail(mut g); }
+    let x = to_real(mut buf,mut g,a,site);
+    let y = to_real(mut buf,mut g,b,site);
+    apply(mut buf,mut g,if op == 43 { ADD } else if op == 45 { SUBTRACT } else if op == 42 { MULTIPLY } else { DIVIDE },x,y,REAL,site)
+}
+
+// A table of constants is a text with the bytes of its elements.
+fn table_element(mut buf: []u8, mut g: []u64, list: u64, i: u64, site: u64) -> u64 / {HostIO} {
+    let v = at(g,list +% DATA);
+    let n = count_of(g,v);
+    let single = at(g,payload(v)) == F32;
+    let size = if single { 4 } else { 8 };
+    if n > 4096 { return fail(mut g); }
+    for j in 0..n { pause(); if not is_number(item(g,v,j)) { return fail(mut g); } }
+    let bytes = bind(mut buf,mut g,NONE,site);
+    write(mut buf,mut g,8u8);
+    write_word(mut buf,mut g,n *% size);
+    for j in 0..n {
+        pause();
+        let x = item(g,v,j);
+        let bits = if single { u64(f32(float(x)).bits()) } else { x };
+        for p in 0..size { write(mut buf,mut g,u8(bits >> p * 8 & 255)); }
+    }
+    write_place(mut buf,mut g,site);
+    let scale = whole(mut g,size);
+    let base = apply(mut buf,mut g,MULTIPLY,i,scale,WHOLE,site);
+    let mut word = whole(mut g,0);
+    for p in 0..size {
+        pause();
+        let offset = whole(mut g,p);
+        let place_of = apply(mut buf,mut g,ADD,base,offset,WHOLE,site);
+        let byte_of = element_of(mut buf,mut g,bytes,place_of,WHOLE,site);
+        let wide = widened(mut buf,mut g,byte_of,site);
+        let shift = whole(mut g,p *% 8);
+        let moved = apply(mut buf,mut g,SHIFT_LEFT,wide,shift,WHOLE,site);
+        word = apply(mut buf,mut g,OR,word,moved,WHOLE,site);
+    }
+    if not single { return float_operation(mut buf,mut g,3u8,false,word,REAL,site); }
+    let low_bits = whole(mut g,4294967295);
+    let low = apply(mut buf,mut g,AND,word,low_bits,WHOLE,site);
+    let half = narrowed(mut buf,mut g,low,site);
+    let x = float_operation(mut buf,mut g,3u8,true,half,REAL,site);
+    float_operation(mut buf,mut g,0u8,false,x,REAL,site)
+}
+
+fn widened(mut buf: []u8, mut g: []u64, o: u64, site: u64) -> u64 { converted(mut buf,mut g,o,64u8,site) }
+
+fn narrowed(mut buf: []u8, mut g: []u64, o: u64, site: u64) -> u64 { converted(mut buf,mut g,o,32u8,site) }
+
+fn converted(mut buf: []u8, mut g: []u64, o: u64, bits: u8, site: u64) -> u64 {
+    let v = bind(mut buf,mut g,NONE,site);
+    write(mut buf,mut g,4u8);
+    write_atom(mut buf,mut g,o);
+    write(mut buf,mut g,bits);
+    write_zeros(mut buf,mut g,2);
+    write_place(mut buf,mut g,site);
+    operand(mut g,WHOLE,false,v)
+}
+
+// Read an element. With complete facts about the index, the access has a
+// test that always succeeds. Without them, Osnova sees the access alone
+// and reports that it can be outside the list.
+fn element(tree: []u8, mut buf: []u8, mut g: []u64, list: u64, i: u64, node: u64) -> u64 / {HostIO} {
+    let t = at(g,list);
+    let site = node_start(tree,node);
+    if not number_type(at(g,i)) or t != REALS and t != SINGLES and t != TABLE { return fail(mut g); }
+    let j = at(g,i +% SLOT) -% 1;
+    let size = if t == TABLE { count_of(g,at(g,list +% DATA)) } else { 0 };
+    let exact = float(at(g,i +% DATA));
+    let constant = at(g,i) == REAL and at(g,i +% LITERAL) == 1 and integral(exact) and exact >= 0.0 and exact < 9007199254740992.0;
+    let index = if constant { whole(mut g,u64(exact)) } else { to_whole(mut buf,mut g,i,site) };
+    let sure = at(g,i) == REAL and not constant and j < SLOT_LIMIT and has(g,j,INTEGER | NOT_NEGATIVE);
+    let below = slot(g,j,BELOW) != 0 and slot(g,j,BELOW) == at(g,list +% SLOT);
+    let small = has(g,j,BOUNDED) and float(slot(g,j,UPPER)) < f64(size);
+    let place = at(g,list +% DATA);
+    if t == TABLE and (constant and exact < f64(size) or at(g,i) == WHOLE and at(g,i +% LARGEST) < size) { return table_element(mut buf,mut g,list,index,site); }
+    if t != TABLE and not (sure and below) { return list_element(mut buf,mut g,t,place,index,site); }
+    if t == TABLE and not (sure and small) {
+        // Osnova checks this access to a text with one byte per element.
+        if size > 4096 { return fail(mut g); }
+        let bytes = bind(mut buf,mut g,NONE,site);
+        write(mut buf,mut g,8u8);
+        write_word(mut buf,mut g,size);
+        for p in 0..size { pause(); write(mut buf,mut g,0u8); }
+        write_place(mut buf,mut g,site);
+        let probe = element_of(mut buf,mut g,bytes,index,WHOLE,site);
+    }
+    let length = if t == TABLE { whole(mut g,size) } else { length_of(mut buf,mut g,place,site) };
+    let inside = apply(mut buf,mut g,LESS,index,length,TRUTH,site);
+    let v = bind(mut buf,mut g,NONE,site);
+    write(mut buf,mut g,2u8);
+    write_atom(mut buf,mut g,inside);
+    let mark = at(g,CLOSERS);
+    let y = if t == TABLE { table_element(mut buf,mut g,list,index,site) } else { list_element(mut buf,mut g,t,place,index,site) };
+    write_value(mut buf,mut g,y,site);
+    close_to(mut buf,mut g,mark);
+    let zero = real(mut g,0.0);
+    write_value(mut buf,mut g,zero,site);
+    write_place(mut buf,mut g,site);
+    operand(mut g,REAL,false,v)
+}
+
+fn list_element(mut buf: []u8, mut g: []u64, t: u64, place: u64, index: u64, site: u64) -> u64 {
+    let x = element_of(mut buf,mut g,place,index,REAL,site);
+    if t == SINGLES { float_operation(mut buf,mut g,0u8,false,x,REAL,site) } else { x }
+}
+
+fn member_value(t: []u8, tree: []u8, mut buf: []u8, mut g: []u64, i: u64) -> u64 / {HostIO} {
+    let object = first(g,i);
+    let key = next(g,object);
+    let list = list_length(t,tree,g,i);
+    if list < NONE {
+        let o = length_of(mut buf,mut g,slot(g,list,PLACE),node_start(tree,i));
+        return o;
+    }
+    if kind(tree,object) != 2u8 or slot_of(g,object) < NONE { return fail(mut g); }
+    if global(tree,g,object) == tagged(BUILTIN,MATH) and fact(g,key) == PI { return operand(mut g,REAL,true,4614256656552045848); }
+    let v = constant_value(tree,mut g,object);
+    if at(g,v) != TABLE or not named(t,tree,key,"length") { return fail(mut g); }
+    let n = count_of(g,at(g,v +% DATA));
+    whole(mut g,n)
+}
+
+fn math_value(mut buf: []u8, mut g: []u64, code: u64, o: u64, site: u64) -> u64 {
+    let x = to_real(mut buf,mut g,o,site);
+    if code == SQRT { return float_operation(mut buf,mut g,1u8,false,x,REAL,site); }
+    if code == ABS { return magnitude_of(mut buf,mut g,x,site); }
+    if code != FLOOR and code != CEIL and code != TRUNC { return fail(mut g); }
+    // Numbers from 2^52 on have no fraction. Smaller ones keep their sign.
+    let a = magnitude_of(mut buf,mut g,x,site);
+    let edge = real(mut g,4503599627370496.0);
+    let small = apply(mut buf,mut g,LESS,a,edge,TRUTH,site);
+    let n = to_whole(mut buf,mut g,a,site);
+    let back = to_real(mut buf,mut g,n,site);
+    let back_bits = float_operation(mut buf,mut g,2u8,false,back,WHOLE,site);
+    let bits = float_operation(mut buf,mut g,2u8,false,x,WHOLE,site);
+    let top = whole(mut g,9223372036854775808);
+    let sign = apply(mut buf,mut g,AND,bits,top,WHOLE,site);
+    let joined_bits = apply(mut buf,mut g,OR,back_bits,sign,WHOLE,site);
+    let short = float_operation(mut buf,mut g,3u8,false,joined_bits,REAL,site);
+    let whole_part = choose(mut buf,mut g,small,short,x,site);
+    if code == TRUNC { return whole_part; }
+    let past = if code == FLOOR { apply(mut buf,mut g,LESS,x,whole_part,TRUTH,site) } else { apply(mut buf,mut g,LESS,whole_part,x,TRUTH,site) };
+    let one = real(mut g,1.0);
+    let moved = apply(mut buf,mut g,if code == FLOOR { SUBTRACT } else { ADD },whole_part,one,REAL,site);
+    choose(mut buf,mut g,past,moved,whole_part,site)
+}
+
+// NaN wins. Equal numbers differ at most in the sign of zero.
+fn extreme_value(mut buf: []u8, mut g: []u64, a: u64, b: u64, largest: bool, site: u64) -> u64 {
+    let first_bits = float_operation(mut buf,mut g,2u8,false,a,WHOLE,site);
+    let second_bits = float_operation(mut buf,mut g,2u8,false,b,WHOLE,site);
+    let bits = apply(mut buf,mut g,if largest { AND } else { OR },first_bits,second_bits,WHOLE,site);
+    let equal = float_operation(mut buf,mut g,3u8,false,bits,REAL,site);
+    let below = apply(mut buf,mut g,LESS,a,b,TRUTH,site);
+    let above = apply(mut buf,mut g,LESS,b,a,TRUTH,site);
+    let low = if largest { b } else { a };
+    let high = if largest { a } else { b };
+    let more = choose(mut buf,mut g,above,high,equal,site);
+    let answer = choose(mut buf,mut g,below,low,more,site);
+    let second_known = apply(mut buf,mut g,EQUAL,b,b,TRUTH,site);
+    let checked = choose(mut buf,mut g,second_known,answer,b,site);
+    let first_known = apply(mut buf,mut g,EQUAL,a,a,TRUTH,site);
+    choose(mut buf,mut g,first_known,checked,a,site)
+}
+
+// An upper bound of a number that is not NaN, or NaN.
+fn bound_of(g: []u64, o: u64) -> f64 {
+    let j = at(g,o +% SLOT) -% 1;
+    if at(g,o) == WHOLE and at(g,o +% LARGEST) <= 9007199254740992 { return f64(at(g,o +% LARGEST)); }
+    if j < SLOT_LIMIT and has(g,j,BOUNDED) { return float(slot(g,j,UPPER)); }
+    if at(g,o) == REAL { float(at(g,o +% BOUND)) } else { f64::from_bits(NOT_A_NUMBER) }
+}
+
+// Count the turns of `for (let i = 0; i < limit; i++)`.
+fn turns_below(mut buf: []u8, mut g: []u64, limit: u64, largest: u64, site: u64) -> u64 {
+    let zero = real(mut g,0.0);
+    let positive = apply(mut buf,mut g,LESS,zero,limit,TRUTH,site);
+    let size = choose(mut buf,mut g,positive,limit,zero,site);
+    let n = to_whole(mut buf,mut g,size,site);
+    let back = to_real(mut buf,mut g,n,site);
+    let partial = apply(mut buf,mut g,LESS,back,size,TRUTH,site);
+    let one = whole(mut g,1);
+    let above = apply(mut buf,mut g,ADD_WRAP,n,one,WHOLE,site);
+    let turns = choose(mut buf,mut g,partial,above,n,site);
+    if largest > 4294967296 { return turns; }
+    let most = whole(mut g,largest);
+    let fits = apply(mut buf,mut g,AT_MOST,turns,most,TRUTH,site);
+    let answer = choose(mut buf,mut g,fits,turns,most,site);
+    put(mut g,answer +% LARGEST,largest);
+    answer
+}
+
+fn contains(tree: []u8, i: u64, k: u8, other: u8) -> bool / {HostIO} {
+    for j in subtree(tree,i)..i { pause(); if kind(tree,j) == k or kind(tree,j) == other { return true; } }
+    false
+}
+
+// The counter starts at zero and grows by one, and the body keeps it.
+fn is_counted(tree: []u8, g: []u64, node: u64) -> bool / {HostIO} {
+    let head = first(g,node);
+    let test = next(g,head);
+    let update = next(g,test);
+    let body = next(g,update);
+    let declarator = first(g,head);
+    let name = first(g,declarator);
+    let changed = first(g,update);
+    let limit = next(g,first(g,test));
+    if kind(tree,node) != 48u8 or kind(tree,head) != 23u8 or next(g,declarator) < NONE or kind(tree,name) != 8u8 { return false; }
+    if literal_number(tree,g,next(g,name)).bits() != 0 or kind(tree,test) != 26u8 or fact(g,test) != 60 { return false; }
+    let same_name = at(g,NAME +% first(g,test)) == at(g,NAME +% name) and at(g,NAME +% changed) == at(g,NAME +% name);
+    if kind(tree,first(g,test)) != 2u8 or kind(tree,changed) != 2u8 or not same_name { return false; }
+    let grows = kind(tree,update) == 30u8 and fact(g,update) == 43 or kind(tree,update) == 27u8 and fact(g,update) == 11069 and literal_number(tree,g,next(g,changed)) == 1.0;
+    grows and not is_assigned(tree,g,name,body) and not is_assigned(tree,g,name,limit)
+}
+
+// Find the only `list.push(x)` in a body. It must run in every turn.
+fn pushed_in(t: []u8, tree: []u8, g: []u64, body: u64) -> u64 / {HostIO} {
+    for i in subtree(tree,body)..body {
+        pause();
+        let callee = first(g,i);
+        let object = first(g,callee);
+        if kind(tree,i) == 12u8 and kind(tree,callee) == 21u8 and fact(g,next(g,object)) == PUSH and kind(tree,object) == 2u8 {
+            let j = slot_of(g,object);
+            let statement = parent(g,i);
+            let regular = statement == body or kind(tree,body) == 18u8 and parent(g,statement) == body;
+            let mut uses = 0;
+            for p in subtree(tree,body)..body { pause(); if kind(tree,p) == 2u8 and at(g,NAME +% p) == at(g,NAME +% object) { uses = uses +% 1; } }
+            let argument_node = next(g,callee);
+            if j < NONE and slot(g,j,TYPE_OF) == PENDING and regular and uses == 1 and next(g,argument_node) >= NONE and kind(tree,argument_node) != 63u8 { return i; }
+        }
+    }
+    NONE
+}
+
+// 1 when a statement always returns, 2 when only some paths return.
+fn exits(tree: []u8, mut g: []u64) -> unit / {HostIO} {
+    let table = at(g,EXITS);
+    for i in 0..tree.len / 16 {
+        pause();
+        let k = kind(tree,i);
+        let mut any = 0;
+        let mut all = 0;
+        let mut c = first(g,i);
+        for j in 0..NONE {
+            pause();
+            if c < NONE { let x = at(g,table +% c); if x != 0 { any = 2; } if x == 1 { all = all +% 1; } c = next(g,c); }
+        }
+        let both = k == 47u8 and next(g,next(g,first(g,i))) < NONE and all == 2;
+        put(mut g,table +% i,if k == 25u8 or k == 18u8 and all > 0 or both { 1 } else if k == 33u8 or k == 37u8 or k == 17u8 { 0 } else { any });
+    }
+}
+
+fn exit_of(g: []u64, i: u64) -> u64 { if i < NONE { at(g,at(g,EXITS) +% i) } else { 0 } }
+
+// Add facts about a value that a name receives.
+fn learn_value(mut g: []u64, j: u64, o: u64) -> unit {
+    let t = at(g,o);
+    let x = float(at(g,o +% DATA));
+    if t == REAL and at(g,o +% LITERAL) == 1 {
+        at_most(mut g,j,x);
+        if x >= 0.0 { assume(mut g,j,NOT_NEGATIVE); }
+        if integral(x) { assume(mut g,j,INTEGER); }
+    }
+    else if t == REAL { at_most(mut g,j,float(at(g,o +% BOUND))); }
+    let source = at(g,o +% SLOT) -% 1;
+    if source < SLOT_LIMIT and source != j {
+        let flags = slot(g,source,FLAGS);
+        let upper = slot(g,source,UPPER);
+        let below = slot(g,source,BELOW);
+        change(mut g,j,FLAGS,flags);
+        change(mut g,j,UPPER,upper);
+        change(mut g,j,BELOW,below);
+    }
+}
+
+fn start_result(mut buf: []u8, mut g: []u64, o: u64, site: u64) -> unit {
+    let results = function_word(g,at(g,CURRENT),1);
+    let bit = result_bit(at(g,o));
+    let old = at(g,RESULTS);
+    put(mut g,RESULTS,old | bit);
+    if at(g,PASS) == 2 and results & 4 != 0 and results != 4 {
+        // Some(value) or None of the enum Option.
+        write(mut buf,mut g,28u8);
+        write_word(mut buf,mut g,0);
+        write_word(mut buf,mut g,if bit == 4 { 0 } else { 1 });
+        write_word(mut buf,mut g,1);
+        write(mut buf,mut g,0u8);
+        write_result_type(mut buf,mut g,results & 3);
+        write_word(mut buf,mut g,if bit == 4 { 0 } else { 1 });
+        if bit != 4 { write_atom(mut buf,mut g,o); }
+        write_place(mut buf,mut g,site);
+    } else { write_value(mut buf,mut g,o,site); }
+}
+
+fn write_result_type(mut buf: []u8, mut g: []u64, bits: u64) -> unit {
+    if bits == 1 { write(mut buf,mut g,3u8); write(mut buf,mut g,1u8); }
+    else if bits == 2 { write(mut buf,mut g,1u8); }
+    else { write(mut buf,mut g,0u8); }
+}
+
+// Write the start of a loop. An open loop continues while its state is
+// true. A counted loop has a counter below TO.
+fn open_loop(mut buf: []u8, mut g: []u64, counter: u64, to: u64, open: bool, site: u64) -> u64 {
+    let v = bind(mut buf,mut g,NONE,site);
+    let i = fresh(mut g,counter);
+    let state = fresh(mut g,NONE);
+    let after = fresh(mut g,NONE);
+    let from = whole(mut g,0);
+    let start = if open { truth(mut g,true) } else { operand(mut g,NOTHING,true,0) };
+    write(mut buf,mut g,38u8);
+    write_int(mut buf,mut g,i);
+    write_atom(mut buf,mut g,from);
+    write_atom(mut buf,mut g,to);
+    write_int(mut buf,mut g,state);
+    write_atom(mut buf,mut g,start);
+    write_int(mut buf,mut g,after);
+    write_word(mut buf,mut g,0);
+    write(mut buf,mut g,if open { 1u8 } else { 0u8 });
+    write(mut buf,mut g,0u8);
+    i
+}
+
+// Translate one node. A value gives an operand. A statement gives one
+// when it ends the function, and then the rest of its list never runs.
+fn translate(t: []u8, tree: []u8, mut buf: []u8, mut g: []u64, op: u64, node: u64, fuel: u64) -> u64 / {HostIO}
+where fuel <= WALK_DEPTH decreases fuel {
+    pause();
+    if fuel == 0 or node >= NONE or at(g,FAILED) != 0 { return fail(mut g); }
+    let k = kind(tree,node);
+    let a = first(g,node);
+    let b = next(g,a);
+    let c = next(g,b);
+    let site = node_start(tree,node);
+    if op == AS_LIST {
+        let mut s = node;
+        let mut ended = 0;
+        let count = at(g,SLOT_COUNT);
+        for block in 0..64 {
+            pause();
+            if s < NONE and ended == 0 {
+                for j in 0..64 {
+                    pause();
+                    if s < NONE and ended == 0 {
+                        let after = next(g,s);
+                        let outer = at(g,REST);
+                        if kind(tree,s) == 47u8 {
+                            let frame = reserve(mut g,3,0);
+                            put(mut g,frame,after);
+                            put(mut g,frame +% 1,outer);
+                            let slots = at(g,SLOT_COUNT);
+                            put(mut g,frame +% 2,slots);
+                            put(mut g,REST,frame);
+                        }
+                        ended = translate(t,tree,mut buf,mut g,AS_STATEMENT,s,fuel - 1);
+                        pause();
+                        put(mut g,REST,outer);
+                        s = after;
+                    }
+                }
+            }
+        }
+        put(mut g,SLOT_COUNT,count);
+        return ended;
+    }
+    if op == AS_REST {
+        // NODE counts the frames. Each frame has the next statement, the
+        // enclosing frame and the number of its slots.
+        let frame = at(g,REST);
+        if frame == 0 { let none = operand(mut g,NOTHING,true,0); start_result(mut buf,mut g,none,node_start(tree,function_word(g,at(g,CURRENT),0))); return 1; }
+        let slots = at(g,frame +% 2);
+        let outer = at(g,frame +% 1);
+        put(mut g,SLOT_COUNT,slots);
+        put(mut g,REST,outer);
+        let list = at(g,frame);
+        let ended = if list < NONE { translate(t,tree,mut buf,mut g,AS_LIST,list,fuel - 1) } else { 0 };
+        pause();
+        if ended == 0 { let last = translate(t,tree,mut buf,mut g,AS_REST,0,fuel - 1); pause(); }
+        put(mut g,REST,frame);
+        return 1;
+    }
+    if op == AS_ASSIGNMENT {
+        let j = slot_of(g,a);
+        if kind(tree,a) != 2u8 or j >= NONE or slot(g,j,CELLED) != 1 { return fail(mut g); }
+        let place = slot(g,j,PLACE);
+        let code = if k == 30u8 { if fact(g,node) == 43 { 43 } else { 45 } } else { base_operator(fact(g,node)) };
+        let old = if code == 0 { 0 } else { name_value(tree,mut buf,mut g,a) };
+        let step = if k == 30u8 { real(mut g,1.0) } else { translate(t,tree,mut buf,mut g,AS_VALUE,b,fuel - 1) };
+        pause();
+        if at(g,FAILED) != 0 { return 0; }
+        let value = if code == 0 { step } else { arithmetic_result(mut buf,mut g,code,old,step,site) };
+        let o = to_real(mut buf,mut g,value,site);
+        if at(g,FAILED) != 0 or at(g,o) != slot(g,j,TYPE_OF) { return fail(mut g); }
+        write_cell(mut buf,mut g,place,o,site);
+        let grows = code == 43 and at(g,step) == REAL and at(g,step +% LITERAL) == 1 and integral(float(at(g,step +% DATA))) and float(at(g,step +% DATA)) >= 0.0;
+        let kept = if grows { slot(g,j,FLAGS) & (INTEGER | NOT_NEGATIVE | ORDERED) } else { 0 };
+        forget(mut g,j);
+        change(mut g,j,FLAGS,kept);
+        if code == 0 { learn_value(mut g,j,value); }
+        return 0;
+    }
+    if op == AS_CHOICE {
+        // Both arms run to their ends. Later code knows what both know.
+        let test = translate(t,tree,mut buf,mut g,AS_VALUE,a,fuel - 1);
+        pause();
+        if at(g,FAILED) != 0 { return 0; }
+        let chosen = condition(mut buf,mut g,test,node_start(tree,a));
+        let v = bind(mut buf,mut g,NONE,site);
+        write(mut buf,mut g,2u8);
+        write_atom(mut buf,mut g,chosen);
+        let before = save_facts(mut g);
+        let nothing = operand(mut g,NOTHING,true,0);
+        let mut after = before;
+        for arm in 0..2 {
+            pause();
+            if arm == 1 {
+                after = save_facts(mut g);
+                let top = at(g,SAVED_TOP);
+                restore_facts(mut g,before);
+                put(mut g,SAVED_TOP,top);
+            }
+            let mark = at(g,CLOSERS);
+            learn(t,tree,mut g,a,arm == 0,64);
+            let statement = if arm == 0 { b } else { c };
+            if statement < NONE { let none = translate(t,tree,mut buf,mut g,AS_STATEMENT,statement,fuel - 1); pause(); }
+            write_value(mut buf,mut g,nothing,site);
+            close_to(mut buf,mut g,mark);
+        }
+        write_place(mut buf,mut g,site);
+        join_facts(mut g,after);
+        put(mut g,SAVED_TOP,before);
+        return 0;
+    }
+    if op == AS_LOOP {
+        let counted = is_counted(tree,g,node);
+        let each = k == 50u8;
+        let update = if k == 48u8 { c } else { NONE };
+        let test = if k == 48u8 { b } else { a };
+        let body = if k == 48u8 { next(g,c) } else if each { c } else { b };
+        let limit = next(g,first(g,test));
+        let count = at(g,SLOT_COUNT);
+        let nothing = operand(mut g,NOTHING,true,0);
+        if exit_of(g,body) != 0 or contains(tree,node,52u8,53u8) { return fail(mut g); }
+        let pushed = if counted { pushed_in(t,tree,g,body) } else { NONE };
+        let source = if each { slot_of(g,without_parentheses(tree,g,b)) } else { NONE };
+        let list = if counted { list_length(t,tree,g,limit) } else { source };
+        let bound = known_number(t,tree,g,limit);
+        let other = if counted { slot_of(g,without_parentheses(tree,g,limit)) } else { NONE };
+        let fixed = other < NONE and kind(tree,without_parentheses(tree,g,limit)) == 2u8 and not is_assigned(tree,g,without_parentheses(tree,g,limit),body);
+        let mut largest = 18446744073709551615;
+        if bound <= 4294967296.0 { largest = u64(ceiling(bound)); }
+        if fixed and has(g,other,BOUNDED) and float(slot(g,other,UPPER)) <= 4294967296.0 { largest = u64(ceiling(float(slot(g,other,UPPER)))); }
+        let finite_loop = list < NONE or counted and (bound == bound or fixed) and (largest <= 4294967296 or pushed < NONE);
+        if each and (source >= NONE or slot(g,source,TYPE_OF) != REALS and slot(g,source,TYPE_OF) != SINGLES) { return fail(mut g); }
+        if finite_loop {
+            let mut turns = 0;
+            if list < NONE { turns = length_of(mut buf,mut g,slot(g,list,PLACE),node_start(tree,if each { b } else { limit })); }
+            else {
+                let o = translate(t,tree,mut buf,mut g,AS_VALUE,limit,fuel - 1);
+                pause();
+                if at(g,FAILED) != 0 or not number_type(at(g,o)) { return fail(mut g); }
+                let x = to_real(mut buf,mut g,o,node_start(tree,limit));
+                turns = turns_below(mut buf,mut g,x,largest,node_start(tree,limit));
+            }
+            let name = first(g,first(g,first(g,node)));
+            if kind(tree,name) != 8u8 { return fail(mut g); }
+            let filled = if pushed < NONE { slot_of(g,first(g,first(g,pushed))) } else { NONE };
+            if filled < NONE {
+                let place = new_array(mut buf,mut g,slot(g,filled,0),turns,node_start(tree,pushed));
+                change(mut g,filled,TYPE_OF,REALS);
+                change(mut g,filled,PLACE,place);
+            }
+            forget_assigned(tree,mut g,body);
+            let before = save_facts(mut g);
+            let i = open_loop(mut buf,mut g,name,turns,false,site);
+            let mark = at(g,CLOSERS);
+            if each {
+                let index = operand(mut g,WHOLE,false,i);
+                let raw_element = element_of(mut buf,mut g,slot(g,source,PLACE),index,REAL,node_start(tree,a));
+                let x = if slot(g,source,TYPE_OF) == SINGLES { float_operation(mut buf,mut g,0u8,false,raw_element,REAL,node_start(tree,a)) } else { raw_element };
+                let changed = is_assigned(tree,g,name,body);
+                let place = if changed { new_cell_of(mut buf,mut g,name,x,node_start(tree,a)) } else { at(g,x +% DATA) };
+                let none = new_slot(mut g,name,REAL,place,changed);
+            } else {
+                let j = new_slot(mut g,name,WHOLE,i,false);
+                assume(mut g,j,INTEGER | NOT_NEGATIVE | ORDERED);
+                if list < NONE { change(mut g,j,BELOW,list +% 1); }
+                if largest <= 4294967296 and largest > 0 { at_most(mut g,j,f64(largest -% 1)); }
+            }
+            let old_push = at(g,PUSHED);
+            let old_turn = at(g,TRIPS);
+            put(mut g,PUSHED,pushed);
+            put(mut g,TRIPS,i);
+            let none = translate(t,tree,mut buf,mut g,AS_STATEMENT,body,fuel - 1);
+            pause();
+            put(mut g,PUSHED,old_push);
+            put(mut g,TRIPS,old_turn);
+            write_value(mut buf,mut g,nothing,site);
+            close_to(mut buf,mut g,mark);
+            write_place(mut buf,mut g,site);
+            restore_facts(mut g,before);
+            put(mut g,SLOT_COUNT,count);
+            return 0;
+        }
+        if k == 48u8 { let none = translate(t,tree,mut buf,mut g,AS_STATEMENT,a,fuel - 1); pause(); }
+        if at(g,FAILED) != 0 { return 0; }
+        put(mut g,ENDLESS_LOOPS,1);
+        forget_assigned(tree,mut g,node);
+        let before = save_facts(mut g);
+        let end = operand(mut g,WHOLE,true,18446744073709551615);
+        let turn = open_loop(mut buf,mut g,NONE,end,true,site);
+        let mark = at(g,CLOSERS);
+        let o = translate(t,tree,mut buf,mut g,AS_VALUE,test,fuel - 1);
+        pause();
+        if at(g,FAILED) != 0 { return 0; }
+        let chosen = condition(mut buf,mut g,o,node_start(tree,test));
+        write(mut buf,mut g,2u8);
+        write_atom(mut buf,mut g,chosen);
+        let inner = at(g,CLOSERS);
+        learn(t,tree,mut g,test,true,64);
+        let none = translate(t,tree,mut buf,mut g,AS_STATEMENT,body,fuel - 1);
+        pause();
+        if update < NONE and at(g,FAILED) == 0 {
+            let changes = kind(tree,update) == 27u8 or kind(tree,update) == 30u8;
+            let ignored = translate(t,tree,mut buf,mut g,if changes { AS_ASSIGNMENT } else { AS_VALUE },update,fuel - 1);
+            pause();
+        }
+        let yes = truth(mut g,true);
+        let no = truth(mut g,false);
+        write_value(mut buf,mut g,yes,site);
+        close_to(mut buf,mut g,inner);
+        write_value(mut buf,mut g,no,site);
+        write_place(mut buf,mut g,site);
+        close_to(mut buf,mut g,mark);
+        write_place(mut buf,mut g,site);
+        restore_facts(mut g,before);
+        learn(t,tree,mut g,test,false,64);
+        put(mut g,SLOT_COUNT,count);
+        return 0;
+    }
+    if op == AS_STATEMENT {
+        if k == 18u8 { if a >= NONE { return 0; } let ended = translate(t,tree,mut buf,mut g,AS_LIST,a,fuel - 1); pause(); return ended; }
+        if k == 48u8 or k == 50u8 or k == 51u8 { let none = translate(t,tree,mut buf,mut g,AS_LOOP,node,fuel - 1); pause(); return none; }
+        if k == 32u8 {
+            if a >= NONE { return 0; }
+            let inner = kind(tree,a);
+            if at(g,PUSHED) == a and a < NONE {
+                let list = slot_of(g,first(g,first(g,a)));
+                let o = translate(t,tree,mut buf,mut g,AS_VALUE,next(g,first(g,a)),fuel - 1);
+                pause();
+                let x = to_real(mut buf,mut g,o,site);
+                if at(g,FAILED) != 0 or at(g,x) != REAL { return fail(mut g); }
+                let v = bind(mut buf,mut g,NONE,site);
+                let index = operand(mut g,WHOLE,false,at(g,TRIPS));
+                write(mut buf,mut g,17u8);
+                write_int(mut buf,mut g,slot(g,list,PLACE));
+                write_atom(mut buf,mut g,index);
+                write_atom(mut buf,mut g,x);
+                write_place(mut buf,mut g,site);
+                return 0;
+            }
+            let none = translate(t,tree,mut buf,mut g,if inner == 27u8 or inner == 30u8 { AS_ASSIGNMENT } else { AS_VALUE },a,fuel - 1);
+            pause();
+            return 0;
+        }
+        if k == 23u8 {
+            let mut d = a;
+            for j in 0..64 {
+                pause();
+                if d < NONE and at(g,FAILED) == 0 {
+                    let name = first(g,d);
+                    let value = next(g,name);
+                    let f = function_word(g,at(g,CURRENT),0);
+                    let cell = is_assigned(tree,g,name,f);
+                    if kind(tree,name) != 8u8 or value >= NONE or leading(t,tree,node) == 'v' { let none = fail(mut g); }
+                    else if kind(tree,value) == 14u8 and first(g,value) >= NONE and not cell { let none = new_slot(mut g,name,PENDING,0,false); }
+                    else {
+                        let o = translate(t,tree,mut buf,mut g,AS_VALUE,value,fuel - 1);
+                        pause();
+                        let kind_of = at(g,o);
+                        if at(g,FAILED) != 0 or not number_type(kind_of) and kind_of != TRUTH { let none = fail(mut g); }
+                        else if cell {
+                            let x = to_real(mut buf,mut g,o,site);
+                            let place = new_cell_of(mut buf,mut g,name,x,node_start(tree,d));
+                            let s = new_slot(mut g,name,at(g,x),place,true);
+                            learn_value(mut g,s,o);
+                        } else {
+                            let s = new_slot(mut g,name,kind_of,at(g,o +% DATA),false);
+                            if at(g,o +% LITERAL) == 1 { change(mut g,s,SAME,o); }
+                            learn_value(mut g,s,o);
+                            if kind_of == WHOLE { assume(mut g,s,INTEGER | NOT_NEGATIVE | ORDERED); if at(g,o +% LARGEST) <= 9007199254740992 { at_most(mut g,s,f64(at(g,o +% LARGEST))); } }
+                        }
+                    }
+                    d = next(g,d);
+                }
+            }
+            if d < NONE { return fail(mut g); }
+            return 0;
+        }
+        if k == 25u8 {
+            let j = if kind(tree,a) == 2u8 { slot_of(g,a) } else { NONE };
+            let mut o = 0;
+            if a >= NONE { o = operand(mut g,NOTHING,true,0); }
+            else if j < NONE and slot(g,j,TYPE_OF) == PENDING or kind(tree,a) == 14u8 and first(g,a) >= NONE {
+                let none = whole(mut g,0);
+                let place = new_array(mut buf,mut g,NONE,none,site);
+                o = operand(mut g,REALS,false,place);
+            } else { o = translate(t,tree,mut buf,mut g,AS_VALUE,a,fuel - 1); pause(); }
+            if at(g,FAILED) != 0 { return 0; }
+            // A parameter that is a list belongs to the caller.
+            if at(g,o) == REALS and j < NONE and slot(g,j,CELLED) == 2 or at(g,o) > REALS { return fail(mut g); }
+            let x = to_real(mut buf,mut g,o,site);
+            start_result(mut buf,mut g,x,site);
+            return 1;
+        }
+        if k == 47u8 {
+            let yes = exit_of(g,b);
+            let no = exit_of(g,c);
+            if yes == 0 and no == 0 { let none = translate(t,tree,mut buf,mut g,AS_CHOICE,node,fuel - 1); pause(); return none; }
+            if yes != 1 and no != 1 or yes == 2 or no == 2 {
+                // Some paths return and others continue. Each path gets
+                // its own copy of the statements that follow.
+                let test = translate(t,tree,mut buf,mut g,AS_VALUE,a,fuel - 1);
+                pause();
+                if at(g,FAILED) != 0 { return 0; }
+                let chosen = condition(mut buf,mut g,test,node_start(tree,a));
+                let count = at(g,SLOT_COUNT);
+                write(mut buf,mut g,2u8);
+                write_atom(mut buf,mut g,chosen);
+                for arm in 0..2 {
+                    pause();
+                    if at(g,FAILED) == 0 {
+                        let before = save_facts(mut g);
+                        let mark = at(g,CLOSERS);
+                        learn(t,tree,mut g,a,arm == 0,64);
+                        let statement = if arm == 0 { b } else { c };
+                        let ended = if statement < NONE { translate(t,tree,mut buf,mut g,AS_STATEMENT,statement,fuel - 1) } else { 0 };
+                        pause();
+                        if ended == 0 { let last = translate(t,tree,mut buf,mut g,AS_REST,0,fuel - 1); pause(); }
+                        close_to(mut buf,mut g,mark);
+                        restore_facts(mut g,before);
+                        put(mut g,SLOT_COUNT,count);
+                    }
+                }
+                write_place(mut buf,mut g,site);
+                return 1;
+            }
+            // The arm that returns comes first. The rest of the list is
+            // the other arm.
+            let test = translate(t,tree,mut buf,mut g,AS_VALUE,a,fuel - 1);
+            pause();
+            if at(g,FAILED) != 0 { return 0; }
+            let value = condition(mut buf,mut g,test,node_start(tree,a));
+            let chosen = if yes == 1 { value } else { negated(mut buf,mut g,value,site) };
+            write(mut buf,mut g,2u8);
+            write_atom(mut buf,mut g,chosen);
+            let before = save_facts(mut g);
+            let mark = at(g,CLOSERS);
+            learn(t,tree,mut g,a,yes == 1,64);
+            let ended = translate(t,tree,mut buf,mut g,AS_STATEMENT,if yes == 1 { b } else { c },fuel - 1);
+            pause();
+            close_to(mut buf,mut g,mark);
+            restore_facts(mut g,before);
+            close_later(mut g,site);
+            learn(t,tree,mut g,a,yes != 1,64);
+            let other = if yes == 1 { c } else { b };
+            if other >= NONE { return 0; }
+            let last = translate(t,tree,mut buf,mut g,AS_STATEMENT,other,fuel - 1);
+            pause();
+            return last;
+        }
+        return fail(mut g);
+    }
+    if k == 9u8 { return if is_number(fact(g,node)) { operand(mut g,REAL,true,fact(g,node)) } else { fail(mut g) }; }
+    if k == 5u8 { return truth(mut g,fact(g,node) == TRUE); }
+    if k == 2u8 { return name_value(tree,mut buf,mut g,node); }
+    if k == 21u8 { return member_value(t,tree,mut buf,mut g,node); }
+    if k == 11u8 { let o = translate(t,tree,mut buf,mut g,AS_VALUE,a,fuel - 1); pause(); return o; }
+    if k == 29u8 {
+        let o = translate(t,tree,mut buf,mut g,AS_VALUE,a,fuel - 1);
+        pause();
+        let sign = fact(g,node);
+        if at(g,FAILED) != 0 { return 0; }
+        if sign == 33 { let x = condition(mut buf,mut g,o,site); return if at(g,FAILED) != 0 { 0 } else { negated(mut buf,mut g,x,site) }; }
+        if not number_type(at(g,o)) or sign != 45 and sign != 43 { return fail(mut g); }
+        let x = to_real(mut buf,mut g,o,site);
+        if sign == 43 { return x; }
+        if at(g,x +% LITERAL) == 1 { return operand(mut g,REAL,true,at(g,x +% DATA) ^ 9223372036854775808); }
+        let minus = real(mut g,-1.0);
+        return apply(mut buf,mut g,MULTIPLY,x,minus,REAL,site);
+    }
+    if k == 26u8 or k == 13u8 {
+        let x = translate(t,tree,mut buf,mut g,AS_VALUE,a,fuel - 1);
+        pause();
+        if at(g,FAILED) != 0 { return 0; }
+        let y = translate(t,tree,mut buf,mut g,AS_VALUE,b,fuel - 1);
+        pause();
+        if at(g,FAILED) != 0 { return 0; }
+        return if k == 13u8 { element(tree,mut buf,mut g,x,y,node) } else { arithmetic_result(mut buf,mut g,fact(g,node),x,y,site) };
+    }
+    if k == 28u8 or k == 31u8 {
+        let x = translate(t,tree,mut buf,mut g,AS_VALUE,a,fuel - 1);
+        pause();
+        if at(g,FAILED) != 0 or k == 28u8 and (at(g,x) != TRUTH or fact(g,node) == 16191) { return fail(mut g); }
+        let chosen = condition(mut buf,mut g,x,node_start(tree,a));
+        let both = fact(g,node) == 9766;
+        let v = bind(mut buf,mut g,NONE,site);
+        write(mut buf,mut g,2u8);
+        write_atom(mut buf,mut g,chosen);
+        let mut answer = NOTHING;
+        let mut highest = -f64::from_bits(9218868437227405312);
+        for arm in 0..2 {
+            pause();
+            let fixed = k == 28u8 and arm == if both { 1 } else { 0 };
+            if fixed { let same_truth = truth(mut g,not both); write_value(mut buf,mut g,same_truth,site); answer = TRUTH; }
+            else if at(g,FAILED) == 0 {
+                let before = save_facts(mut g);
+                let mark = at(g,CLOSERS);
+                learn(t,tree,mut g,a,arm == 0,64);
+                let part_of = if k == 28u8 or arm == 0 { b } else { c };
+                let o = translate(t,tree,mut buf,mut g,AS_VALUE,part_of,fuel - 1);
+                pause();
+                let limit = bound_of(g,o);
+                if limit > highest or limit != limit { highest = limit; }
+                let y = to_real(mut buf,mut g,o,site);
+                let t_y = at(g,y);
+                if t_y != TRUTH and t_y != REAL or answer != NOTHING and answer != t_y or k == 28u8 and t_y != TRUTH { let none = fail(mut g); }
+                answer = t_y;
+                write_value(mut buf,mut g,y,node_start(tree,part_of));
+                close_to(mut buf,mut g,mark);
+                restore_facts(mut g,before);
+            }
+        }
+        write_place(mut buf,mut g,site);
+        if at(g,FAILED) != 0 { return 0; }
+        let result = operand(mut g,answer,false,v);
+        if k == 31u8 { put(mut g,result +% BOUND,number(highest)); }
+        return result;
+    }
+    if k == 12u8 {
+        let object = first(g,a);
+        let called = function_named(tree,g,a);
+        let integer = integer_test(tree,g,node);
+        let space = kind(tree,a) == 21u8 and global(tree,g,object) == tagged(BUILTIN,MATH);
+        let math = space and c >= NONE;
+        let code = fact(g,next(g,object));
+        if space and (code == MIN or code == MAX) and c < NONE and next(g,c) >= NONE {
+            let o = translate(t,tree,mut buf,mut g,AS_VALUE,b,fuel - 1);
+            pause();
+            if at(g,FAILED) != 0 { return 0; }
+            let p = translate(t,tree,mut buf,mut g,AS_VALUE,c,fuel - 1);
+            pause();
+            if at(g,FAILED) != 0 or not number_type(at(g,o)) or not number_type(at(g,p)) { return fail(mut g); }
+            let x = to_real(mut buf,mut g,o,site);
+            let y = to_real(mut buf,mut g,p,site);
+            return extreme_value(mut buf,mut g,x,y,code == MAX,site);
+        }
+        if integer or math {
+            let o = translate(t,tree,mut buf,mut g,AS_VALUE,b,fuel - 1);
+            pause();
+            if at(g,FAILED) != 0 or not number_type(at(g,o)) { return fail(mut g); }
+            if math { return math_value(mut buf,mut g,code,o,site); }
+            let x = to_real(mut buf,mut g,o,site);
+            return is_integer(mut buf,mut g,x,site);
+        }
+        if called >= NONE { return fail(mut g); }
+        let f = function_word(g,called,0);
+        let mut p = first(g,parameters(tree,g,f));
+        let mut argument_node = b;
+        let values_at = reserve(mut g,16,node);
+        let mut count = 0;
+        for j in 0..16 {
+            pause();
+            if argument_node < NONE and at(g,FAILED) == 0 {
+                let want = parameter_type(t,tree,g,first(g,p));
+                let o = translate(t,tree,mut buf,mut g,AS_VALUE,argument_node,fuel - 1);
+                pause();
+                let x = to_real(mut buf,mut g,o,site);
+                if p >= NONE or at(g,x) != want or want != REAL and want != TRUTH { let none = fail(mut g); }
+                put(mut g,values_at +% j,x);
+                count = count +% 1;
+                argument_node = next(g,argument_node);
+                p = next(g,p);
+            }
+        }
+        if argument_node < NONE or p < NONE or at(g,FAILED) != 0 { return fail(mut g); }
+        let results = function_word(g,called,1);
+        if results > 2 { return fail(mut g); }
+        if function_word(g,called,2) == 1 { put(mut g,ENDLESS_LOOPS,1); }
+        let v = bind(mut buf,mut g,NONE,site);
+        write(mut buf,mut g,30u8);
+        write_word(mut buf,mut g,called);
+        write_word(mut buf,mut g,0);
+        write_word(mut buf,mut g,count);
+        for j in 0..count { pause(); let x = at(g,values_at +% j); write_atom(mut buf,mut g,x); }
+        write_place(mut buf,mut g,site);
+        return operand(mut g,if results == 2 { TRUTH } else { REAL },false,v);
+    }
+    fail(mut g)
+}

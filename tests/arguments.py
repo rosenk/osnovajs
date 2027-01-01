@@ -12,13 +12,18 @@ with tempfile.TemporaryDirectory(dir="target") as tmp:
         ("function size(x){return arguments.length+x;}console.log(size(2,3));", "4\n"),
         ("function bad(){return arguments;}console.log(bad(1));", None),
         ("function bad(){return arguments.callee;}console.log(bad(1));", None),
-        ("function bad(){return arguments[1];}console.log(bad(1));", None),
+        ("function bad(){return arguments[1];}console.log(bad(1));", False),
     ]:
         src.write_text(source)
         packet.unlink(missing_ok=True)
         status = subprocess.run(["target/osnovajs", src, packet], capture_output=True)
         if expected is None:
             assert status.returncode > 0 and not packet.exists(), source
+        elif expected is False:
+            # The package is valid, but Osnova refuses the index.
+            assert not status.returncode, status.stderr
+            check = subprocess.run(["osnova", "check", packet], capture_output=True)
+            assert check.returncode and b"error[A4]" in check.stderr, source
         else:
             assert not status.returncode, status.stderr
             subprocess.run(["osnova", "build", "--forbid-busy", "-o", exe, packet], check=True)

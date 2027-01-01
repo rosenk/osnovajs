@@ -1,0 +1,159 @@
+use numbers { peek }
+use syntax { node_start, subtree }
+
+// An evaluator for programs without input. One table of words holds the
+// facts about the syntax, the scopes, the heap and the registers. TEXT
+// starts with the source, continues with computed strings and ends with
+// the output of the program.
+// Limit nested compiler calls independently of the size of the tree.
+// Check both native targets against the Windows PE stack reserve.
+const WALK_DEPTH:u64 = 2048;
+
+const TEXT:u64 = 262144;
+const OUTPUT:u64 = 245760;
+
+// Each syntax node has one word in each of these tables.
+const FIRST:u64 = 0;
+const NEXT:u64 = 4096;
+const PARENT:u64 = 8192;
+const NAME:u64 = 12288;
+const FACT:u64 = 16384;
+const CONTRACT:u64 = 20480;
+
+const SIGNAL:u64 = 24576;
+const VALUE:u64 = 24577;
+const FAULT:u64 = 24578;
+const FAULT_AT:u64 = 24579;
+const STEPS:u64 = 24580;
+const POOL:u64 = 24581;
+const WRITTEN:u64 = 24582;
+const HEAP:u64 = 24583;
+const CELLS:u64 = 24584;
+const ENV:u64 = 24585;
+const CLOSURES:u64 = 24586;
+const SP:u64 = 24587;
+const FRAMES:u64 = 24588;
+const THIS:u64 = 24589;
+const ARGV:u64 = 24590;
+const ARGC:u64 = 24591;
+const BASE:u64 = 24592;
+const RECEIVER:u64 = 24593;
+const SITE:u64 = 24594;
+const METHOD:u64 = 24595;
+const SKIPPED:u64 = 24596;
+const TRYING:u64 = 24597;
+const THROWN:u64 = 24598;
+const TURNS:u64 = 24599;
+const INSIDE:u64 = 24600;
+const DETAIL:u64 = 24601;
+const LENGTH:u64 = 24602;
+const SOURCE:u64 = 24603;
+
+const STACK:u64 = 24640;
+const STACK_END:u64 = 32832;
+const FRAME:u64 = 32832;
+const FRAME_END:u64 = 41024;
+const CELL:u64 = 41024;
+const CELL_END:u64 = 172096;
+const BLOCKS:u64 = 172096;
+const WORDS:u64 = 434240;
+
+// A program that needs more work than this is rejected at its loop.
+const WORK:u64 = 4000000;
+const DEPTH:u64 = 1000;
+const NONE:u64 = 4096;
+
+// How a statement ended.
+const BREAK:u64 = 1;
+const CONTINUE:u64 = 2;
+const RETURN:u64 = 3;
+const THROW:u64 = 4;
+const STOPPED:u64 = 5;
+
+// Why the evaluation stopped.
+const UNSUPPORTED:u64 = 1;
+const REFERENCE:u64 = 2;
+const TYPE:u64 = 3;
+const UNCAUGHT:u64 = 4;
+const BOUNDS:u64 = 5;
+const ENDLESS:u64 = 6;
+const DEEP:u64 = 7;
+const MISSING:u64 = 8;
+const CONTRADICTED:u64 = 9;
+const CAPACITY:u64 = 10;
+const UNDEFINED_USED:u64 = 11;
+
+// A value is one word. Numbers keep their bits and every NaN has one
+// form. The other kinds use bit patterns of numbers that never occur.
+const PRIMITIVE:u64 = 65529;
+const STRING:u64 = 65530;
+const OBJECT:u64 = 65531;
+const ARRAY:u64 = 65532;
+const FUNCTION:u64 = 65533;
+const BUILTIN:u64 = 65534;
+const UNDEFINED:u64 = 18444773748872577024;
+const NULL:u64 = 18444773748872577025;
+const FALSE:u64 = 18444773748872577026;
+const TRUE:u64 = 18444773748872577027;
+const ABSENT:u64 = 18444773748872577028;
+const NOT_A_NUMBER:u64 = 9221120237041090560;
+
+fn at(g: []u64, i: u64) -> u64 { if i < g.len { g[i] } else { 0 } }
+
+fn put(mut g: []u64, i: u64, x: u64) -> unit { if i < g.len { g[i] = x; } }
+
+fn kind(tree: []u8, i: u64) -> u8 { if i < NONE { peek(tree,i *% 16) } else { 0u8 } }
+
+fn first(g: []u64, i: u64) -> u64 { if i < NONE { at(g,FIRST +% i) } else { NONE } }
+
+fn next(g: []u64, i: u64) -> u64 { if i < NONE { at(g,NEXT +% i) } else { NONE } }
+
+fn parent(g: []u64, i: u64) -> u64 { if i < NONE { at(g,PARENT +% i) } else { NONE } }
+
+fn fact(g: []u64, i: u64) -> u64 { if i < NONE { at(g,FACT +% i) } else { 0 } }
+
+fn leading(t: []u8, tree: []u8, i: u64) -> u8 { peek(t,node_start(tree,i)) }
+
+fn sort_of(v: u64) -> u64 { v >> 48 }
+
+fn payload(v: u64) -> u64 { v & 281474976710655 }
+
+fn tagged(sort: u64, x: u64) -> u64 { sort << 48 | x & 281474976710655 }
+
+fn is_number(v: u64) -> bool { v < UNDEFINED }
+
+fn is_nullish(v: u64) -> bool { v == UNDEFINED or v == NULL }
+
+fn float(v: u64) -> f64 { f64::from_bits(v) }
+
+fn number(x: f64) -> u64 { if x == x { x.bits() } else { NOT_A_NUMBER } }
+
+fn boolean(x: bool) -> u64 { if x { TRUE } else { FALSE } }
+
+fn stopped(g: []u64) -> bool { at(g,SIGNAL) != 0 }
+
+// Keep the first reason. A handler cannot observe a failure of the
+// evaluator, and the text of a built-in exception is not modelled.
+fn stop(mut g: []u64, reason: u64, node: u64) -> u64 {
+    if at(g,SIGNAL) != STOPPED {
+        let caught = at(g,TRYING) != 0 and (reason == REFERENCE or reason == TYPE);
+        put(mut g,SIGNAL,STOPPED);
+        put(mut g,FAULT,if caught { UNSUPPORTED } else { reason });
+        put(mut g,FAULT_AT,node);
+    }
+    UNDEFINED
+}
+
+fn push(mut g: []u64, v: u64, node: u64) -> unit {
+    let p = at(g,SP);
+    if p >= STACK_END { let none = stop(mut g,CAPACITY,node); return; }
+    put(mut g,p,v);
+    put(mut g,SP,p +% 1);
+}
+
+fn reserve(mut g: []u64, size: u64, node: u64) -> u64 {
+    let p = at(g,HEAP);
+    if size > 131072 or p +% size > WORDS { let none = stop(mut g,CAPACITY,node); return BLOCKS; }
+    put(mut g,HEAP,p +% size);
+    p
+}

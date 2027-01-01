@@ -319,6 +319,17 @@ for the supported and rejected cases. The optional
 `python3 tests/vectors_reference.py` compares the vector examples,
 bike simulation and text switches with Node.
 
+A top-level `const` arrow can take up to 16 simple parameters. Supported
+bodies include a scalar expression, a log call, or a block with local
+bindings and a final return. Call the arrow by name after initialization.
+Passing it as a value, recursion, and `async` arrows are unsupported on
+this runtime path. Run `python3 tests/arrow_calls.py` to compare with Node.
+
+The runtime supports strict equality and inequality for numbers, booleans,
+text and missing arguments. Both operands are evaluated once, in source
+order. Run `python3 tests/strict_comparison.py` to compare with Node,
+including NaN, signed zeros and missing values.
+
 Functions may end in a string `switch` with literal cases, one numeric literal
 or numeric record field returned per arm, and a final default.
 
@@ -822,8 +833,19 @@ operator values or JavaScript semantics.
 
 On three.core.js the current tree matches 142369 of 142369 records with
 0 extras. A Linux x86-64 run took 0.19 seconds with 8860 KiB peak RSS.
-The [compiler trust report](docs/trust.json) gives a stack bound of
-113696 bytes, zero Grow and Busy, and finite per-region bounds.
+The [compiler trust report](docs/trust.json) gives a Linux x86-64 stack
+bound of 3091680 bytes, zero Grow and Busy, and finite per-region bounds.
+The Windows x86-64 bound is 3091680 bytes. The closed program evaluator
+and export translator each allow up to 2048 nested traversal steps.
+The following check keeps both compiler bounds below the 4 MiB reserved
+in the Windows executable.
+
+```sh
+osnova trust --json src/main.osn > target/linux.json
+osnova trust --json --target windows src/main.osn > target/windows.json
+python3 tests/compiler_stack.py target/linux.json target/windows.json
+```
+
 RSS is a measurement on this input, not a proven total bound.
 
 ## Expression inventory

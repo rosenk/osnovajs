@@ -140,6 +140,10 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                 let statement_scope = depth == 0 or scope == 17 or scope == 18 or scope == 202 or scope == 45;
                 let terminate = statement_scope and not member and pending != 0u8 and endable and cursor_end <= a and
                     (not more or c == '}' or c != ';' and (restricted or starts_line(s[a..b])) and has_break(s[cursor_end..a]));
+                if statement_scope and not member and pending != 0u8 and endable and not terminate and
+                    b - a == 4 and equal(s[a..b],"else") {
+                    reject(file,s,a,"[syntax]: expected a semicolon or line break before else");
+                }
                 let prec = if terminate { 0 } else if awaiting { 15 } else if lambda or member or in_loop or binding and c == '=' { 99 } else { binding_power(s[a..b],value) };
                 let n = count;
                 let mut pop = false;

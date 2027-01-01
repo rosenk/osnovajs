@@ -1,0 +1,139 @@
+use std/math { cos64, sin64 }
+
+fn magnitude(x: f64) -> f64 { f64::from_bits(x.bits() & 9223372036854775807) }
+
+fn finite(x: f64) -> bool { magnitude(x) < f64::from_bits(9218868437227405312) }
+
+fn truncated(x: f64) -> f64 {
+    let a = magnitude(x);
+    if a != a or a >= 4503599627370496.0 { return x; }
+    let n = f64(u64(a));
+    f64::from_bits(n.bits() | x.bits() & 9223372036854775808)
+}
+
+fn integral(x: f64) -> bool { finite(x) and truncated(x) == x }
+
+// Keep the low bits of the integer part, also for large numbers.
+fn to_uint(x: f64) -> u64 {
+    let a = x.bits() & 9223372036854775807;
+    let e = a >> 52;
+    if e < 1023 or e >= 1107 { return 0; }
+    let m = a & 4503599627370495 | 4503599627370496;
+    let n = if e < 1075 { m >> 1075 - e } else { m << e - 1075 };
+    if x < 0.0 { 0 -% n & 4294967295 } else { n & 4294967295 }
+}
+
+fn signed(n: u64, bits: u64) -> f64 {
+    let size = if bits < 32 { 1 << bits } else { 4294967296 };
+    let low = n & size -% 1;
+    if low >= size / 2 { -f64(size -% low) } else { f64(low) }
+}
+
+// Subtract aligned powers of two. Each difference is exact, and a zero
+// result keeps the sign of the dividend.
+fn remainder(x: f64, y: f64) -> f64 {
+    let a = magnitude(x);
+    let b = magnitude(y);
+    if not finite(a) or b != b or b == 0.0 { return f64::from_bits(NOT_A_NUMBER); }
+    if a < b { return x; }
+    let mut divisor = b;
+    let mut turns = 0;
+    for j in 0..2098 {
+        if divisor + divisor <= a { divisor = divisor + divisor; turns = j + 1; }
+    }
+    let mut rest = a;
+    for j in 0..2099 {
+        if j <= turns {
+            if rest >= divisor { rest = rest - divisor; }
+            divisor = divisor * 0.5;
+        }
+    }
+    f64::from_bits(rest.bits() | x.bits() & 9223372036854775808)
+}
+
+// Engines differ in the last bit of a power. Accept exact integers and
+// powers of two only. Other results are ABSENT.
+fn power(x: f64, y: f64) -> u64 {
+    if not integral(x) or not integral(y) or magnitude(y) > 64.0 { return ABSENT; }
+    let a = magnitude(x);
+    let n = u64(magnitude(y));
+    let v = for j in 0..64 with v = 1.0 { if j < n { v * x } else { v } };
+    let binary = a.bits() & 4503599627370495 == 0;
+    if y < 0.0 { return if binary { number(1.0 / v) } else { ABSENT }; }
+    if binary or magnitude(v) < 9007199254740992.0 { number(v) } else { ABSENT }
+}
+
+const U8:u64 = 1;
+const U16:u64 = 2;
+const U32:u64 = 3;
+const I8:u64 = 4;
+const I16:u64 = 5;
+const I32:u64 = 6;
+const F32:u64 = 7;
+const F64:u64 = 8;
+
+// Apply the conversion of a typed array to a stored number.
+fn stored(width: u64, v: u64) -> u64 {
+    if width == 0 or width == F64 { return v; }
+    let x = float(v);
+    if width == F32 { return number(f64(f32(x))); }
+    let n = to_uint(x);
+    number(if width == U8 { f64(n & 255) } else if width == U16 { f64(n & 65535) } else if width == U32 { f64(n) }
+        else { signed(n,if width == I8 { 8 } else if width == I16 { 16 } else { 32 }) })
+}
+
+fn floor(x: f64) -> f64 {
+    let v = truncated(x);
+    if x < v { v - 1.0 } else { v }
+}
+
+fn rounded(x: f64) -> f64 {
+    let v = truncated(x);
+    let rest = magnitude(x - v);
+    if x > 0.0 { return if rest >= 0.5 { v + 1.0 } else { v }; }
+    if rest > 0.5 { v - 1.0 } else { v }
+}
+
+fn ceiling(x: f64) -> f64 {
+    let v = truncated(x);
+    if x > v { v + 1.0 } else { v }
+}
+
+const FLOOR:u64 = 101;
+const CEIL:u64 = 102;
+const TRUNC:u64 = 103;
+const ROUND:u64 = 104;
+const ABS:u64 = 105;
+const SIGN:u64 = 106;
+const SQRT:u64 = 107;
+const SIN:u64 = 108;
+const COS:u64 = 109;
+const MIN:u64 = 110;
+const MAX:u64 = 111;
+const FROUND:u64 = 112;
+const IMUL:u64 = 113;
+const PI:u64 = 114;
+
+fn math_function(code: u64, x: f64) -> u64 {
+    if code == FLOOR { return number(floor(x)); }
+    if code == CEIL { return number(ceiling(x)); }
+    if code == TRUNC { return number(truncated(x)); }
+    if code == ROUND { return number(rounded(x)); }
+    if code == ABS { return number(magnitude(x)); }
+    if code == SIGN { return number(if x > 0.0 { 1.0 } else if x < 0.0 { -1.0 } else { x }); }
+    if code == SQRT { return number(x.sqrt()); }
+    if code == FROUND { return number(f64(f32(x))); }
+    if code == SIN { return number(sin64(x)); }
+    if code == COS { return number(cos64(x)); }
+    ABSENT
+}
+
+// NaN wins. Otherwise -0 is smaller than 0.
+fn extreme(a: u64, b: u64, largest: bool) -> u64 {
+    let x = float(a);
+    let y = float(b);
+    if x != x or y != y { return NOT_A_NUMBER; }
+    if x == y { return if a >> 63 == 1 { if largest { b } else { a } } else { if largest { a } else { b } }; }
+    let smaller = x < y;
+    if smaller == largest { b } else { a }
+}

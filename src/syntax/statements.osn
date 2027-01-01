@@ -1,0 +1,75 @@
+use diagnostics { CompileError, reject }
+use lexer { equal }
+use numbers { peek }
+use std/bytes { little_u32 }
+use std/fail { Fail }
+use std/host { HostIO, pause }
+
+// Find the operator token after the left operand, skipping comments.
+fn logical_at(tree: []u8, tokens: []u8, i: u64) -> u64 / {HostIO}
+where tokens.len <= 32768 {
+    let end = node_end(tree,subtree(tree,i -% 1) -% 1);
+    for j in 0..tokens.len / 8 {
+        pause();
+        let pos = j * 8;
+        if pos <= tokens.len and 4 <= tokens.len - pos {
+            let at = little_u32(tokens,pos);
+            if at >= end { return at; }
+        }
+    }
+    4097
+}
+
+// Check the shared tree before any translation path can emit a package.
+pub fn check_statements(file: []u8, s: []u8, tokens: []u8, tree: []u8) -> unit / {HostIO, Fail[CompileError]}
+where s.len <= 4096, tokens.len <= 32768, tree.len <= 65536 {
+    let n = tree.len / 16;
+    for i in 0..n {
+        pause();
+        let k = peek(tree,i * 16);
+        let at = node_start(tree,i);
+        if k == 8u8 and at < s.len and equal(spelling(s,tree,i),"let") {
+            reject(file,s,at,"[syntax]: let cannot be a binding name in a module");
+        } else if k == 28u8 and i > 0 {
+            // Parentheses have their own node and end a logical chain.
+            let right = i - 1;
+            let left = subtree(tree,right) -% 1;
+            for side in 0..2 {
+                let child = if side == 0 { left } else { right };
+                if child < i and peek(tree,child * 16) == 28u8 {
+                    let outer = logical_at(tree,tokens,i);
+                    let inner = logical_at(tree,tokens,child);
+                    let outer_nullish = peek(s,outer) == '?';
+                    let inner_nullish = peek(s,inner) == '?';
+                    if outer < s.len and inner < s.len and outer_nullish != inner_nullish {
+                        let later = if outer > inner { outer } else { inner };
+                        if later < s.len { reject(file,s,later,"[syntax]: use parentheses when mixing ?? with && or ||"); }
+                    }
+                }
+            }
+        } else if k == 58u8 {
+            check_default(file,s,tree,i);
+        }
+    }
+}
+
+fn check_default(file: []u8, s: []u8, tree: []u8, i: u64) -> unit / {HostIO, Fail[CompileError]}
+where s.len <= 4096 {
+    // Walk only direct children. Nested switches have their own default.
+    let mut end = i;
+    let mut seen = 4097;
+    for j in 0..i {
+        pause();
+        let pos = end;
+        if pos >= 1 and pos <= 4096 and pos <= i and pos > subtree(tree,i) {
+            let item = pos - 1;
+            let start = node_start(tree,item);
+            if peek(tree,item * 16) == 59u8 and peek(s,start) == 'd' {
+                let later = seen;
+                if later < s.len { reject(file,s,later,"[syntax]: duplicate default clause in switch"); }
+                seen = start;
+            }
+            end = subtree(tree,item);
+        } else { return (); }
+    }
+}

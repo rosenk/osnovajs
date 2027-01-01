@@ -1,7 +1,7 @@
 use fold { closed_callee }
 use lexer { equal }
 use numbers { peek }
-use syntax { spelling, subtree }
+use syntax { node_start, spelling, subtree }
 use std/host { HostIO, pause }
 
 // Select existing runtime emitters only when the program tree consists
@@ -69,6 +69,32 @@ pub fn missing_rule(k: u8) -> []u8 {
     if k == 29u8 { return "[unsupported]: unary expression"; }
     if k == 26u8 { return "[unsupported]: binary expression"; }
     ""
+}
+
+fn property_operand(tree: []u8, end: u64) -> bool / {HostIO}
+where end <= 4096 {
+    for offset in 0..end {
+        pause();
+        let k = peek(tree,(end - offset - 1) * 16);
+        if k != 11u8 { return k == 13u8 or k == 21u8; }
+    }
+    false
+}
+
+// A property removal changes the record shape. Report the operator
+// instead of the earlier construction or the read of its operand.
+pub fn property_removal(s: []u8, tree: []u8) -> u64 / {HostIO}
+where tree.len <= 65536 {
+    for i in 0..tree.len / 16 {
+        pause();
+        if peek(tree,i * 16) == 29u8 {
+            let expr = spelling(s,tree,i);
+            if expr.len >= 6 and equal(expr[0..6],"delete") and property_operand(tree,i) {
+                return node_start(tree,i);
+            }
+        }
+    }
+    s.len
 }
 
 pub fn unsupported_node(s: []u8, tree: []u8) -> u64 / {HostIO}

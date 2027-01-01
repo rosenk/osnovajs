@@ -51,6 +51,13 @@ included in the total and shown separately. Only decided cases affect
 the exit status. See the [fixtures](../tests/conformance/README.md),
 [baseline](reports/conformance-before.txt) and [current report](reports/conformance.txt).
 
+`python3 tests/programs.py` runs closed programs that the compiler evaluates
+before Core, and checks invalid texts and the packages that Osnova refuses.
+`python3 tests/functions.py` calls exported functions through a Core entry
+and compares the bits of each result. Node gave the expected values of
+both files. A package can be valid and still fail in Osnova: a constant
+index outside an array gives A4, and an uncaught exception gives A3.
+
 Use `python3 tests/scalars.py` for direct checks of binary64 output,
 lexical scope, function hoisting and invalid inputs. The optional
 `python3 tests/number_reference.py` compares 600 reproducibly generated
