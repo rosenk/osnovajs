@@ -67,6 +67,7 @@
           "reader_function: region here payload: at most 8 bytes (0.0078125 KiB)",
           "record_main: region here payload: at most 8 bytes (0.0078125 KiB)",
           "export_package: region here payload: at most 172080 bytes (168.046875 KiB)",
+          "export_text_key: region here payload: at most 0 bytes (0 KiB)",
           "precision_guard: region here payload: at most 0 bytes (0 KiB)",
           "fixed_output: region here payload: at most 8 bytes (0.0078125 KiB)",
           "write_part: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -279,7 +280,7 @@
       {
         "title": "program",
         "lines": [
-          "version d4b2754eb232f2d599b2141b07596733",
+          "version f0174e434057d1e2780cfaab9b5ac66f",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -294,7 +295,7 @@
         ]
       }
     ],
-    "version": "d4b2754eb232f2d599b2141b07596733",
+    "version": "f0174e434057d1e2780cfaab9b5ac66f",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 7968,
@@ -524,6 +525,11 @@
         "function": "export_package",
         "region": "here",
         "bytes": 172080
+      },
+      {
+        "function": "export_text_key",
+        "region": "here",
+        "bytes": 0
       },
       {
         "function": "precision_guard",

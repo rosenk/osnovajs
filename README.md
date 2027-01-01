@@ -158,7 +158,10 @@ returning arithmetic over instance fields can share one Core function.
 Each call reads the current fields of its receiver and arguments. Other
 supported methods expand at the call site. Numeric instance
 fields use separate cells per construction. Methods can return `this`
-and call other methods. Recursive method expansion, inheritance, and
+and call other methods. Object literals also support concise methods
+such as `inc() { this.n++; return this.n; }`. A direct call binds `this`
+to the receiver, so aliases observe the same field updates. Detached
+object methods are unsupported. Recursive method expansion, inheritance, and
 dynamic method lookup are unsupported. The 4096-node translation budget
 includes expanded function and method bodies.
 

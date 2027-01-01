@@ -73,15 +73,17 @@ fn io_record(s: []u8, tree: []u8, root: u64) -> bool / {HostIO} {
 
 pub fn lower_package(mut buf: []u8, file: []u8, s: []u8, tree: []u8, mut failure: []u64) -> u64 / {HostIO}
 where failure.len == 1, tree.len <= 65536, s.len <= 4096, buf.len == 917504 {
-    // Avoid loading the runtime for modules without process.argv.
-    let mut has_process = false;
+    // Mutable object methods need runtime cells even without process.argv.
+    let mut needs_runtime = false;
     let n = tree.len / 16;
     if n > 4096 { return 0; }
     for i in 0..n {
         pause();
-        if peek(tree,i * 16) == 2u8 and equal(spelling(s,tree,i),"process") { has_process = true; }
+        let kind = peek(tree,i * 16);
+        if kind == 2u8 and equal(spelling(s,tree,i),"process") or
+            kind == 33u8 and peek(tree,(i + 1) * 16) == 38u8 { needs_runtime = true; }
     }
-    if not has_process { return 0; }
+    if not needs_runtime { return 0; }
     let mut image = [720896]0u8;
     let mut used = 0;
     pause();
@@ -429,7 +431,16 @@ where table.len == 4, functions.len == 262144, ids.len == 29, tree.len <= 65536,
         }
         if kind == 33u8 and j > 0 and peek(tree,(j + 1) * 16) != 36u8 {
             let first = subtree(tree,j);
-            if first < j and peek(tree,first * 16) == 8u8 and peek(tree,(j - 1) * 16) == 17u8 and
+            // Defer a concise object method just like a class method.
+            // Its property node serves as the call target.
+            if first > 0 and first < j and j + 1 < n and peek(tree,(j + 1) * 16) == 38u8 and
+                subtree(tree,j + 1) == first - 1 and peek(tree,(first - 1) * 16) == 3u8 and
+                node_start(tree,j + 1) == node_start(tree,first - 1) and peek(s,node_start(tree,j)) == '(' and
+                peek(tree,(j - 1) * 16) == 17u8 {
+                skip[first] = j;
+                controls = true;
+                for u in first..j { local[u] = true; }
+            } else if first < j and peek(tree,first * 16) == 8u8 and peek(tree,(j - 1) * 16) == 17u8 and
                 equal(scalar_op(s,node_start(tree,j),node_start(tree,first)),"function") {
                 skip[first] = j;
                 for u in first + 1..j {
@@ -503,7 +514,7 @@ where table.len == 4, functions.len == 262144, ids.len == 29, tree.len <= 65536,
         p = byte(mut buf,p,0);
     }
     let mut valid = true;
-    let mut input = false;
+    let mut runtime_used = false;
     let mut logs = 0;
     let mut pc = 0;
     // A node may be visited repeatedly when a function is expanded.
@@ -668,8 +679,8 @@ where table.len == 4, functions.len == 262144, ids.len == 29, tree.len <= 65536,
             } else if deferred[i] { ()
             } else if k == 4u8 and frame > 0 and frame < 4096 {
                 if receivers[frame] == 0 { return 0; }
-                types[i] = 8u8;
                 values[i] = receivers[frame];
+                types[i] = if peek(tree,methods[frame] *% 16) == 38u8 { 7u8 } else { 8u8 };
             } else if k == 22u8 and f < i and frame > 0 {
                 let from = actual[f];
                 if from < n {
@@ -847,8 +858,10 @@ where table.len == 4, functions.len == 262144, ids.len == 29, tree.len <= 65536,
                     if make { classes[i] = values[callee_at]; }
                     let method = if plain { values[callee_at] +% 1 } else if make { lower_member(s,tree,classes[receiver],"constructor") } else { targets[callee_at] };
                     if method < 3 or method >= n or active[method] or not lower_args(tree,i,callee_at,method,mut actual) { return 0; }
+                    let object_method = method < 4096 and peek(tree,method * 16) == 38u8;
+                    if object_method { runtime_used = true; }
                     let decl = method -% 1;
-                    let fields = if not plain and not make and building == 0 {
+                    let fields = if not plain and not make and building == 0 and not object_method {
                         method_fields(s,tree,decl,receiver,actual,types,values,owners,keys,cells,slots,mut loads)
                     } else { 0 };
                     if fields > 0 and fields <= 16 and decl < 4096 and compiled[decl] > 0 {
@@ -1020,6 +1033,9 @@ where table.len == 4, functions.len == 262144, ids.len == 29, tree.len <= 65536,
                 p = io_var(mut buf,p,1,id);
                 p = byte(mut buf,p,8);
                 p = name(mut buf,p,s[a + 1..b - 1]);
+            } else if k == 38u8 and f < r and r < i and skip[f + 1] == r and peek(tree,r * 16) == 33u8 {
+                bindings[i] = r;
+                types[r] = 9u8;
             } else if k == 38u8 and f < r and r < 4096 and subtree(tree,r) == f + 1 and
                 peek(tree,f * 16) == 3u8 and not equal(spelling(s,tree,f),"__proto__") and
                 (types[r] >= 1u8 and types[r] <= 4u8 or types[r] == 7u8) {
@@ -1130,7 +1146,10 @@ where table.len == 4, functions.len == 262144, ids.len == 29, tree.len <= 65536,
                         if bound > 0 and bound < n {
                             types[i] = types[bound]; values[i] = values[bound];
                             targets[i] = field + 1;
-                            if cells[field] > 0 {
+                            if types[bound] == 9u8 {
+                                values[i] = values[obj];
+                                targets[i] = field;
+                            } else if cells[field] > 0 {
                                 values[i] = id;
                                 p = io_var(mut buf,p,1,id);
                                 p = io_var(mut buf,p,22,cells[field]);
@@ -1269,11 +1288,11 @@ where table.len == 4, functions.len == 262144, ids.len == 29, tree.len <= 65536,
                 if decl >= i or links[decl] <= i { return 0; }
                 p = array_index(mut buf,p,id,values[i - 1]);
                 types[i] = 82u8;
-                input = true;
+                runtime_used = true;
             } else if k == 13u8 and i >= 2 and types[i - 2] == 14u8 and peek(tree,(i - 1) * 16) == 9u8 {
                 let v = read_number(spelling(s,tree,i - 1));
                 if v >= 2.0 and v <= 4096.0 and trunc_number(v) == v {
-                    types[i] = 4u8; values[i] = u64(v); input = true;
+                    types[i] = 4u8; values[i] = u64(v); runtime_used = true;
                 } else { valid = false; }
             } else if k == 24u8 and each[i] > 0 { ()
             } else if k == 24u8 and f < i and f + 1 == i and peek(tree,f * 16) == 8u8 and
@@ -1311,9 +1330,10 @@ where table.len == 4, functions.len == 262144, ids.len == 29, tree.len <= 65536,
                     }
                 }
             }
-            else if k == 30u8 and f < i and f + 1 == i and peek(tree,f * 16) == 2u8 and types[f] == 1u8 and
-                peek(tree,(i + 1) * 16) == 32u8 and subtree(tree,i + 1) == f and equal(scalar_op(s,node_end(tree,f),b),"++") {
-                let slot = targets[f] -% 1;
+            else if k == 30u8 and f < i and r < i and (peek(tree,r * 16) == 2u8 or peek(tree,r * 16) == 21u8) and
+                subtree(tree,r) == f and types[r] == 1u8 and
+                peek(tree,(i + 1) * 16) == 32u8 and subtree(tree,i + 1) == f and equal(scalar_op(s,node_end(tree,r),b),"++") {
+                let slot = targets[r] -% 1;
                 if slot < i and cells[slot] != 0 {
                     p = io_var(mut buf,p,1,id +% 8192);
                     p = lower_increment(mut buf,p,id,cells[slot],1,ids[10],row,col);
@@ -1823,7 +1843,7 @@ where table.len == 4, functions.len == 262144, ids.len == 29, tree.len <= 65536,
         }
     }
     if valid { table[3] = 0; }
-    if pc != n - 1 or current_frame != 0 or not valid or not input or logs == 0 or p >= buf.len { return 0; }
+    if pc != n - 1 or current_frame != 0 or not valid or not runtime_used or logs == 0 or p >= buf.len { return 0; }
     p = unit_expr(mut buf,p,1,1);
     p = lower_close(mut buf,p,spans,depth,0,ids[10]);
     if controls { p = io_span(mut buf,p,ids[10],1,1); }

@@ -3,7 +3,7 @@ aspect examples passed failed unsupported
 02-scope 6 4 0 2
 03-control 9 4 1 4
 04-functions 10 3 3 4
-05-records 11 7 1 3
+05-records 11 9 0 2
 06-classes 11 11 0 0
 07-arrays 14 6 4 4
 08-typed-arrays 6 4 1 1
@@ -13,7 +13,7 @@ aspect examples passed failed unsupported
 12-environment 6 2 1 3
 13-ownership 9 0 5 4
 14-budget 2 0 0 2
-15-dynamic 8 4 2 2
+15-dynamic 8 5 1 2
 16-input 20 16 0 4
 17-math 11 11 0 0
 18-vectors 10 10 0 0
@@ -21,14 +21,14 @@ aspect examples passed failed unsupported
 20-collections 15 4 0 11
 21-simulation 8 8 0 0
 22-patterns 10 2 1 7
-total 204 116 23 65
+total 204 119 21 64
 runtime 98 59 2 37
 open 0 0 0 0
-decided 204 116 23 65
+decided 204 119 21 64
 failures by first mismatch
 0 wrong output
 14 wrong tool
-7 wrong code
+5 wrong code
 2 wrong location
 unsupported by diagnostic
 6 indexed read
@@ -50,7 +50,6 @@ unsupported by diagnostic
 1 cannot compile call to `createTexture()`
 1 cannot compile call to `filter()`
 1 cannot compile call to `get()`
-1 cannot compile call to `inc()`
 1 cannot compile call to `join()`
 1 cannot compile call to `log()`
 1 cannot compile call to `now()`
@@ -104,9 +103,7 @@ failed 04-functions/no-callers-no-contract.mjs — wrong code (expected infer): 
 unsupported 04-functions/rest-and-spread.mjs — osnovajs unsupported at tests/conformance/04-functions/rest-and-spread.mjs:7 — for-of statement
 failed 04-functions/unbounded-recursion.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/04-functions/unbounded-recursion.mjs:6 — function call
 unsupported 05-records/destructuring.mjs — osnovajs unsupported at tests/conformance/05-records/destructuring.mjs:5 — destructuring
-failed 05-records/key-from-unknown-text.mjs — wrong code (expected infer): osnovajs unsupported at tests/conformance/05-records/key-from-unknown-text.mjs:9 — indexed read
 unsupported 05-records/keys-in-order.mjs — osnovajs unsupported at tests/conformance/05-records/keys-in-order.mjs:11 — indexed read
-unsupported 05-records/method-in-literal.mjs — osnovajs unsupported at tests/conformance/05-records/method-in-literal.mjs:11 — cannot compile call to `inc()`
 failed 07-arrays/checked-index-may-be-fraction.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/07-arrays/checked-index-may-be-fraction.mjs:9 — indexed read
 unsupported 07-arrays/checked-integer-index.mjs — osnovajs unsupported at tests/conformance/07-arrays/checked-integer-index.mjs:8 — cannot compile call to `isInteger()`
 failed 07-arrays/constant-index-outside.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/07-arrays/constant-index-outside.mjs:5 — indexed read
@@ -149,7 +146,6 @@ unsupported 14-budget/long-closed-loop.mjs — osnovajs unsupported at tests/con
 unsupported 14-budget/work-follows-the-input.mjs — osnovajs unsupported at tests/conformance/14-budget/work-follows-the-input.mjs:7 — indexed read
 failed 15-dynamic/delete-field.mjs — wrong location (expected tests/conformance/15-dynamic/delete-field.mjs:[5]): osnovajs unsupported at tests/conformance/15-dynamic/delete-field.mjs:4 — record literal
 unsupported 15-dynamic/key-from-closed-list.mjs — osnovajs unsupported at tests/conformance/15-dynamic/key-from-closed-list.mjs:7 — for-of statement
-failed 15-dynamic/method-chosen-by-text.mjs — wrong code (expected infer): osnovajs unsupported at tests/conformance/15-dynamic/method-chosen-by-text.mjs:13 — indexed read
 unsupported 15-dynamic/typeof-narrowing.mjs — osnovajs unsupported at tests/conformance/15-dynamic/typeof-narrowing.mjs:8 — function call
 unsupported 16-input/closure.mjs — osnovajs unsupported at tests/conformance/16-input/closure.mjs:9 — assignment
 unsupported 16-input/sort-with-any-comparator.mjs — osnovajs unsupported at tests/conformance/16-input/sort-with-any-comparator.mjs:8 — cannot compile call to `sort()`

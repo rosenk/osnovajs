@@ -2,7 +2,7 @@ use analysis { missing_function, project_types, type_report }
 use diagnostics { CompileError, reject, reject_method }
 use fold { closed_call, closed_callee, declaration_first, matches, offset, scalar_logs }
 use lexer { equal, lex, outline }
-use lower { emit_record, export_package, lower_package, missing_rule, runtime_route, statement_package, unsupported_node }
+use lower { emit_record, export_package, export_text_key, lower_package, missing_rule, runtime_route, statement_package, unsupported_node }
 use numbers { peek, raw }
 use osnc { exception_package, package_bytes, text_package }
 use syntax { node_start, nodes, spelling, subtree }
@@ -68,6 +68,10 @@ where src.len <= 4096 {
         }
     }
     if n < 6 or n > 4096 or route == 0 {
+        let key_at = export_text_key(src,tree);
+        if key_at > 0 and key_at < src.len {
+            return reject(file,src,key_at,"[infer]: cannot determine which property this string selects");
+        }
         let candidate = failure[0] -% 1;
         let missing = if candidate < tree.len / 16 and missing_rule(peek(tree,candidate * 16)).len > 0 {
             candidate

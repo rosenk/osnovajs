@@ -172,3 +172,37 @@ where s.len <= 4096, tree.len <= 65536 {
     p = name(mut buf,p,file);
     fill_bytes(mut buf,p,16,0)
 }
+
+// A string parameter does not select a statically known field or method.
+// Diagnose the key itself in a single-return export. Avoid attributing a
+// local or a nested function's parameter to the outer contract.
+pub fn export_text_key(s: []u8, tree: []u8) -> u64 / {HostIO}
+where tree.len <= 65536 {
+    let n = tree.len / 16;
+    if n < 8 { return 0; }
+    let decl = n - 2;
+    let body = n - 4;
+    let params = subtree(tree,body) -% 1;
+    if params == 0 or params >= body or peek(tree,decl * 16) != 40u8 or
+        peek(tree,(body + 1) * 16) != 33u8 or peek(tree,body * 16) != 17u8 or
+        peek(tree,params * 16) != 19u8 or peek(tree,(body - 1) * 16) != 25u8 or
+        subtree(tree,body - 1) != params + 1 { return 0; }
+    for i in params + 1..body {
+        pause();
+        let kind = peek(tree,i * 16);
+        if kind == 8u8 or kind == 27u8 or kind == 30u8 { return 0; }
+        if kind == 13u8 and i > 0 and peek(tree,(i - 1) * 16) == 2u8 {
+            let first = subtree(tree,params);
+            if first < params and params < 4096 {
+                for j in first..params {
+                    pause();
+                    if peek(tree,j * 16) == 8u8 and peek(tree,(j + 1) * 16) == 22u8 and
+                        same_key(s,tree,j,i - 1) and contract(s,node_start(tree,decl),"@param {",spelling(s,tree,j),false) == 2u8 {
+                        return node_start(tree,i - 1);
+                    }
+                }
+            }
+        }
+    }
+    0
+}
