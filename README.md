@@ -761,6 +761,25 @@ The node buffer holds 262144 records including the root. The nesting and
 operator stacks each hold 1024 entries. Input above 2097152 bytes fails
 with sourceBytes. Exhausting nodeCount fails before any records are printed.
 
+## Compare math functions from local sources
+
+Set `GAME` to a trusted local game checkout with Three.js 0.186.0 installed.
+Run this optional developer test with the compiler built in `target/osnovajs`
+and Osnova on PATH. Omit `--game` to test only Three.js.
+
+```sh
+python3 tests/real_math.py --three "$GAME/node_modules/three" \
+  --game "$GAME/src" --out target/real-math
+```
+
+The test extracts functions into the output directory, compiles each program
+once with an empty PATH for osnovajs, and compares native results with Node.
+For named exports it also checks the extraction against the original module.
+The report in `target/real-math/results.json` lists unsupported programs
+separately. Use `--minimum` to require a minimum number of exact matches
+across programs. Differences fail the test by default, including rounding
+differences in transcendental functions.
+
 ## Reproduce the syntax checks
 
 The optional development tests require Python 3.10+ and a Rust toolchain
