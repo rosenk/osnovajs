@@ -53,11 +53,56 @@ where at <= src.len, src.len <= 4096 {
     0
 }
 
+// The declaration grammar alternates names and commas starting at
+// token three. Exact lookup avoids giving prefixes or collisions a value.
+fn parameter_index(src: []u8, tokens: []u8, label: []u8, count: u64) -> u64
+where count <= 16, label.len <= 64 {
+    for j in 0..count with found = count {
+        if matches(src,tokens,3 + 2 * j,label) { j } else { found }
+    }
+}
+
+fn parameter_count(file: []u8, src: []u8, tokens: []u8) -> count: u64 / {HostIO, Fail[CompileError]}
+where src.len <= 4096, count <= 16 {
+    if matches(src,tokens,3,")") { return 0; }
+    let mut total = 0;
+    for j in 0..16 {
+        if total == 0 {
+            pause();
+            let id = 3 + 2 * j;
+            let a = offset(tokens,id);
+            let b = token_end(tokens,id);
+            if a < b and b <= src.len and b - a <= 64 {
+                let label = src[a..b];
+                if not binding_name(label) { reject(file,src,a,"[binding]: expected a simple parameter"); }
+                if parameter_index(src,tokens,label,j) != j { reject(file,src,a,"[binding]: duplicate parameter"); }
+            } else {
+                reject(file,src,if a <= src.len { a } else { src.len },"[binding]: expected a short parameter name");
+            }
+            if matches(src,tokens,id + 1,")") { total = j + 1; }
+            else { expect_token(file,src,tokens,id + 1,","); }
+        }
+    }
+    if total == 0 or total > 16 {
+        let at = offset(tokens,35);
+        reject(file,src,if at <= src.len { at } else { src.len },"[capacity]: at most 16 parameters are supported");
+        return 0;
+    }
+    total
+}
+
+fn closed_expression(file: []u8, src: []u8, tokens: []u8, begin: u64, end: u64)
+    -> u64 / {HostIO, Fail[CompileError]}
+where src.len <= 4096, begin < end, end <= 4096 {
+    let empty = [1]0;
+    fold(file,src,tokens,begin,end,empty[0..0])
+}
+
 // Each frame holds the sum of finished terms and the current product.
 // A closing parenthesis contributes exactly one factor to the outer frame.
-fn fold(file: []u8, src: []u8, tokens: []u8, begin: u64, end: u64, param: []u8, arg: u64)
+fn fold(file: []u8, src: []u8, tokens: []u8, begin: u64, end: u64, args: []u64)
     -> u64 / {HostIO, Fail[CompileError]}
-where src.len <= 4096, begin < end, end <= 4096, param.len <= 64 {
+where src.len <= 4096, begin < end, end <= 4096, args.len <= 16 {
     let mut totals = [1025]0;
     let mut factors = [1025]1;
     let mut depth = 0;
@@ -81,8 +126,16 @@ where src.len <= 4096, begin < end, end <= 4096, param.len <= 64 {
                                 depth = slot + 1;
                             } else { reject(file,src,a,"[capacity]: expressionDepth capacity exceeded"); }
                         } else {
-                            let value = if param.len > 0 and b - a <= 64 and equal(src[a..b],param) { arg }
-                                else { decimal_literal(file,src,a,b) };
+                            let id = if args.len > 0 and letter(c) and b - a <= 64 {
+                                parameter_index(src,tokens,src[a..b],args.len)
+                            } else { args.len };
+                            if letter(c) and id >= args.len {
+                                if matches(src,tokens,i + 1,"(") {
+                                    reject(file,src,a,"[syntax]: nested calls are unsupported in a closed expression");
+                                }
+                                reject(file,src,a,"[binding]: cannot infer a constant value for this name");
+                            }
+                            let value = if id < args.len { args[id] } else { decimal_literal(file,src,a,b) };
                             factors[slot] = product_checked(file,src,a,factors[slot],value);
                             need = false;
                         }
@@ -118,8 +171,7 @@ where src.len <= 4096, i <= 4096 {
 // rebinding or user-defined coercion can occur in the accepted grammar.
 fn closed_call(file: []u8, src: []u8, tokens: []u8, n: u64) -> u64 / {HostIO, Fail[CompileError]}
 where src.len <= 4096, n <= 4096 {
-    let count = if matches(src,tokens,3,")") { 0 } else { 1 };
-    if n < 16 + count + count {
+    if n < 16 {
         reject(file,src,src.len,"[syntax]: expected a function and one direct call");
         return 0;
     }
@@ -134,6 +186,8 @@ where src.len <= 4096, n <= 4096 {
         reject(file,src,left,"[binding]: invalid name or shadowed console");
     }
     expect_token(file,src,tokens,2,"(");
+    let arity = parameter_count(file,src,tokens);
+    let count = if arity == 0 { 0 } else { 2 * arity - 1 };
     expect_token(file,src,tokens,3 + count,")");
     expect_token(file,src,tokens,4 + count,"{");
     expect_token(file,src,tokens,5 + count,"return");
@@ -171,27 +225,33 @@ where src.len <= 4096, n <= 4096 {
     }
     let start = close + 7;
     let stop = n - 2;
-    if count == 0 {
-        expect_token(file,src,tokens,start,")");
-        if start != stop {
-            reject(file,src,src.len,"[syntax]: unexpected tokens after call");
-            return 0;
+    let mut arguments = [16]0;
+    let mut next = start;
+    let mut used = 0;
+    // Commas are not operators in the closed grammar. Splitting inside
+    // parentheses therefore leaves an incomplete expression and fails.
+    for block in 0..(stop + 64) / 64 {
+        pause();
+        for j in 0..64 {
+            let i = block *% 64 +% j;
+            if start <= i and i <= stop and (i == stop or matches(src,tokens,i,",")) {
+                let first_arg = next;
+                let slot = used;
+                let at = offset(tokens,i);
+                let here = if at <= src.len { at } else { src.len };
+                if first_arg < i and i <= 4096 and slot < arity and slot < 16 {
+                    arguments[slot] = closed_expression(file,src,tokens,first_arg,i);
+                    used = slot + 1;
+                } else if start != stop or arity != 0 {
+                    reject(file,src,here,"[binding]: expected one closed expression per parameter");
+                }
+                next = i +% 1;
+            }
         }
-        return fold(file,src,tokens,begin,end,"",0);
     }
-    if start >= stop {
-        let missing = offset(tokens,stop);
-        reject(file,src,if missing <= src.len { missing } else { src.len },"[syntax]: expected one argument");
-        return 0;
+    if used != arity {
+        let at = offset(tokens,stop);
+        reject(file,src,if at <= src.len { at } else { src.len },"[binding]: missing argument");
     }
-    let a = offset(tokens,3);
-    let b = token_end(tokens,3);
-    if a < b and b <= src.len and b - a <= 64 {
-        let param = src[a..b];
-        if not binding_name(param) { reject(file,src,a,"[binding]: expected one parameter"); }
-        let value = fold(file,src,tokens,start,stop,"",0);
-        return fold(file,src,tokens,begin,end,param,value);
-    }
-    reject(file,src,left,"[syntax]: expected one parameter");
-    0
+    fold(file,src,tokens,begin,end,arguments[0..arity])
 }

@@ -102,7 +102,7 @@ where src.len <= 4096 {
     let total = if function { closed_call(file,src,table,n) } else {
         console_call(file,src,table,0);
         expect_token(file,src,table,n - 1,")");
-        fold(file,src,table,4,n - 1,"",0)
+        closed_expression(file,src,table,4,n - 1)
     };
     let first = offset(table,if function { 1 } else { 4 });
     let begin = if first <= src.len { first } else { 0 };

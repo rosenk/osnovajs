@@ -7,7 +7,7 @@
         "lines": [
           "others wait for at most 637396 calls",
           "open at one time: at most 1 File",
-          "stack: at most 6560 bytes",
+          "stack: at most 7264 bytes",
           "asks the system only for: write, read, close, open"
         ]
       },
@@ -26,7 +26,7 @@
         "title": "memory per activation",
         "lines": [
           "target LinuxX86_64",
-          "stack: at most 6560 bytes (6.40625 KiB)",
+          "stack: at most 7264 bytes (7.09375 KiB)",
           "classify_module: region here payload: at most 0 bytes (0 KiB)",
           "argument_types: region here payload: at most 24 bytes (0.0234375 KiB)",
           "record_call: region here payload: at most 0 bytes (0 KiB)",
@@ -79,10 +79,12 @@
           "nodes: region here payload: at most 48 bytes (0.046875 KiB)",
           "compile: region here payload: at most 34304 bytes (33.5 KiB)",
           "statement_package: region here payload: at most 2080 bytes (2.03125 KiB)",
-          "closed_call: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "fold: region here payload: at most 16416 bytes (16.03125 KiB)",
+          "closed_call: region here payload: at most 152 bytes (0.1484375 KiB)",
+          "closed_expression: region here payload: at most 8 bytes (0.0078125 KiB)",
           "std/host::open: region here payload: at most 4096 bytes (4 KiB)",
-          "decimal_literal: region here payload: at most 8 bytes (0.0078125 KiB)"
+          "fold: region here payload: at most 16416 bytes (16.03125 KiB)",
+          "decimal_literal: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "parameter_count: region here payload: at most 8 bytes (0.0078125 KiB)"
         ]
       },
       {
@@ -96,7 +98,7 @@
       {
         "title": "program",
         "lines": [
-          "version 472f46843e65de8c5310a10ff92b3856",
+          "version 1f596fd97ffe49cb99c1d86dac1ebec2",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -111,10 +113,10 @@
         ]
       }
     ],
-    "version": "472f46843e65de8c5310a10ff92b3856",
+    "version": "1f596fd97ffe49cb99c1d86dac1ebec2",
     "target": "LinuxX86_64",
     "profile": "default",
-    "stack_bytes": 6560,
+    "stack_bytes": 7264,
     "pace_calls": 637396,
     "regions": [
       {
@@ -380,12 +382,12 @@
       {
         "function": "closed_call",
         "region": "here",
-        "bytes": 8
+        "bytes": 152
       },
       {
-        "function": "fold",
+        "function": "closed_expression",
         "region": "here",
-        "bytes": 16416
+        "bytes": 8
       },
       {
         "function": "std/host::open",
@@ -393,7 +395,17 @@
         "bytes": 4096
       },
       {
+        "function": "fold",
+        "region": "here",
+        "bytes": 16416
+      },
+      {
         "function": "decimal_literal",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "parameter_count",
         "region": "here",
         "bytes": 8
       }

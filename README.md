@@ -10,11 +10,15 @@ function twice(x) { return x * 2; }
 console.log(twice(21));
 ```
 
-The function has zero or one parameter and a single return expression.
+The function can have up to 16 distinct simple parameters and one
+return expression. Each parameter requires one argument. Defaults,
+rest parameters, nested calls and captures are unsupported.
 Arguments may be closed expressions built from nonnegative decimal
 integers, addition, multiplication and parentheses. The return expression
-can also refer to the parameter multiple times. Every intermediate result must be an exact JavaScript
-safe integer. Compilation accepts 4096 source bytes and paths up to 256
+can refer to any parameter multiple times. All arguments are evaluated
+in source order, including unused ones. Every intermediate result must
+be an exact JavaScript safe integer.
+Compilation accepts 4096 source bytes and paths up to 256
 bytes. The compiler folds the closed call before writing the package.
 The function does not survive as a runtime function in this subset.
 The compiler writes a self-contained Core v1 program with a checked byte count
@@ -177,7 +181,7 @@ python3 tests/folding.py
 python3 tests/diagnostics.py
 cargo build --locked --manifest-path tests/oxc/Cargo.toml --target-dir target
 python3 tests/compare.py --strict tests/operators.js tests/pattern.js tests/templates.js \
-  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js tests/locals.js tests/flow.js tests/results.js tests/parameters.js
+  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js tests/locals.js tests/flow.js tests/results.js tests/parameters.js tests/weighted.js
 ```
 
 For a larger comparison supply local ES modules with distinct basenames.
@@ -202,7 +206,7 @@ operator values or JavaScript semantics.
 On three.core.js the current tree matches 142369 of 142369 records with
 0 extras. A Linux x86-64 run took 0.19 seconds with 8860 KiB peak RSS.
 The [compiler trust report](docs/trust.json) gives a stack bound of
-6560 bytes, zero Grow and Busy, and finite per-region bounds.
+7264 bytes, zero Grow and Busy, and finite per-region bounds.
 RSS is a measurement on this input, not a proven total bound.
 
 ## Scalar return inventory
