@@ -18,13 +18,13 @@ aspect examples passed failed unsupported
 17-math 11 11 0 0
 18-vectors 10 10 0 0
 19-text 10 10 0 0
-20-collections 15 10 0 5
+20-collections 15 11 0 4
 21-simulation 8 8 0 0
 22-patterns 10 2 1 7
-total 204 191 1 12
-runtime 98 85 1 12
+total 204 192 1 11
+runtime 98 86 1 11
 open 0 0 0 0
-decided 204 191 1 12
+decided 204 192 1 11
 failures by first mismatch
 0 wrong output
 1 wrong tool
@@ -36,7 +36,6 @@ unsupported by diagnostic
 2 cannot compile call to `slice()`
 2 indexed read
 1 cannot compile call to `filter()`
-1 cannot compile call to `join()`
 1 function call
 1 logical expression
 runtime unsupported by diagnostic
@@ -45,12 +44,10 @@ runtime unsupported by diagnostic
 2 cannot compile call to `slice()`
 2 indexed read
 1 cannot compile call to `filter()`
-1 cannot compile call to `join()`
 1 function call
 1 logical expression
 unsupported 20-collections/grid.mjs — osnovajs unsupported at tests/conformance/20-collections/grid.mjs:9 — cannot compile call to `isInteger()`
 unsupported 20-collections/queue-drained-by-time.mjs — osnovajs unsupported at tests/conformance/20-collections/queue-drained-by-time.mjs:15 — logical expression
-unsupported 20-collections/ring-buffer.mjs — osnovajs unsupported at tests/conformance/20-collections/ring-buffer.mjs:21 — cannot compile call to `join()`
 unsupported 20-collections/slice-concat-reverse.mjs — osnovajs unsupported at tests/conformance/20-collections/slice-concat-reverse.mjs:12 — cannot compile call to `slice()`
 unsupported 20-collections/sort-records.mjs — osnovajs unsupported at tests/conformance/20-collections/sort-records.mjs:14 — cannot compile call to `slice()`
 unsupported 22-patterns/entities.mjs — osnovajs unsupported at tests/conformance/22-patterns/entities.mjs:21 — cannot compile call to `filter()`

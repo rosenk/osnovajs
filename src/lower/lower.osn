@@ -1378,7 +1378,10 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                     types[i] = 81u8;
                     values[i] = values[obj];
                 }
-                else if types[obj] == 42u8 and equal(prop,"fill") {
+                else if (types[obj] == 41u8 or types[obj] == 42u8) and equal(prop,"join") {
+                    types[i] = 133u8;
+                    values[i] = obj;
+                } else if types[obj] == 42u8 and equal(prop,"fill") {
                     types[i] = 70u8;
                     values[i] = values[obj];
                 } else if types[obj] == 66u8 and peek(tree,obj * 16) == 14u8 and equal(prop,"sort") {
@@ -1642,7 +1645,9 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                     let shift = r == f + 3 and peek(tree,r * 16) == 26u8 and peek(tree,(r - 1) * 16) == 9u8 and
                         equal(scalar_op(s,node_end(tree,key_at),node_start(tree,r - 1)),"+");
                     let bound = if ranges[i] > 0 { ranges[i] } else if key_at < i and (r == key_at or shift) and peek(tree,key_at * 16) == 2u8 {
-                        floor_limit(s,tree,targets[key_at] -% 1,key_at)
+                        let decl = targets[key_at] -% 1;
+                        let floor = floor_limit(s,tree,decl,key_at);
+                        if floor > 0 or owner > i { floor } else { cyclic_limit(s,tree,decl,key_at) }
                     } else { 0 };
                     if bound > 0 and key_at < i and r > 0 {
                         let add = if shift { read_number(spelling(s,tree,r - 1)) } else { 0.0 };
@@ -2289,6 +2294,10 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                     types[i] = 126u8;
                     values[i] = values[callee_at];
                     targets[i] = values[r];
+                } else if callee_at < i and callee_at == callee and types[callee_at] == 133u8 and types[r] == 2u8 {
+                    types[i] = 134u8;
+                    values[i] = values[callee_at];
+                    targets[i] = values[r];
                 } else if callee_at < i and callee_at == callee and types[callee_at] == 104u8 and types[r] == 2u8 {
                     types[i] = 105u8;
                     values[i] = values[callee_at];
@@ -2496,6 +2505,16 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                             p = io_var(mut buf,p,1,id);
                             let items = if types[root] == 131u8 { list_first[root] } else { targets[root] };
                             p = filtered_join(mut buf,p,ids,links[root],items,sizes[root],targets[r],row,col);
+                        } else { return 0; }
+                    } else if call == 16u8 and types[r] == 134u8 and peek(tree,(i + 1) * 16) == 32u8 {
+                        let root = values[r];
+                        if root < r and root < 4096 and fresh <= 4093 {
+                            p = io_var(mut buf,p,1,id);
+                            p = array_join(mut buf,p,ids,values[root],types[root] == 42u8,targets[r],base +% fresh,row,col);
+                            fresh = fresh +% 3;
+                            types[i] = 20u8;
+                            logs = logs +% 1;
+                            runtime_used = true;
                         } else { return 0; }
                     } else if call == 16u8 and types[r] == 105u8 and peek(tree,(i + 1) * 16) == 32u8 {
                         let root = values[r];

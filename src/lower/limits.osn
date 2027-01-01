@@ -259,3 +259,48 @@ fn floor_limit(s: []u8, tree: []u8, decl: u64, index: u64) -> u64 / {HostIO} {
     }
     limit
 }
+
+fn cyclic_update(s: []u8, tree: []u8, decl: u64, lhs: u64, j: u64, initial: f64) -> u64 / {HostIO} {
+    if lhs >= 4096 { return 0; }
+    if j != lhs + 7 or peek(tree,lhs * 16) != 2u8 or
+        peek(tree,(lhs + 1) * 16) != 2u8 or not same_key(s,tree,lhs + 1,decl) or
+        peek(tree,(lhs + 2) * 16) != 9u8 or peek(tree,(lhs + 3) * 16) != 26u8 or
+        peek(tree,(lhs + 4) * 16) != 11u8 or peek(tree,(lhs + 5) * 16) != 9u8 or
+        peek(tree,(lhs + 6) * 16) != 26u8 or
+        not equal(scalar_op(s,node_end(tree,lhs),node_start(tree,lhs + 4)),"=") or
+        not equal(scalar_op(s,node_end(tree,lhs + 1),node_start(tree,lhs + 2)),"+") or
+        not equal(scalar_op(s,node_end(tree,lhs + 4),node_start(tree,lhs + 5)),"%") { return 0; }
+    let step = read_number(spelling(s,tree,lhs + 2));
+    let width = read_number(spelling(s,tree,lhs + 5));
+    if not (width > initial and width <= 9007199254740991.0 and trunc_number(width) == width and
+        step >= 0.0 and step <= 9007199254740991.0 - width and trunc_number(step) == step) { return 0; }
+    u64(width)
+}
+
+// Prove an inductive bound, including writes reached after the access on
+// a previous iteration. Reject shadowing and any other update of the name.
+fn cyclic_limit(s: []u8, tree: []u8, decl: u64, index: u64) -> u64 / {HostIO} {
+    let n = tree.len / 16;
+    if n > 4096 or decl >= index or index >= n or peek(tree,decl * 16) != 8u8 or
+        not same_key(s,tree,decl,index) or peek(tree,(decl + 1) * 16) != 9u8 or
+        peek(tree,(decl + 2) * 16) != 24u8 or subtree(tree,decl + 2) != decl { return 0; }
+    let initial = read_number(spelling(s,tree,decl + 1));
+    if not (initial >= 0.0 and trunc_number(initial) == initial) { return 0; }
+    let mut limit = 0;
+    for j in 0..n {
+        pause();
+        let k = peek(tree,j * 16);
+        if k == 8u8 and j != decl and same_key(s,tree,j,decl) { return 0; }
+        if k == 27u8 or k == 30u8 {
+            let lhs = subtree(tree,j);
+            if same_key(s,tree,lhs,decl) {
+                if k != 27u8 { return 0; }
+                let width = cyclic_update(s,tree,decl,lhs,j,initial);
+                if width == 0 { return 0; }
+                if limit != 0 and limit != width { return 0; }
+                limit = width;
+            }
+        }
+    }
+    limit
+}

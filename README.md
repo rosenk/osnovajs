@@ -240,6 +240,14 @@ index range. Literal positive offsets are checked against the same array
 length. A top-level function can read a global numeric array constant
 declared after the function if the array is initialized before the call.
 `Float32Array.fill(value)` rounds once and fills the whole array.
+A sole `console.log(xs.join(separator))` argument streams a numeric array
+with a string separator. Empty arrays print just a newline.
+The [ring buffer](tests/conformance/20-collections/ring-buffer.mjs)
+uses a cursor initialized to an integer in `[0, N)`. When every write is
+`pos = (pos + step) % N` with a nonnegative integer literal step and
+the same positive integer literal modulus, the compiler checks the sum
+stays within the safe integer range and preserves the bound for indexing.
+The array length must still cover the resulting index range.
 A directly preceding guard of the form
 `if (!(Number.isInteger(n) && n >= 0 && n <= 64)) n = 64;` can establish
 a bound for `new Float32Array(n)`. The compiler retains the runtime length.

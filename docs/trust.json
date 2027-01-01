@@ -153,6 +153,7 @@
           "array_length: region here payload: at most 8 bytes (0.0078125 KiB)",
           "array_sum: region here payload: at most 8 bytes (0.0078125 KiB)",
           "checked_load: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "array_join: region here payload: at most 8 bytes (0.0078125 KiB)",
           "initialized_arrow: region here payload: at most 8 bytes (0.0078125 KiB)",
           "literal_width: region here payload: at most 8 bytes (0.0078125 KiB)",
           "bisect_test: region here payload: at most 0 bytes (0 KiB)",
@@ -199,6 +200,8 @@
           "argument_loop: region here payload: at most 8 bytes (0.0078125 KiB)",
           "while_limit: region here payload: at most 0 bytes (0 KiB)",
           "floor_limit: region here payload: at most 0 bytes (0 KiB)",
+          "cyclic_update: region here payload: at most 0 bytes (0 KiB)",
+          "cyclic_limit: region here payload: at most 8 bytes (0.0078125 KiB)",
           "push_loop: region here payload: at most 0 bytes (0 KiB)",
           "last_guard: region here payload: at most 0 bytes (0 KiB)",
           "io_call: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -543,7 +546,7 @@
       {
         "title": "program",
         "lines": [
-          "version 2c433b342e6f2e07fe5ae0d35f4445ac",
+          "version 6c135648939abe9e24254a559e385e09",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -558,7 +561,7 @@
         ]
       }
     ],
-    "version": "2c433b342e6f2e07fe5ae0d35f4445ac",
+    "version": "6c135648939abe9e24254a559e385e09",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 3093728,
@@ -1220,6 +1223,11 @@
         "bytes": 8
       },
       {
+        "function": "array_join",
+        "region": "here",
+        "bytes": 8
+      },
+      {
         "function": "initialized_arrow",
         "region": "here",
         "bytes": 8
@@ -1448,6 +1456,16 @@
         "function": "floor_limit",
         "region": "here",
         "bytes": 0
+      },
+      {
+        "function": "cyclic_update",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "cyclic_limit",
+        "region": "here",
+        "bytes": 8
       },
       {
         "function": "push_loop",

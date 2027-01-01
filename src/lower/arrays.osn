@@ -1,5 +1,5 @@
 use numbers { byte }
-use osnc { integer_atom, word }
+use osnc { integer_atom, unit_expr, word }
 
 // Fixed numeric storage. JS evaluates arithmetic in binary64, including
 // values read back from binary32 storage.
@@ -158,4 +158,50 @@ fn checked_load(mut buf: []u8, at: u64, id: u64, arr: u64, source: u64, length: 
     p = io_span(mut buf,p,file,row,col);
     p = io_span(mut buf,p,file,row,col);
     io_span(mut buf,p,file,row,col)
+}
+
+// Stream a sole log argument in element order. The actual length bounds
+// the loop and the first element (if any) has no preceding separator.
+fn array_join(mut buf: []u8, at: u64, ids: []u64, arr: u64, narrow: bool, sep: u64,
+    temp: u64, row: u64, col: u64) -> u64 where ids.len == 44 {
+    let file = ids[10];
+    let index = temp +% 8192;
+    let mut p = io_var(mut buf,at,1,temp);
+    p = io_var(mut buf,p,14,arr);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_var(mut buf,p,1,temp +% 4096);
+    p = io_var(mut buf,p,38,index);
+    p = integer_atom(mut buf,p,0,64);
+    p = io_var(mut buf,p,0,temp);
+    p = io_id(mut buf,p,temp +% 1);
+    p = byte(mut buf,p,5);
+    p = io_id(mut buf,p,temp +% 2);
+    p = word(mut buf,p,0);
+    p = byte(mut buf,p,0);
+    p = byte(mut buf,p,0);
+    p = io_var(mut buf,p,1,temp +% 4097);
+    p = byte(mut buf,p,3);
+    p = byte(mut buf,p,15);
+    p = integer_atom(mut buf,p,0,64);
+    p = io_var(mut buf,p,0,index);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_var(mut buf,p,1,temp +% 4098);
+    p = byte(mut buf,p,2);
+    p = io_var(mut buf,p,0,temp +% 4097);
+    p = part_call(mut buf,p,ids,2u8,sep,0);
+    p = io_span(mut buf,p,file,row,col);
+    p = unit_expr(mut buf,p,row,col);
+    p = io_span(mut buf,p,file,row,col);
+    p = array_access(mut buf,p,temp +% 8193,arr,index,false,false,0);
+    p = io_span(mut buf,p,file,row,col);
+    if narrow {
+        p = array_round(mut buf,p,temp +% 8194,temp +% 8193,true);
+        p = io_span(mut buf,p,file,row,col);
+    }
+    p = part_call(mut buf,p,ids,1u8,if narrow { temp +% 8194 } else { temp +% 8193 },0);
+    if narrow { p = io_span(mut buf,p,file,row,col); }
+    for j in 0..5 { p = io_span(mut buf,p,file,row,col); }
+    p = io_call(mut buf,p,ids[6],0);
+    for j in 0..3 { p = io_span(mut buf,p,file,row,col); }
+    p
 }

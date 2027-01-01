@@ -303,3 +303,28 @@ console.log(xs.length);
 check("{ const n = n + 1; console.log(n); }", reject="frontend")
 check("{ console.log(n); const n = 1; }", reject="frontend")
 check("{ const onlyHere = n; } console.log(onlyHere);", reject="frontend")
+
+# A later write also feeds the next iteration's first access.
+ring = """
+if (!(n >= 0 && n <= 10)) n = 10;
+const xs = new Float32Array(3);
+let pos = 1;
+for (let i = 0; i < n; i++) {
+    xs[pos] = i + 1;
+    pos = (pos + 2) % 3;
+}
+console.log(xs[pos]);
+console.log(xs.join("|"));
+"""
+check(ring, {"0": "0\n0|0|0\n", "3.5": "2\n2|4|3\n", "6": "4\n5|4|6\n"})
+for update in ("pos = n;", "pos++;", "pos = (pos + 2) % 4;",
+               "pos = (pos + 2) % 0;", "pos = (pos + 0.5) % 3;",
+               "pos = (pos + 2) % 3; if (i < 2) pos = n;"):
+    check(ring.replace("pos = (pos + 2) % 3;", update), reject="A4")
+check(ring.replace("pos = 1;", "pos = 3;"), reject="A4")
+check("""
+if (!(Number.isInteger(n) && n >= 0 && n <= 7)) n = 3;
+const xs = new Float32Array(n);
+xs.fill(0.5);
+console.log(xs.join("::"));
+""", {"0": "\n", "1": "0.5\n", "3": "0.5::0.5::0.5\n"})

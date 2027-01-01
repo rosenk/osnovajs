@@ -28,6 +28,19 @@ texts = [(s,) for s in ("", ":", "::", ":::", "::::", "a::b::", "::x", "😀",
                         "𐀀𐀁", "x" * 252 + "😀")]
 
 programs = {
+    "ring_buffer": (numbers, Path("tests/conformance/20-collections/ring-buffer.mjs").read_text()),
+    "cyclic_samples": (numbers, """
+let n = Number(process.argv[2]);
+if (!(n >= 0 && n <= 10)) n = 10;
+const samples = new Float32Array(3);
+let pos = 1;
+for (let i = 0; i < n; i++) {
+    samples[pos] = i * 0.1;
+    pos = (pos + 2) % 3;
+}
+console.log(samples[pos]);
+console.log(samples.join("::"));
+"""),
     "balances": (pairs, """
 const debit = Number(process.argv[2]);
 const fee = Number(process.argv[3]);
