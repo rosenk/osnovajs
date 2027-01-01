@@ -127,6 +127,20 @@ assert arrows[6][-1] == "parameter types need direct call analysis"
 assert arrows[8][-1] == arrows[9][-1] == "ambiguous binding or incompatible uses"
 assert arrows[11][-1] == arrows[13][-1] == "async or generator result"
 print("Const binding, arrow body, export and async checks passed")
+independent = read(Path("tests/independent.js"))
+assert [r[3] for r in independent] == [
+    "boolean",
+    "boolean",
+    "string",
+    "number",
+    "undefined",
+    "string",
+    *["unknown"] * 8,
+    "boolean",
+    "unknown",
+    "unknown",
+], independent
+print("Parameter-independent returns and call isolation passed")
 results = read(Path("tests/results.js"))
 assert [r[3] for r in results] == [
     "string",
@@ -137,7 +151,9 @@ assert [r[3] for r in results] == [
     "boolean",
     "string",
     "undefined",
-    *["unknown"] * 9,
+    *["unknown"] * 3,
+    "string",
+    *["unknown"] * 5,
     "boolean",
 ], results
 flow = Path("tests/flow.js")

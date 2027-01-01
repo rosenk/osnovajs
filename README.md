@@ -181,7 +181,7 @@ python3 tests/folding.py
 python3 tests/diagnostics.py
 cargo build --locked --manifest-path tests/oxc/Cargo.toml --target-dir target
 python3 tests/compare.py --strict tests/operators.js tests/pattern.js tests/templates.js \
-  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js tests/locals.js tests/flow.js tests/results.js tests/parameters.js tests/weighted.js tests/arrows.js
+  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js tests/locals.js tests/flow.js tests/results.js tests/parameters.js tests/weighted.js tests/arrows.js tests/independent.js
 ```
 
 For a larger comparison supply local ES modules with distinct basenames.
@@ -253,14 +253,18 @@ either declaration order. It stops when the index and known results stop
 changing, with a limit of 17 passes including the first scan. Unknown
 arguments, recursive cycles without evidence and longer chains may leave
 the result unknown. Exports, escaping references, duplicate
-bindings, hash collisions, mixed arguments and unsupported bodies leave
-the result unknown. The index has 65536 slots and compares up to 64 bytes
+bindings, hash collisions, mixed arguments and unsupported bodies prevent
+direct argument inference. The index has 65536 slots and compares up to 64 bytes
 per name. A reference to `eval` disables this inference for the module.
 Some operators determine a result type on normal completion even with
 an unresolved operand. For example, `"item: " + render()` returns a
 string if it completes. A comparison or logical negation yields a
 Boolean. The inventory can use these facts in a return expression
 without inferring the type of `render` or authorizing its execution.
+For a single return or an expression-bodied arrow, the report also
+checks whether the result is known independently of the parameters.
+For example, `export function equal(a,b) { return a === b; }` reports
+`boolean`. This final check supplies no evidence to callers.
 
 A field read such as `this.radius` requires a receiver contract. For
 plain class methods with no parameters, a comparison with a Number has

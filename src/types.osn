@@ -141,6 +141,26 @@ where tree.len <= 4194304, i < 262144 {
     0u8
 }
 
+// Report a single return whose type is already known without argument
+// evidence. This runs after inference and never populates the call index.
+fn reported_result(s: []u8, tree: []u8, types: []u8, i: u64) -> u8
+where i < types.len, i < 262144 {
+    let t = types[i];
+    if t != 6u8 and t != 13u8 { return t; }
+    let at = i * 16;
+    if i < 2 or at < 32 or at > tree.len or tree.len - at < 16 { return t; }
+    if tree[at - 16] != 17u8 or subtree(tree,i - 1) != subtree(tree,i - 2) { return t; }
+    let arrow = tree[at] == 37u8;
+    if tree[at - 32] != 25u8 and not (arrow and tree[at - 32] == 32u8 and
+        peek(s,little_u32(tree,at - 12)) != '{') { return t; }
+    let a = little_u32(tree,at + 4);
+    if not arrow and not plain_method(s,tree,at) {
+        if a > s.len or s.len - a < 8 or not equal(s[a..a + 8],"function") { return t; }
+    }
+    let body = types[i - 1];
+    if scalar(body) { body } else { t }
+}
+
 fn type_report(file: []u8, s: []u8, tree: []u8) -> unit / {HostIO}
 where tree.len <= 4194304 {
     let mut types = [262144]0u8;
@@ -154,8 +174,8 @@ where tree.len <= 4194304 {
             if i < types.len {
                 let at = i * 16;
                 if at <= tree.len and 16 <= tree.len - at {
-                    let t = types[i];
-                    if tree[at] == 33u8 or tree[at] == 37u8 {
+                    if i < 262144 and (tree[at] == 33u8 or tree[at] == 37u8) {
+                        let t = reported_result(s,tree,types,i);
                         total = total +% 1;
                         if scalar(t) { known = known +% 1; }
                         print_text(file);
