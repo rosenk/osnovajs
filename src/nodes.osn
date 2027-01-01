@@ -1,0 +1,237 @@
+use std/bytes { little_u32, put_little_u32 }
+use std/fail { Fail }
+use std/host { HostIO, pause }
+use std/text { equal }
+
+// Postorder records: kind, start, exclusive end, first descendant index.
+// The preceding record is the last child. Skip its subtree to walk siblings.
+fn node(mut out: []u8, at: u64, kind: u64, a: u64, b: u64, first: u64) -> end: u64
+where at + 16 <= out.len, kind <= 255, a <= 2097152, b <= 2097152, first <= 4194304, end <= out.len {
+    put_little_u32(mut out, at, kind);
+    put_little_u32(mut out, at + 4, a);
+    put_little_u32(mut out, at + 8, b);
+    put_little_u32(mut out, at + 12, first / 16);
+    at + 16
+}
+
+fn name_kind(t: []u8) -> k: u64 where k <= 255 {
+    if t.len > 10 { return 2; }
+    if equal(t,"this") { return 4; }
+    if equal(t,"true") or equal(t,"false") { return 5; }
+    if equal(t,"null") { return 6; }
+    if equal(t,"super") { return 7; }
+    if equal(t,"const") or equal(t,"let") or equal(t,"var") or equal(t,"class") or equal(t,"function") { return 100; }
+    if equal(t,"if") or equal(t,"while") or equal(t,"for") or equal(t,"switch") or equal(t,"catch") or equal(t,"with") { return 101; }
+    if equal(t,"new") { return 102; }
+    if before_expression(t) or equal(t,"break") or equal(t,"continue") or equal(t,"default") or equal(t,"else") or
+       equal(t,"export") or equal(t,"import") or equal(t,"try") or equal(t,"finally") or equal(t,"do") or
+       equal(t,"extends") or equal(t,"debugger") { return 103; }
+    2
+}
+
+fn following(s: []u8, tokens: []u8, at: u64) -> u8 {
+    if at <= tokens.len and 4 <= tokens.len - at { peek(s, little_u32(tokens, at)) } else { 0u8 }
+}
+
+fn nodes(file: []u8, s: []u8, tokens: []u8, mut out: []u8) -> size: u64 / {HostIO, Fail[CompileError]}
+where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.len {
+    let mut marks = [262144]0u8;
+    parameters(s, tokens, mut marks);
+    let mut statements = [1025]0u8;
+    let mut stmt_at = [1025]0;
+    let mut stmt_root = [1025]0;
+    let mut decl_at = [1025]0;
+    let mut decl_root = [1025]0;
+    let mut last = 0;
+    let mut starts = [1024]0;
+    let mut opens = [1024]0;
+    let mut children = [1024]0;
+    let mut roots = [1024]0;
+    let mut kinds = [1024]0;
+    let mut depth = 0;
+    let mut pos = 0;
+    let mut base = 0;
+    let mut root = 0;
+    let mut prev = 0;
+    let mut value = false;
+    let mut member = false;
+    let mut constructing = false;
+    let mut new_at = 0;
+    for block in 0..(tokens.len + 511) / 512 {
+        pause();
+        for j in 0..64 {
+            let at = block *% 512 +% j *% 8;
+            if at <= tokens.len and 8 <= tokens.len - at {
+                let a = little_u32(tokens, at);
+                let b = little_u32(tokens, at + 4);
+                if a < b and b <= s.len {
+                    let c = s[a];
+                    let next = following(s, tokens, at + 8);
+                    let single = b == a + 1;
+                    let mut k = 0;
+                    let mut link = false;
+                    let level = depth;
+                    let parent = if 0 < level and level <= kinds.len { kinds[level - 1] } else { 0 };
+                    let params = peek(marks, at / 8);
+                    let method = peek(marks, at / 8 +% 1);
+                    let mut parameter = false;
+                    let mut tag = 0;
+                    if single and (c == '(' or c == '[' or c == '{') {
+                        let call = c == '(' and params == 0u8 and (value or member);
+                        let index = c == '[' and (value or member);
+                        let slot = depth;
+                        if slot < starts.len and slot < roots.len and slot < kinds.len {
+                            opens[slot] = a;
+                            children[slot] = pos;
+                            starts[slot] = if call and constructing { new_at } else if call or index { base } else { a };
+                            roots[slot] = if call or index { root } else { pos };
+                            kinds[slot] = if call { if constructing { 15 } else { 12 } }
+                                else if index { 13 } else if c == '[' { 14 }
+                                else if c == '{' { if prev == 105 { 17 } else if prev == 106 { 18 } else { 16 } }
+                                else if prev == 101 { 0 } else if params != 0u8 { 19 } else { 11 };
+                            statements[slot + 1] = 0;
+                            depth = slot + 1;
+                        } else { reject(file, s, a, "[A2]: nodeDepth capacity exceeded"); }
+                        constructing = false;
+                        value = false;
+                        if c == '{' { tag = 104; } else if c == '(' { tag = 108; }
+                    } else if single and (c == ')' or c == ']' or c == '}') {
+                        if depth > 0 and depth <= 1024 {
+                            let slot = depth - 1;
+                            depth = slot;
+                            base = starts[slot];
+                            root = roots[slot];
+                            k = kinds[slot];
+                            if c == ')' and next == '{' {
+                                if k == 0 { tag = 106; }
+                                else { tag = 105; k = 19; base = opens[slot]; root = children[slot]; }
+                            }
+                            value = k != 0 and k != 17 and k != 18;
+                        }
+                    } else {
+                        if letter(c) {
+                            if member and value { k = 3; link = true; }
+                            else if prev == 100 { k = 8; }
+                            else if prev == 109 and level <= 1024 and statements[level] == 23 { k = 8; }
+                            else if parent == 19 and (prev == 108 or prev == 109) {
+                                k = 8;
+                                parameter = next == ',' or next == ')';
+                            } else if next == ':' and parent == 16 and (prev == 104 or prev == 109) { k = 3; }
+                            else if method == 1u8 and next == '(' and name_kind(s[a..b]) == 2 { k = 3; }
+                            else {
+                                let key = name_kind(s[a..b]);
+                                if key >= 100 { tag = key; } else { k = key; }
+                            }
+                        } else if digit(c) or c == '.' and not single and digit(s[a + 1]) { k = 9; }
+                        else if c == 39u8 or c == 34u8 { k = 10; }
+                        else if c == '/' and not single and s[a + 1] != '=' { k = 20; }
+                        else if c == '.' and single or c == '?' and not single and s[a + 1] == '.' { tag = 107; }
+                        if c == ',' { tag = 109; }
+                        if tag == 102 { constructing = true; new_at = a; }
+                        else if k == 0 and tag != 107 { constructing = false; }
+                        if tag != 107 { value = k > 0; }
+                        if not link and tag != 107 { base = a; root = pos; }
+                    }
+                    // Declarations are suspended while parsing nested expressions.
+                    // A comma closes only the declarator at its own depth.
+                    if level <= 1024 {
+                        let t = s[a..b];
+                        if tag == 100 and t.len <= 5 and (equal(t,"var") or equal(t,"const") or equal(t,"let")) {
+                            statements[level] = 23;
+                            stmt_at[level] = a;
+                            stmt_root[level] = pos;
+                        } else if tag == 103 and t.len == 6 and equal(t,"return") {
+                            statements[level] = 25;
+                            stmt_at[level] = a;
+                            stmt_root[level] = pos;
+                        } else if statements[level] == 23 and (prev == 100 or prev == 109) {
+                            decl_at[level] = a;
+                            decl_root[level] = pos;
+                        }
+                        let st = u64(statements[level]);
+                        if st == 23 and (c == ',' or c == ';') {
+                            let start = decl_at[level];
+                            let first = decl_root[level];
+                            let end = last;
+                            let off = pos;
+                            if start < end and end <= a and first <= off {
+                                if off <= out.len and 16 <= out.len - off {
+                                    pos = node(mut out, off, 24, start, end, first);
+                                } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                            }
+                        }
+                        if c == ';' and (st == 23 or st == 25) {
+                            let start = stmt_at[level];
+                            let first = stmt_root[level];
+                            let off = pos;
+                            let end = if parent == 0 and level > 0 and st == 23 { last } else { b };
+                            if start < end and end <= b and first <= off {
+                                if off <= out.len and 16 <= out.len - off {
+                                    pos = node(mut out, off, st, start, end, first);
+                                } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                            }
+                            statements[level] = 0;
+                        }
+                    }
+                    last = b;
+                    let offset = pos;
+                    let origin = root;
+                    let left = base;
+                    let kind = k;
+                    if kind > 0 and kind <= 255 and left <= s.len and origin <= offset {
+                        if offset <= out.len and 16 <= out.len - offset {
+                            let after = node(mut out, offset, kind, if link { a } else { left }, b, if link { offset } else { origin });
+                            pos = after;
+                            if link or parameter {
+                                if after <= out.len and 16 <= out.len - after {
+                                    pos = node(mut out, after, if parameter { 22 } else { 21 }, left, b, origin);
+                                } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                            }
+                        } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                    }
+                    member = tag == 107;
+                    prev = tag;
+                }
+            }
+        }
+    }
+    let offset = pos;
+    if offset <= out.len and 16 <= out.len - offset {
+        node(mut out, offset, 1, 0, s.len, 0)
+    } else {
+        reject(file, s, s.len, "[A2]: nodeCount capacity exceeded");
+        0
+    }
+}
+
+// Resolve the cover grammar before emitting children. Mark opening
+// parentheses whose matching close introduces a body or an arrow.
+fn parameters(s: []u8, tokens: []u8, mut marks: []u8) -> unit / {HostIO}
+where tokens.len <= 2097152 {
+    let mut stack = [1024]0;
+    let mut depth = 0;
+    for block in 0..(tokens.len + 8191) / 8192 {
+        pause();
+        for j in 0..1024 {
+            let at = block *% 8192 +% j *% 8;
+            if at <= tokens.len and 8 <= tokens.len - at {
+                let c = following(s, tokens, at);
+                let d = depth;
+                if c == '(' and d < stack.len {
+                    stack[d] = at / 8;
+                    depth = d + 1;
+                } else if c == ')' and d > 0 and d <= stack.len {
+                    let i = stack[d - 1];
+                    depth = d - 1;
+                    if i < marks.len and at + 16 <= tokens.len {
+                        let a = little_u32(tokens, at + 8);
+                        let b = little_u32(tokens, at + 12);
+                        let next = peek(s, a);
+                        if next == '{' { marks[i] = 1u8; }
+                        else if next == '=' and b == a + 2 and peek(s, a + 1) == '>' { marks[i] = 2u8; }
+                    }
+                }
+            }
+        }
+    }
+}

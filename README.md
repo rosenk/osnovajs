@@ -59,6 +59,47 @@ copy, place it in the current directory as `three.core.js` and run
 sha256sum -c tests/three.core.sha256
 ```
 
+## Experimental syntax nodes
+
+Run `./osnovajs --nodes tests/module.js > nodes.bin` to inspect the
+partial tree. The command does not validate all JavaScript syntax.
+Compilation still accepts only the constant sum subset described above.
+
+Records are four little-endian u32 values in postorder. The fields are
+kind, start byte, exclusive end byte and first descendant record index.
+A leaf stores its own index. Starting immediately before a parent, walk
+backwards to the preceding sibling by subtracting one from each child's
+first descendant index. Stop at the parent's subtree boundary.
+
+| ID | Kind | ID | Kind |
+|---:|---|---:|---|
+| 1 | Program | 14 | ArrayExpression |
+| 2 | IdentifierReference | 15 | NewExpression |
+| 3 | IdentifierName | 16 | ObjectExpression |
+| 4 | ThisExpression | 17 | FunctionBody |
+| 5 | BooleanLiteral | 18 | BlockStatement |
+| 6 | NullLiteral | 19 | FormalParameters |
+| 7 | Super | 20 | RegExpLiteral |
+| 8 | BindingIdentifier | 21 | StaticMemberExpression |
+| 9 | NumericLiteral | 22 | FormalParameter |
+| 10 | StringLiteral | 23 | VariableDeclaration |
+| 11 | ParenthesizedExpression | 24 | VariableDeclarator |
+| 12 | CallExpression | 25 | ReturnStatement |
+| 13 | ComputedMemberExpression | | |
+
+On three.core.js 0.186.0 the first implementation matched 111580 of
+142369 OXC visitor nodes by kind and byte range, with 827 extra records.
+This comparison does not certify parent relationships. Binary operators,
+function declarations, control flow and templates still lack complete
+nodes. The scan took 0.08 seconds with 8448 KiB peak RSS on Linux x86-64.
+The node buffer holds 262144 records including the root. A file above
+2097152 bytes fails with sourceBytes. Exhausting nodeCount fails before
+any records are printed.
+
+The [compiler trust report](docs/trust.json) gives a stack bound of
+3872 bytes, no Grow or Busy, and an unknown region payload for ring.
+RSS is a measurement on this input, not a proven total memory bound.
+
 ## License
 
 [MIT](LICENSE)

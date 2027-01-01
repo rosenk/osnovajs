@@ -149,12 +149,17 @@ fn main() -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]} {
     let mut b = [256]0u8;
     if arg(1, mut a) is Some(file) {
         if arg(2, mut b) is Some(output) {
-            if equal(file, "--tokens") or equal(file, "--outline") {
+            if equal(file, "--tokens") or equal(file, "--outline") or equal(file, "--nodes") {
                 let mut input = [2097153]0u8;
                 let n = read_all(output, mut input);
                 if n > 2097152 { return reject(output, "", 0, "[A2]: sourceBytes capacity exceeded"); }
                 let mut spans = [2097152]0u8;
                 let size = lex(output, input[0..n], mut spans);
+                if equal(file, "--nodes") {
+                    let mut tree = [4194304]0u8;
+                    let used = nodes(output, input[0..n], spans[0..size], mut tree);
+                    return print_text(tree[0..used]);
+                }
                 if equal(file, "--outline") {
                     let mut statements = [524288]0u8;
                     let bytes = outline(output, input[0..n], spans[0..size], mut statements);
@@ -172,6 +177,6 @@ fn main() -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]} {
             return compile(file, input[0..n], output);
         }
     }
-    print_error("usage: osnovajs input.js output.osnc | osnovajs --tokens|--outline input.js\n");
+    print_error("usage: osnovajs input.js output.osnc | osnovajs --tokens|--outline|--nodes input.js\n");
     fail(CompileError::Rejected)
 }
