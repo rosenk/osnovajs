@@ -45,3 +45,16 @@ where base <= 36 {
     p = truth_text(mut buf,p,"false\n",u8(base + 3),u8(base + 4),line,col);
     for j in 0..3 with pos = p { location(mut buf,pos,line,col) }
 }
+
+// Both operands are proven booleans. Return the left operand unchanged
+// on the short path, and project the second field only on the other path.
+fn short_circuit(mut buf: []u8, at: u64, left: u8, right: u64, either: bool, line: u64, col: u64) -> u64 {
+    let mut p = byte(mut buf,at,2); // If
+    p = binding(mut buf,p,0,left);
+    if not either { p = projection(mut buf,p,2,right,line,col); }
+    p = byte(mut buf,p,0);
+    p = binding(mut buf,p,0,left);
+    p = location(mut buf,p,line,col);
+    if either { p = projection(mut buf,p,2,right,line,col); }
+    location(mut buf,p,line,col)
+}

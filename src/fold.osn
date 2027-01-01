@@ -276,7 +276,7 @@ where src.len <= 4096, n <= 4096 {
                     if matches(src,tokens,first_arg,"[") or matches(src,tokens,first_arg,"new") {
                         arguments[slot] = array_argument(file,src,tokens,first_arg,i,name);
                     } else if matches(src,tokens,first_arg,"{") and prior <= 256 {
-                        field_count = record_argument(file,src,tokens,first_arg,i,mut fields,prior);
+                        field_count = record_argument(file,src,tokens,first_arg,i,mut fields,prior,false);
                         arguments[slot] = 9007199254740992 + first_arg;
                     } else { arguments[slot] = closed_expression(file,src,tokens,first_arg,i); }
                     used = slot + 1;
