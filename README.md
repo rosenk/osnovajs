@@ -53,7 +53,10 @@ comparison near poles, at large angles and at binary64 boundaries.
 Numeric and boolean fields of plain
 objects share updates through aliases inside loops.
 String output supports direct arguments, unescaped literals and their
-concatenation. String length counts UTF-16 code units for valid UTF-8.
+concatenation. A log call can also print a number in hexadecimal with
+`x.toString(16)`, an optional literal prefix and optional
+`.padStart(width, "0")` for literal integer widths from 0 to 256.
+String length counts UTF-16 code units for valid UTF-8.
 Missing arguments compare equal to `undefined`. Reading their length
 raises `InputError::TypeError`.
 
@@ -67,14 +70,17 @@ They support `.length`, indexed reads and standalone indexed assignments.
 A binary32 store rounds before the next read. Zero-based counted loops
 can index these arrays with their counter, including a positive literal
 stride. Nested counters support row-major indexing with a positive integer
-literal width (`i * width + j`). Core checks array bounds at the original JavaScript access.
+literal width (for example `i * 3 + j`). Core checks array bounds at the
+original JavaScript access.
 `Float32Array.fill(value)` rounds once and fills the whole array.
 Straight-line lists support single-element `push`, `pop`, `shift`, literal
 indices and iteration over records. Membership must be known during
 translation. Element values can depend on input. Empty removals and
 conditional changes to membership are rejected.
 Run `python3 tests/runtime_arrays.py` and `python3 tests/runtime_sequences.py`
-for the supported and rejected cases.
+for the supported and rejected cases. The optional
+`python3 tests/vectors_reference.py` compares the vector examples,
+bike simulation and text switches with Node.
 
 Functions may end in a string `switch` with literal cases, one numeric literal
 or numeric record field returned per arm, and a final default.

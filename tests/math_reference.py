@@ -48,3 +48,15 @@ console.log(parseFloat(s));
     compare(src, [[value] for value in ["", " ", "12e+", "1.e2", "  -12.34e+2px", "abc",
                                          "+Infinity!", "0x10", "0.25", ".75", "-0", "012x"]])
 print(len(examples), "math fixtures and 22 extra input cases agree with Node")
+
+with tempfile.TemporaryDirectory(dir="target") as tmp:
+    src = Path(tmp) / "hex.mjs"
+    src.write_text("""
+const x = Number(process.argv[2]);
+console.log(x.toString(16));
+console.log("#" + x.toString(16).padStart(6, "0"));
+""")
+    cases = [[v] for v in ["0", "-0", "1", "255", "-255", "0.1", "0.5", "-0.0625",
+                           "5e-324", "1.7976931348623157e308", "Infinity", "-Infinity", "NaN"]]
+    compare(src, cases)
+    print(len(cases), "hexadecimal output cases agree with Node")

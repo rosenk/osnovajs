@@ -23,7 +23,8 @@ where src.len <= 4096 {
     pause();
     let mut program = [917504]0u8;
     pause();
-    let count_out = lower_package(mut program,file,src,tree);
+    let mut failure = [1]0;
+    let count_out = lower_package(mut program,file,src,tree,mut failure);
     pause();
     if count_out > 0 and count_out < program.len { return write_all(output,program[0..count_out]); }
     let route = runtime_route(src,tree);
@@ -67,7 +68,10 @@ where src.len <= 4096 {
         }
     }
     if n < 6 or n > 4096 or route == 0 {
-        let missing = unsupported_node(src,tree);
+        let candidate = failure[0] -% 1;
+        let missing = if candidate < tree.len / 16 and missing_rule(peek(tree,candidate * 16)).len > 0 {
+            candidate
+        } else { unsupported_node(src,tree) };
         let at = node_start(tree,missing);
         let kind = peek(tree,missing *% 16);
         if kind == 39u8 and missing > 0 and at < src.len {
@@ -76,6 +80,10 @@ where src.len <= 4096 {
                 missing_function(file,spelling(src,tree,missing - 1),spelling(src,tree,id)) {
                 return reject(file,src,at,"[syntax]: named import is absent from the source module");
             }
+        }
+        if kind == 21u8 and missing > 0 {
+            let key = node_start(tree,missing - 1);
+            if key < src.len { return reject(file,src,key,"[unsupported]: property read"); }
         }
         if kind == 12u8 {
             let method = closed_callee(tree,missing);

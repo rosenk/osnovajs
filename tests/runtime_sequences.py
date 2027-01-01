@@ -71,3 +71,12 @@ console.log(pick(process.argv[3]));
 check('function f(k){switch(k){case "a":return 1;}}console.log(f(process.argv[2]));', None)
 check('function f(k){switch(k){case "a":case "b":return 1;default:return 2;}}console.log(f(process.argv[2]));', None)
 print("Shared methods and sequence checks passed")
+
+# A known method earlier in the file must not steal the diagnostic.
+with tempfile.TemporaryDirectory(dir="target") as tmp:
+    src = Path(tmp) / "diagnostic.js"
+    packet = src.with_suffix(".osnc")
+    src.write_text("const x = Math.round(Number(process.argv[2]));\nconsole.log(x.toLocaleString());")
+    result = subprocess.run(["target/osnovajs", src, packet], env={"PATH": ""}, capture_output=True)
+    assert result.returncode > 0 and not packet.exists()
+    assert b"diagnostic.js:2:15" in result.stderr, result.stderr

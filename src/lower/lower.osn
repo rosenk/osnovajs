@@ -38,7 +38,7 @@ fn io_span(mut buf: []u8, at: u64, file: u64, row: u64, col: u64) -> u64 {
 // A text operand is an argv index (4) or a Core text binding (2).
 // Concatenation is streamed only in output position.
 fn io_output(mut buf: []u8, at: u64, ids: []u64, kind: u8, value: u64, tmp: u64, row: u64, col: u64) -> u64
-where ids.len == 22 {
+where ids.len == 23 {
     let op = if kind == 1u8 { 3 } else if kind == 3u8 { 4 } else if kind == 4u8 { 5 } else { 7 };
     let mut p = at;
     if kind == 4u8 or kind == 2u8 { p = io_var(mut buf,p,1,tmp); }
@@ -71,8 +71,8 @@ fn io_record(s: []u8, tree: []u8, root: u64) -> bool / {HostIO} {
     cursor == first
 }
 
-pub fn lower_package(mut buf: []u8, file: []u8, s: []u8, tree: []u8) -> u64 / {HostIO}
-where tree.len <= 65536, s.len <= 4096, buf.len == 917504 {
+pub fn lower_package(mut buf: []u8, file: []u8, s: []u8, tree: []u8, mut failure: []u64) -> u64 / {HostIO}
+where failure.len == 1, tree.len <= 65536, s.len <= 4096, buf.len == 917504 {
     // Avoid loading the runtime for modules without process.argv.
     let mut has_process = false;
     let n = tree.len / 16;
@@ -106,20 +106,21 @@ where tree.len <= 65536, s.len <= 4096, buf.len == 917504 {
     used = raw(mut image,used,embed("runtime/io.9"));
     if used >= image.len { return 0; }
     let lib = image[0..used];
-    if lib.len < 176 { return 0; }
-    let mut ids = [22]0;
-    for j in 0..22 { ids[j] = little_u64(lib,j * 8); }
+    if lib.len < 184 { return 0; }
+    let mut ids = [23]0;
+    for j in 0..23 { ids[j] = little_u64(lib,j * 8); }
     let mut body = [262144]0u8;
     let mut functions = [262144]0u8;
-    let mut table = [3]0;
+    let mut table = [4]0;
     let size = lower(mut body,s,tree,ids,mut functions,mut table);
-    if size == 0 or size >= body.len { return 0; }
+    if size == 0 { failure[0] = table[3]; return 0; }
+    if size >= body.len { return 0; }
     let count = ids[13];
-    if count > 64 or 176 + count * 8 > used { return 0; }
-    let start = 176 + count * 8;
+    if count > 64 or 184 + count * 8 > used { return 0; }
+    let start = 184 + count * 8;
     if table[2] != 0 {
         for j in 0..count {
-            let at = little_u64(image,176 + j * 8);
+            let at = little_u64(image,184 + j * 8);
             if at < used - start and start + at < image.len { image[start + at] = 1u8; }
             else { return 0; }
         }
@@ -179,7 +180,7 @@ fn math_method(key: []u8) -> u8 {
 // the right using fresh bindings so each argument is consumed once.
 fn math_extreme(mut buf: []u8, at: u64, tree: []u8, types: []u8, values: []u64,
     serial: []u64, ids: []u64, method: u64, root: u64, row: u64, col: u64) -> u64 / {HostIO}
-where serial.len == 4096, ids.len == 22, types.len == 4096, values.len == 4096, root < 4096, method < root {
+where serial.len == 4096, ids.len == 23, types.len == 4096, values.len == 4096, root < 4096, method < root {
     let mut p = at;
     let mut cursor = root;
     let mut acc = 0;
@@ -363,7 +364,7 @@ where actual.len == 4096 {
 // concatenation. Kind 7 holds a record root. Kinds 10..16 are unshadowed builtins, 20 is a log.
 // Each emitted let remains open until the unit result closes the body.
 fn lower(mut buf: []u8, s: []u8, tree: []u8, ids: []u64, mut functions: []u8, mut table: []u64) -> u64 / {HostIO}
-where table.len == 3, functions.len == 262144, ids.len == 22, tree.len <= 65536, s.len <= 4096, buf.len == 262144 {
+where table.len == 4, functions.len == 262144, ids.len == 23, tree.len <= 65536, s.len <= 4096, buf.len == 262144 {
     let n = tree.len / 16;
     if n < 6 or n > 4096 { return 0; }
     let base = ids[9];
@@ -512,6 +513,9 @@ where table.len == 3, functions.len == 262144, ids.len == 22, tree.len <= 65536,
             pause();
             pc = i + 1;
             let k = peek(tree,i * 16);
+            // Preserve the first rejected operation through deferred and
+            // immediate exits. Zero means no runtime diagnosis is available.
+            if valid { table[3] = i + 1; }
             let f = subtree(tree,i);
             let r = i -% 1;
             let a = node_start(tree,i);
@@ -595,6 +599,7 @@ where table.len == 3, functions.len == 262144, ids.len == 22, tree.len <= 65536,
                 values[frame] = selected;
             } else if k == 25u8 and frame > 0 and frame < 4096 and r < 4096 {
                 if i + 1 != methods[frame] -% 2 or peek(tree,frame * 16) == 15u8 { return 0; }
+                if types[r] >= 72u8 and types[r] <= 76u8 { return 0; }
                 types[frame] = types[r];
                 values[frame] = values[r];
             } else if k == 17u8 and frame > 0 and frame < 4096 {
@@ -844,6 +849,13 @@ where table.len == 3, functions.len == 262144, ids.len == 22, tree.len <= 65536,
                 let obj = i - 2;
                 let prop = spelling(s,tree,i - 1);
                 if types[obj] == 10u8 and equal(prop,"argv") { types[i] = 14u8; }
+                else if types[obj] == 1u8 and equal(prop,"toString") {
+                    types[i] = 72u8;
+                    values[i] = values[obj];
+                } else if types[obj] == 73u8 and equal(prop,"padStart") {
+                    types[i] = 74u8;
+                    values[i] = values[obj];
+                }
                 else if types[obj] == 42u8 and equal(prop,"fill") {
                     types[i] = 70u8;
                     values[i] = values[obj];
@@ -1189,6 +1201,11 @@ where table.len == 3, functions.len == 262144, ids.len == 22, tree.len <= 65536,
                         }
                         p = io_var(mut buf,p,0,if reverse { values[r] } else { values[l] });
                         p = io_var(mut buf,p,0,if reverse { values[l] } else { values[r] });
+                    } else if equal(op,"+") and types[l] == 2u8 and (types[r] == 73u8 or types[r] == 75u8) {
+                        types[i] = 76u8;
+                        values[i] = values[r];
+                        targets[i] = targets[r];
+                        links[i] = values[l];
                     } else if equal(op,"+") and (types[l] == 2u8 or types[l] == 4u8 or types[l] == 6u8) and
                         (types[r] == 2u8 or types[r] == 4u8 or types[r] == 6u8) { types[i] = 6u8; }
                     else { valid = false; }
@@ -1222,7 +1239,21 @@ where table.len == 3, functions.len == 262144, ids.len == 22, tree.len <= 65536,
             } else if k == 12u8 and r < 4096 {
                 let callee = subtree(tree,r) -% 1;
                 let method = if f < i and (types[f] == 37u8 or types[f] == 38u8) { f } else { f +% 2 };
-                if callee_at < i and types[callee_at] == 70u8 and callee_at == callee and types[r] == 1u8 {
+                if callee_at < i and types[callee_at] == 72u8 and callee_at + 1 == r and
+                    peek(tree,r * 16) == 9u8 and read_number(spelling(s,tree,r)) == 16.0 {
+                    types[i] = 73u8;
+                    values[i] = values[callee_at];
+                    targets[i] = 0;
+                } else if callee_at < i and types[callee_at] == 74u8 and callee_at + 2 == r and r > 0 and
+                    peek(tree,(r - 1) * 16) == 9u8 and peek(tree,r * 16) == 10u8 {
+                    let width = read_number(spelling(s,tree,r - 1));
+                    let pad = spelling(s,tree,r);
+                    if not (width >= 0.0 and width <= 256.0 and trunc_number(width) == width) or
+                        pad.len != 3 or peek(pad,1) != '0' { return 0; }
+                    types[i] = 75u8;
+                    targets[i] = u64(width);
+                    values[i] = values[callee_at];
+                } else if callee_at < i and types[callee_at] == 70u8 and callee_at == callee and types[r] == 1u8 {
                     if fresh > 4094 { return 0; }
                     p = array_fill(mut buf,p,id,values[callee_at],values[r],base +% fresh,ids[10],row,col);
                     extra = 2;
@@ -1297,6 +1328,23 @@ where table.len == 3, functions.len == 262144, ids.len == 22, tree.len <= 65536,
                         p = io_var(mut buf,p,1,id);
                         p = io_call(mut buf,p,if call == 18u8 { ids[16] } else { ids[8] },1);
                         p = io_var(mut buf,p,0,values[r]);
+                    } else if call == 16u8 and (types[r] == 73u8 or types[r] == 75u8 or types[r] == 76u8) and
+                        peek(tree,(i + 1) * 16) == 32u8 {
+                        // Only materialize the formatted number in output position.
+                        if types[r] == 76u8 {
+                            p = io_var(mut buf,p,1,id +% 4096);
+                            p = io_call(mut buf,p,ids[7],1);
+                            p = io_var(mut buf,p,0,links[r]);
+                            p = io_span(mut buf,p,ids[10],row,col);
+                            extra = 1;
+                        }
+                        logs = logs +% 1;
+                        types[i] = 20u8;
+                        p = io_var(mut buf,p,1,id);
+                        p = io_call(mut buf,p,ids[22],2);
+                        p = io_var(mut buf,p,0,values[r]);
+                        p = integer_atom(mut buf,p,targets[r],64);
+                        p = io_span(mut buf,p,ids[10],row,col);
                     } else if call == 16u8 and types[r] > 0u8 and types[r] <= 6u8 and peek(tree,(i + 1) * 16) == 32u8 {
                         logs = logs +% 1;
                         types[i] = 20u8;
@@ -1379,6 +1427,7 @@ where table.len == 3, functions.len == 262144, ids.len == 22, tree.len <= 65536,
             }
         }
     }
+    if valid { table[3] = 0; }
     if pc != n - 1 or current_frame != 0 or not valid or not input or logs == 0 or p >= buf.len { return 0; }
     p = unit_expr(mut buf,p,1,1);
     p = lower_close(mut buf,p,spans,depth,0,ids[10]);

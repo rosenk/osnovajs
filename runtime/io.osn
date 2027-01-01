@@ -343,3 +343,47 @@ fn js_matches(index: u64, text: []u8, label: []u8) -> bool / {HostIO, HostWait} 
     if arg(index -% 1,mut buffer) is Some(value) { return equal(value,label); }
     false
 }
+
+// A finite binary64 has at most 256 whole hex digits and 269 fractional
+// digits. Scale by powers of sixteen so even subnormals remain exact.
+fn js_hex(x: f64, width: u64) -> unit / {HostIO} {
+    let mut out = [540]0u8;
+    let mut start = 269;
+    let mut end = 270;
+    if not js_finite(x) {
+        let text = if x != x { "NaN" } else if x < 0.0 { "-Infinity" } else { "Infinity" };
+        for j in 0..10 { if j < text.len { out[269 + j] = text[j]; } }
+        end = 269 +% text.len;
+    } else {
+        let mut a = f64::from_bits(x.bits() & 9223372036854775807);
+        let digits = "0123456789abcdef";
+        for j in 0..256 {
+            if a >= 16.0 { a = a / 16.0; start = start -% 1; }
+        }
+        out[270] = '.';
+        for j in 0..540 {
+            if j >= start and j != 270 and (j < 270 or a > 0.0) {
+                let d = u64(a);
+                if d < digits.len { out[j] = digits[d]; }
+                a = (a - f64(d)) * 16.0;
+                end = j + 1;
+            }
+        }
+        if x < 0.0 {
+            start = start -% 1;
+            let sign = start;
+            if sign < 540 { out[sign] = '-'; }
+        }
+    }
+    for j in 0..256 {
+        let pos = start;
+        if pos > 0 and pos <= 540 and end -% pos < width {
+            out[pos - 1] = '0';
+            start = pos - 1;
+        }
+    }
+    let first = start;
+    let last = end;
+    if first < last and last <= out.len { print_text(out[first..last]); }
+    print_text("\n")
+}
