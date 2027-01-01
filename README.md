@@ -455,6 +455,16 @@ The project inventory checks argument positions independently when the
 callers agree on arity and use no spread arguments. The index has 65536 slots and compares up to 64 bytes
 per name. A reference to `eval` disables this inference for the module.
 
+For nested function declarations and locally bound arrows, the inventory
+groups direct calls by lexical declaration. Two blocks can each declare
+`f` and supply different argument types. This pass uses scalar arguments
+from the first solve, with up to 16 simple parameters. It can keep one
+position when another disagrees. A reference before the declaration,
+an unresolved use of the same name, a write, an escape, spread arguments
+or different argument counts can prevent inference. The resulting evidence
+is used in the next solve. A known parameter and result alone do not prove
+that all statements in the body are typed.
+
 Callback evidence covers `map`, `forEach`, `filter` and `sort` on fresh
 arrays of up to 256 homogeneous primitive literals. The first three
 supply an element and a numeric index. Sort supplies two elements.
@@ -621,7 +631,9 @@ an earlier observation of the same sources.
 
 An agreement requires the inferred result to match every known
 reference kind. Array and record comparisons use the outer category only. A conflict requires a known result and a different
-reference. Missing means only the reference knows. No-reference rows
+reference. A result or parameter conflict makes the comparison exit with
+status 1 after writing the report. An array annotation warning alone does
+not change the exit status. Missing means only the reference knows. No-reference rows
 are excluded from all three counts. TypeScript any, void and ambiguous
 unions do not establish a result. The browser samples up to 128
 entries and explicit result values per function. It records bound

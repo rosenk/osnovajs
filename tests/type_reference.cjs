@@ -370,8 +370,10 @@ function report(values) {
       const kinds = r.arguments[j].filter((x) => x !== "?").map(parameterKind);
       if (r.documentedArrays[j] && kinds.some((x) => x !== "array"))
         console.log("array contract", r.name, r.documentedArrays[j], r.params[j][0], kinds.join(","));
-      if (type !== "unknown" && kinds.some((x) => x !== type))
+      if (type !== "unknown" && kinds.some((x) => x !== type)) {
         console.log("parameter conflict", r.name, r.a, r.params[j][0], type, kinds);
+        process.exitCode = 1;
+      }
     });
   }
   const baseline = process.argv.find((arg) => arg.startsWith("--baseline="));
@@ -398,8 +400,10 @@ function report(values) {
     for (const [reason, count] of [...reasons].sort((a,b) => b[1] - a[1]).slice(0, 3))
       console.log(count, reason);
   }
-  for (const r of results.filter((r) => r.status === "conflict"))
+  for (const r of results.filter((r) => r.status === "conflict")) {
     console.log(r.name, r.a, r.b, r.ours, r.reference, r.observed);
+    process.exitCode = 1;
+  }
 }
 fs.writeFileSync(out + "/sources.json", JSON.stringify(sources));
 console.log("TypeScript only");

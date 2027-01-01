@@ -85,6 +85,9 @@ where tree.len <= 4194304, scopes.len == 262144, source.len == 262144 {
                     owner != 49u8 and owner != 50u8 and owner != 61u8 and owner != 58u8 {
                     scope = scopes[p];
                 }
+                // A function declaration binds its name in the enclosing
+                // block. A named expression keeps its private inner name.
+                if k == 8u8 and owner == 33u8 and source[i] == i + 1 and p < 262144 { scope = scopes[p]; }
                 scopes[i] = scope;
                 if k == 2u8 and owner == 30u8 { update[i] = true; }
                 if k == 2u8 or k == 11u8 {

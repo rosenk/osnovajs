@@ -63,6 +63,8 @@ where tree.len <= 4194304, parent.len == 262144, source.len == 262144 {
                     }
                     else if k == 8u8 and owner == 33u8 {
                         types[i] = 25u8;
+                        let container = peek(tree,parent[p] *% 16);
+                        if container == 17u8 or container == 18u8 { source[i] = i + 1; }
                     } else if owner == 36u8 and k == 3u8 and p > 0 and plain_method(s,tree,(p - 1) * 16) and
                         node_start(tree,p) == node_start(tree,i) {
                         types[i] = 25u8;

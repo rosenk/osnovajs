@@ -229,3 +229,27 @@ assert expression_tags("use(undefined);", "undefined") == [5]
 assert expression_tags("function f(undefined){use(undefined);}", "undefined") == [0]
 assert expression_tags("use(undefined);eval(code);", "undefined") == [0]
 print("Numeric loop updates and global undefined checks passed")
+
+scoped = facts("function a(){function f(x){return x;}return f(1);}"
+               "function b(){function f(x){return x;}return f('a');}")
+assert [r[0] for r in scoped[::2]] == ["number", "string"], scoped
+assert [r[-1].split("=")[-1] for r in scoped[::2]] == ["number", "string"], scoped
+for declaration, uses, expected in [
+    ("const f=x=>x;", "f(1);", "number"),
+    ("function f(x){return x;}", "f(1);f('s');", "unknown"),
+    ("function f(x){return x;}", "consume(f);f(1);", "unknown"),
+    ("function f(x){return x;}", "f(1);f=other;", "unknown"),
+    ("function f(x){return x;}", "f(1);f(...values);", "unknown"),
+    ("function f(x){return x;}", "f(1);f();", "unknown"),
+    ("function f(x){return x;}", "f(1);f.call(obj,'a');", "unknown"),
+    ("function f(x){return x;}", "f(1);eval(code);", "unknown"),
+]:
+    row = facts("function outer(){" + declaration + uses + "}")[0]
+    assert row[0] == expected, (declaration, uses, row)
+print("Nested direct calls, separate bindings, escapes and inconsistent arity passed")
+row = facts('function wrap(){function f(x,y){return x;} f(1,true); f(2,"s");}')[0]
+assert row[0] == "number" and row[2:] == ["27=number"], row
+early = facts('function early(){g("str");function g(x){return x;}g(1);}')
+assert early[0][0] == "unknown", early
+private = facts("function named(){const f=function g(x){return x;}; g(1);}")
+assert private[0][0] == "unknown", private

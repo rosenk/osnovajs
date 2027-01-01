@@ -166,7 +166,9 @@ where tree.len <= 4194304 {
     expression_parents(tree,mut parent);
     check_documented_calls(file,data,tree,types,parent,mut seeds,report);
     let members = member_contracts(file,data,tree,parent,types,results,mut seeds,report);
-    if validate_contracts(file,data,tree,types,mut seeds,report) or members {
+    let documented = validate_contracts(file,data,tree,types,mut seeds,report);
+    let nested = nested_parameters(data,tree,parent,edges,types,mut seeds);
+    if documented or members or nested {
         pause();
         solve_constraints(data,tree,mut types,mut results,file,table,mut nominal,edges,seeds);
     }
