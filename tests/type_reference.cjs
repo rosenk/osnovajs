@@ -1,0 +1,326 @@
+// Independent test oracle. No JS engine is involved in building the compiler.
+const ts = require("typescript");
+const fs = require("node:fs");
+const path = require("node:path");
+const { execFileSync } = require("node:child_process");
+const root = fs.realpathSync(process.argv[2]);
+const out = "target/type-reference";
+fs.mkdirSync(out, { recursive: true });
+const files = fs
+  .readdirSync(root + "/src")
+  .filter((x) => x.endsWith(".js"))
+  .sort()
+  .map((x) => root + "/src/" + x)
+  .concat(
+    ["core", "module"].map(
+      (x) => root + "/node_modules/three/build/three." + x + ".js",
+    ),
+  );
+const program = ts.createProgram(files, {
+  allowJs: true,
+  checkJs: true,
+  noEmit: true,
+  strictNullChecks: true,
+  types: [],
+  target: ts.ScriptTarget.ESNext,
+  module: ts.ModuleKind.ESNext,
+  moduleResolution: ts.ModuleResolutionKind.Bundler,
+});
+const checker = program.getTypeChecker();
+const F = ts.TypeFlags;
+function kind(t, depth = 0) {
+  if (!t || depth > 3) return "?";
+  if (t.flags & F.NumberLike) return "number";
+  if (t.flags & F.StringLike) return "string";
+  if (t.flags & F.BooleanLike) return "boolean";
+  if (t.flags & F.Null) return "null";
+  if (t.flags & F.Undefined) return "undefined";
+  if (t.isUnion()) {
+    const choices = new Set(t.types.map((x) => kind(x, depth + 1)));
+    return choices.size === 1 ? [...choices][0] : "?";
+  }
+  if (!(t.flags & F.Object)) return "?";
+  if (checker.isArrayType(t))
+    return "array:" + kind(checker.getElementTypeOfArrayType(t), depth + 1);
+  if (t.getCallSignatures().length || t.getConstructSignatures().length)
+    return "function";
+  if (t.symbol?.flags & ts.SymbolFlags.Class) return "class:" + t.symbol.name;
+  if (t.symbol?.name === "__object" || t.symbol?.name === "__type")
+    return (
+      "record:" +
+      JSON.stringify(
+        t
+          .getProperties()
+          .map((p) => p.name)
+          .sort(),
+      )
+    );
+  return "?";
+}
+const functions = [],
+  scripts = new Map();
+let expressions = 0;
+console.log("TypeScript", ts.version);
+for (const file of files) {
+  const src = program.getSourceFile(file);
+  const name = path.basename(file);
+  const offsets = new Uint32Array(src.text.length + 1);
+  let byte = 0,
+    index = 0;
+  for (const ch of src.text) {
+    byte += Buffer.byteLength(ch);
+    index += ch.length;
+    offsets[index] = byte;
+  }
+  const spans = new Map();
+  const lines = [];
+  function visit(n) {
+    if (ts.isExpression(n))
+      lines.push([
+        offsets[n.getStart(src)],
+        offsets[n.end],
+        kind(checker.getTypeAtLocation(n)),
+      ]);
+    if (ts.isFunctionLike(n) && n.body) spans.set(offsets[n.end], n);
+    ts.forEachChild(n, visit);
+  }
+  visit(src);
+  fs.writeFileSync(out + "/" + name + ".json", JSON.stringify(lines));
+  expressions += lines.length;
+  const rows = execFileSync("target/osnovajs", ["--types", file], {
+    encoding: "utf8",
+  })
+    .trimEnd()
+    .split("\n");
+  const summary = rows.pop().split("\t");
+  if (Number(summary[5]) !== rows.length) throw Error(name);
+  const edits = [];
+  for (const row of rows) {
+    const [, a, b, ours] = row.split("\t");
+    const n = spans.get(+b);
+    if (
+      !n ||
+      ![
+        n.getStart(src),
+        n.parameters.pos - 1,
+        ...n.getChildren(src).map((x) => x.getStart(src)),
+      ].some((x) => offsets[x] === +a)
+    )
+      throw Error("unmatched " + row + " " + n?.getText(src).slice(0, 60));
+    const signature = checker.getSignatureFromDeclaration(n);
+    spans.delete(+b);
+    const id = functions.length;
+    const params = n.parameters.map((p) => [
+      p.name.getText(src),
+      kind(checker.getTypeAtLocation(p)),
+    ]);
+    functions.push({
+      name,
+      a: +a,
+      b: +b,
+      ours,
+      reference: kind(checker.getReturnTypeOfSignature(signature)),
+      params,
+    });
+    const names = n.parameters.map((p) =>
+      ts.isIdentifier(p.name) ? p.name.text : "globalThis.__skipArg",
+    );
+    const probe =
+      "globalThis.__counts[" +
+      id +
+      "]++<128&&globalThis.__observeArgs(" +
+      id +
+      ",[" +
+      names.join(",") +
+      "])";
+    const wrap = (e) => {
+      edits.push([e.getStart(src), "globalThis.__observeResult(" + id + ",("]);
+      edits.push([e.end, "))"]);
+    };
+    if (ts.isBlock(n.body)) {
+      if (names.length) edits.push([n.body.getStart(src) + 1, probe + ";"]);
+      function returns(e) {
+        if (ts.isFunctionLike(e)) return;
+        if (
+          ts.isReturnStatement(e) &&
+          e.expression &&
+          !n.asteriskToken &&
+          !n.modifiers?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword)
+        )
+          wrap(e.expression);
+        ts.forEachChild(e, returns);
+      }
+      returns(n.body);
+    } else {
+      edits.push([n.body.getStart(src), "(" + probe + ","]);
+      wrap(n.body);
+      edits.push([n.body.end, ")"]);
+    }
+  }
+  let pos = 0,
+    text = "";
+  for (const [at, insert] of edits.sort((a, b) => a[0] - b[0])) {
+    text += src.text.slice(pos, at) + insert;
+    pos = at;
+  }
+  scripts.set("/" + path.relative(root, file), text + src.text.slice(pos));
+  console.log(name, lines.length, rows.length);
+}
+fs.writeFileSync(out + "/functions.json", JSON.stringify(functions));
+
+function observe() {
+  const values = new Map(),
+    objects = new WeakMap();
+  globalThis.__counts = new Uint32Array(65536);
+  const returns = new Uint32Array(65536);
+  globalThis.__skipArg = Symbol();
+  function tag(x) {
+    if (x === null) return "null";
+    if (typeof x !== "object") return typeof x;
+    if (objects.has(x)) return objects.get(x);
+    objects.set(x, "?");
+    let t = "?";
+    try {
+      const cls = Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(x) || {},
+        "constructor",
+      )?.value?.name;
+      if (Array.isArray(x)) {
+        const types = new Set();
+        for (let i = 0; i < Math.min(16, x.length); i++)
+          types.add(tag(Object.getOwnPropertyDescriptor(x, i)?.value));
+        t = "array:" + (types.size === 1 ? [...types][0] : "?");
+      } else if (cls && cls !== "Object") t = "class:" + cls;
+      else t = "record:" + JSON.stringify(Object.keys(x).sort());
+    } catch {}
+    objects.set(x, t);
+    return t;
+  }
+  function note(key, x) {
+    if (x === globalThis.__skipArg) return;
+    if (!values.has(key)) values.set(key, new Set());
+    values.get(key).add(tag(x));
+  }
+  globalThis.__observeArgs = (id, args) => {
+    for (let i = 0; i < args.length; i++) note(id + ":" + i, args[i]);
+  };
+  globalThis.__observeResult = (id, x) => {
+    if (returns[id]++ < 128) note(String(id), x);
+    return x;
+  };
+  globalThis.__types = () =>
+    Object.fromEntries([...values].map(([k, v]) => [k, [...v].sort()]));
+}
+
+async function record() {
+  const browser = await require("playwright").chromium.launch({
+    args: ["--enable-unsafe-swiftshader"],
+  });
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 640, height: 360 },
+    });
+    await page.addInitScript(observe);
+    const failures = [];
+    page.on("pageerror", (e) => failures.push(e.message));
+    page.on("requestfailed", (r) =>
+      console.warn("unavailable resource:", new URL(r.url()).pathname),
+    );
+    page.on("console", (m) => {
+      if (m.type() === "error") console.error(m.text().slice(0, 320));
+    });
+    await page.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin !== "https://test.invalid") return route.abort();
+      const p = url.pathname;
+      if (scripts.has(p))
+        return route.fulfill({
+          contentType: "text/javascript",
+          body: scripts.get(p),
+        });
+      if (p === "/") return route.fulfill({ path: root + "/index.html" });
+      if (p.startsWith("/assets/") && fs.existsSync(root + p))
+        return route.fulfill({ path: root + p });
+      return route.abort();
+    });
+    await page.goto("https://test.invalid/?qa", { waitUntil: "commit" });
+    await page.waitForFunction(
+      () => !!window.testRide,
+      {},
+      { timeout: 150000 },
+    );
+    console.log("game ready");
+    await page.evaluate(() => document.querySelector("#free").click());
+    await page.keyboard.down("ArrowUp");
+    await page.waitForFunction(
+      () => window.testRide.ticks >= 30,
+      {},
+      { timeout: 60000 },
+    );
+    const result = await page.evaluate(() => ({
+      mode: testRide.mode,
+      ticks: testRide.ticks,
+      values: __types(),
+    }));
+    if (failures.length || result.mode !== "race")
+      throw Error(JSON.stringify({ failures, mode: result.mode }));
+    console.log(result.mode, result.ticks);
+    fs.writeFileSync(out + "/observations.json", JSON.stringify(result));
+    return result.values;
+  } finally {
+    await browser.close();
+  }
+}
+
+function report(values) {
+  const results = [];
+  for (const [i, f] of functions.entries()) {
+    const observed = values[i] || [];
+    const known = new Set(observed.filter((t) => t !== "?"));
+    if (f.reference !== "?") known.add(f.reference);
+    const status = !known.size
+      ? "no reference"
+      : f.ours === "unknown"
+        ? "missing"
+        : [...known].every((t) => t === f.ours)
+          ? "agree"
+          : "conflict";
+    results.push({
+      ...f,
+      observed,
+      status,
+      arguments: f.params.map((_, j) => values[i + ":" + j] || []),
+    });
+  }
+  fs.writeFileSync(out + "/comparison.json", JSON.stringify(results));
+  console.log("expressions", expressions);
+  console.log(
+    "source functions agree conflict missing no-reference observed-params total-params",
+  );
+  for (const name of ["game", "three.core.js", "three.module.js", "total"]) {
+    const rows = results.filter(
+      (f) =>
+        name === "total" ||
+        (name === "game" ? !f.name.startsWith("three.") : name === f.name),
+    );
+    const args = rows.flatMap((f) => f.arguments);
+    console.log(
+      name,
+      rows.length,
+      ...["agree", "conflict", "missing", "no reference"].map(
+        (s) => rows.filter((r) => r.status === s).length,
+      ),
+      args.filter((x) => x.length).length,
+      args.length,
+    );
+  }
+  for (const r of results.filter((r) => r.status === "conflict"))
+    console.log(r.name, r.a, r.b, r.ours, r.reference, r.observed);
+}
+console.log("TypeScript only");
+report({});
+if (process.argv.includes("--observe"))
+  record().then((values) => {
+    console.log("TypeScript and browser");
+    report(values);
+  });

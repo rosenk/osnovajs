@@ -467,3 +467,38 @@ with only one detected category. It is an upper estimate of candidates,
 since a field access can require a separate contract for the receiver.
 The third counts every function containing the category. Examples give
 up to three matching source locations per row.
+
+## Optional type reference
+
+Run from the repository root with a built `target/osnovajs`. The test
+uses TypeScript 5.8.2 and optionally Playwright 1.53.2 with Chromium.
+Install the test dependencies under the ignored target directory.
+
+```sh
+npm install --prefix target/reference-tools typescript@5.8.2 playwright@1.53.2
+target/reference-tools/node_modules/.bin/playwright install chromium
+NODE_PATH="$PWD/target/reference-tools/node_modules" node tests/type_reference.cjs "$GAME" --observe
+```
+
+Set `GAME` to the game checkout with installed Three.js. Omit
+`--observe` for static analysis only. The optional browser pass uses
+local files, starts a scenic ride and holds the accelerator for at
+least 30 simulation ticks. It does not change the checkout.
+
+The test writes expression triples (UTF-8 start, exclusive end, type)
+and a function inventory under `target/type-reference/`. The comparison
+joins each emitted function span to a TypeScript signature. Methods may
+start at the opening parenthesis. Any unmatched span fails the test.
+The comparison unit is a function result because `--types` currently
+reports neither expression types nor individual parameter types.
+
+An agreement requires the inferred result to match every known
+reference kind. A conflict requires a known result and a different
+reference. Missing means only the reference knows. No-reference rows
+are excluded from all three counts. TypeScript any, void and ambiguous
+unions do not establish a result. The browser samples up to 128
+entries and explicit result values per function. It records bound
+identifier parameters after defaults, skips destructured arguments,
+and samples at most 16 elements per array on first inspection. Object
+shapes use own enumerable names. Observations are evidence for tests,
+never assumptions for compilation. The exact coverage can vary by run.
