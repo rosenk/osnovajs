@@ -39,7 +39,8 @@ cases are still open. Each open case has a `decision:` line.
 | `expect: accept` | `osnovajs` writes a package and `osnova check` accepts it. The file exports functions and has no output. |
 | `expect: reject TOOL CODE` | No program is produced. `TOOL` names who reports the error. `CODE` names the kind of error. |
 | `stdout:` | One line of output. The lines come from Node.js. |
-| `env:` | The contract of the environment that the example needs: `gl`, `timers`, `clock` or `random`. |
+| `args:` | The command-line arguments of the compiled program. The compiler never sees them. |
+| `env:` | The contract of the environment that the example needs: `gl`, `timers`, `clock`, `random` or `args`. |
 | `rights:` | Everything the program may ask of the system, as `osnova trust` reports it. |
 | `note:` | Why the expectation holds. |
 | `decision: open` | The expectation is a recommendation. The owner has not decided yet. |
@@ -60,6 +61,22 @@ For a rejection, the line that must appear in the diagnostic ends with
 
 `osnovajs` infers and translates. Osnova checks. An example with
 `osnova` fails when `osnovajs` reports the axiom by itself.
+
+## Input at run time
+
+A closed program has no input, so a compiler can evaluate it completely
+and emit only the output. Such a compiler passes every closed `run`
+example and still cannot translate a program. The examples in
+`16-input` read `process.argv`, and the `accept` examples export
+functions with unknown arguments. They pass only when the compiler
+emits code that computes at run time.
+
+The runner compiles each `16-input` example once, without the
+arguments, and then runs the program with the `args:` line.
+
+The report gives two totals: all examples, and the examples that need
+code at run time. The second total is the `accept` examples together
+with `16-input`.
 
 ## Twins
 

@@ -30,7 +30,8 @@ for path in sorted(root.rglob("*.mjs")):
     if kind != "run":
         continue
     want = [l[8:] for l in head if l.startswith("stdout: ")]
-    got = subprocess.run(["node", str(path)], capture_output=True, text=True, timeout=60)
+    args = next((l[5:].split() for l in head if l.startswith("args:")), [])
+    got = subprocess.run(["node", str(path)] + args, capture_output=True, text=True, timeout=60)
     have = got.stdout.rstrip("\n").split("\n")
     if got.returncode or have != want:
         print(f"output differs: {path.relative_to(root)}\n  header {want}\n  node   {have}")
