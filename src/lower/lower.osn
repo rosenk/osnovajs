@@ -82,6 +82,7 @@ where failure.len == 1, tree.len <= 65536, s.len <= 4096, buf.len == 917504 {
     for i in 0..n {
         pause();
         let kind = peek(tree,i * 16);
+        if kind == 3u8 and equal(spelling(s,tree,i),"join") { needs_runtime = true; }
         if kind == 2u8 and (equal(spelling(s,tree,i),"process") or equal(spelling(s,tree,i),"Map") or equal(spelling(s,tree,i),"Set")) or
             kind == 33u8 and peek(tree,(i + 1) * 16) == 38u8 { needs_runtime = true; }
     }
@@ -857,7 +858,9 @@ where table.len == 4, functions.len == 262144, ids.len == 35, tree.len <= 65536,
                 let mut cursor = i;
                 let mut count = 0;
                 let set_items = f > 0 and types[f - 1] == 92u8 and peek(tree,(i + 1) * 16) == 15u8;
-                let mut list = set_items or list_binding(s,tree,i);
+                let sequence = peek(tree,(i + 2) * 16) == 21u8 and
+                    (equal(spelling(s,tree,i + 1),"sort") or equal(spelling(s,tree,i + 1),"join"));
+                let mut list = set_items or sequence or list_binding(s,tree,i);
                 let mut first_item = 0;
                 for j in f..i {
                     pause();
@@ -1137,6 +1140,21 @@ where table.len == 4, functions.len == 262144, ids.len == 35, tree.len <= 65536,
                 }
                 else if types[obj] == 42u8 and equal(prop,"fill") {
                     types[i] = 70u8;
+                    values[i] = values[obj];
+                } else if types[obj] == 66u8 and peek(tree,obj * 16) == 14u8 and equal(prop,"sort") {
+                    let mode = sort_mode(s,tree,i + 1);
+                    let end = if mode >= 3 { i + 17 } else { i + 11 };
+                    if mode == 0 or end >= n { return 0; }
+                    for j in i + 1..end + 1 {
+                        if j < 4096 {
+                            if mode < 3 or j != i + 7 { deferred[j] = true; }
+                        } else { return 0; }
+                    }
+                    types[i] = 102u8;
+                    values[i] = obj;
+                    targets[obj] = mode;
+                } else if (types[obj] == 103u8 or types[obj] == 66u8 and peek(tree,obj * 16) == 14u8) and equal(prop,"join") {
+                    types[i] = 104u8;
                     values[i] = values[obj];
                 } else if types[obj] == 66u8 and values[obj] < n {
                     let root = values[obj];
@@ -1700,7 +1718,18 @@ where table.len == 4, functions.len == 262144, ids.len == 35, tree.len <= 65536,
             } else if k == 12u8 and r < 4096 {
                 let callee = subtree(tree,r) -% 1;
                 let method = if f < i and (types[f] == 37u8 or types[f] == 38u8) { f } else { f +% 2 };
-                if callee_at < i and callee_at == callee and (types[r] == 2u8 or types[r] == 4u8) and
+                if callee_at < i and callee_at == callee and types[callee_at] == 102u8 and peek(tree,r * 16) == 37u8 {
+                    let root = values[callee_at];
+                    if root < i and root + 9 < i {
+                        if targets[root] >= 3 and types[root + 9] != 1u8 { return 0; }
+                        types[i] = 103u8;
+                        values[i] = root;
+                    } else { return 0; }
+                } else if callee_at < i and callee_at == callee and types[callee_at] == 104u8 and types[r] == 2u8 {
+                    types[i] = 105u8;
+                    values[i] = values[callee_at];
+                    targets[i] = values[r];
+                } else if callee_at < i and callee_at == callee and (types[r] == 2u8 or types[r] == 4u8) and
                     (types[callee_at] == 98u8 or types[callee_at] == 99u8) {
                     types[i] = if types[callee_at] == 98u8 { 3u8 } else { 101u8 };
                     values[i] = values[callee_at];
@@ -1862,6 +1891,22 @@ where table.len == 4, functions.len == 262144, ids.len == 35, tree.len <= 65536,
                         p = io_var(mut buf,p,1,id);
                         p = io_call(mut buf,p,if call == 77u8 { ids[23] } else if call == 18u8 { ids[16] } else { ids[8] },1);
                         p = io_var(mut buf,p,0,values[r]);
+                    } else if call == 16u8 and types[r] == 105u8 and peek(tree,(i + 1) * 16) == 32u8 {
+                        let root = values[r];
+                        if root < r and sizes[root] <= 32 {
+                            let count = sizes[root];
+                            let mode = targets[root];
+                            let limit = if count > 32 { 4097 } else if mode == 0 { count * 2 } else { count * 2 + count * count * 5 / 2 };
+                            if fresh +% limit > 4096 { return 0; }
+                            let divisor = if mode >= 3 and root + 9 < i { values[root + 9] } else { 0 };
+                            p = io_var(mut buf,p,1,id);
+                            p = joined_numbers(mut buf,p,ids,links,values,types,list_first[root],count,mode,divisor,targets[r],base +% fresh,row,col);
+                            if p == 0 { return 0; }
+                            fresh = fresh +% limit;
+                            types[i] = 20u8;
+                            logs = logs +% 1;
+                            runtime_used = true;
+                        } else { return 0; }
                     } else if call == 16u8 and (types[r] == 84u8 or types[r] == 85u8) and peek(tree,(i + 1) * 16) == 32u8 {
                         logs = logs +% 1;
                         types[i] = 20u8;

@@ -6,6 +6,7 @@ import tempfile
 root = Path("tests/conformance")
 lengths = [[v] for v in ("-1", "-0", "0.1", "2.5", "5", "16", "64", "65", "NaN", "Infinity")]
 programs = {
+    "16-input/sort-with-any-comparator.mjs": [[v] for v in ("0", "-0", "10", "4", "-5", "0.3", "Infinity", "NaN")],
     "20-collections/map-with-checked-key.mjs": [[], ["a"], ["b"], ["c"], ["missing"], [""], ["Ж"]],
     "20-collections/set.mjs": [[v] for v in ("-0", "1", "2", "3", "4", "NaN", "Infinity", "-Infinity")],
     "21-simulation/next-gate.mjs": [[v] for v in ("-10", "0", "1", "3", "4.5", "10", "NaN", "Infinity")],

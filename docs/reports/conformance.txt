@@ -14,17 +14,17 @@ aspect examples passed failed unsupported
 13-ownership 9 9 0 0
 14-budget 2 0 0 2
 15-dynamic 8 5 1 2
-16-input 20 16 0 4
+16-input 20 17 0 3
 17-math 11 11 0 0
 18-vectors 10 10 0 0
 19-text 10 7 1 2
 20-collections 15 6 0 9
 21-simulation 8 8 0 0
 22-patterns 10 2 1 7
-total 204 137 15 52
-runtime 98 65 2 31
+total 204 138 15 51
+runtime 98 66 2 30
 open 0 0 0 0
-decided 204 137 15 52
+decided 204 138 15 51
 failures by first mismatch
 0 wrong output
 9 wrong tool
@@ -51,7 +51,6 @@ unsupported by diagnostic
 1 cannot compile call to `random()`
 1 cannot compile call to `shift()`
 1 cannot compile call to `sin()`
-1 cannot compile call to `sort()`
 1 cannot compile call to `toUpperCase()`
 1 destructuring
 1 expected +, * or )
@@ -73,7 +72,6 @@ runtime unsupported by diagnostic
 1 assignment
 1 cannot compile call to `filter()`
 1 cannot compile call to `join()`
-1 cannot compile call to `sort()`
 1 cannot compile call to `toUpperCase()`
 1 function call
 1 if statement
@@ -124,7 +122,6 @@ failed 15-dynamic/delete-field.mjs — wrong location (expected tests/conformanc
 unsupported 15-dynamic/key-from-closed-list.mjs — osnovajs unsupported at tests/conformance/15-dynamic/key-from-closed-list.mjs:7 — for-of statement
 unsupported 15-dynamic/typeof-narrowing.mjs — osnovajs unsupported at tests/conformance/15-dynamic/typeof-narrowing.mjs:8 — function call
 unsupported 16-input/closure.mjs — osnovajs unsupported at tests/conformance/16-input/closure.mjs:9 — assignment
-unsupported 16-input/sort-with-any-comparator.mjs — osnovajs unsupported at tests/conformance/16-input/sort-with-any-comparator.mjs:8 — cannot compile call to `sort()`
 unsupported 16-input/try-catch.mjs — osnovajs unsupported at tests/conformance/16-input/try-catch.mjs:11 — try statement
 unsupported 16-input/two-classes.mjs — osnovajs unsupported at tests/conformance/16-input/two-classes.mjs:18 — constructor call
 unsupported 19-text/comparison.mjs — osnovajs unsupported at tests/conformance/19-text/comparison.mjs:11 — binary expression

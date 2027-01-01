@@ -183,6 +183,14 @@ with `v === undefined ? fallback : v * 10` or use `m.get(key) ?? 0`.
 An absent key and a stored zero are distinct. Replacing a value keeps
 `size` unchanged. Queries scan the known keys in the generated code.
 
+A numeric array literal of up to 32 elements can be printed with
+`console.log([a, b, c].join(","))`. The literal may first be sorted with
+a pure difference such as `(x, y) => x - y` or
+`(x, y) => (x % n) - (y % n)`, including reversed operands.
+The compiler emits stable insertion sort and computes each remainder once.
+The generated comparisons grow quadratically. Named arrays, arbitrary
+callbacks and saving the joined string are outside this subset.
+
 Numeric sets support `new Set()`, a numeric array literal as initializer,
 standalone `add(value)` statements, `has(value)` and `size`. Insertions must
 be unconditional and outside loops and functions. Queries consider up to

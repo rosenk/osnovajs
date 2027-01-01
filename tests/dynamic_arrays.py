@@ -169,3 +169,18 @@ with tempfile.TemporaryDirectory(dir="target") as tmp:
     assert rejected.returncode and not packet.exists()
     assert b"map-get-unchecked.mjs:7:12" in rejected.stderr, rejected.stderr
     assert b"Map.get may return undefined" in rejected.stderr, rejected.stderr
+
+check('console.log([n, 4, -2, 4].sort((a,b) => b - a).join("|"));',
+      {"5": "5|4|4|-2\n", "-4": "4|4|-2|-4\n"})
+check('console.log([11,3,7,9].sort((a,b) => (a % n) - (b % n)).join(","));',
+      {"4": "9,11,3,7\n", "0": "11,3,7,9\n"})
+check('console.log([n,1].join("")); console.log([].join(","));', {"2": "21\n\n"})
+check('console.log([1,2].sort((a,b) => (a % n) - (b % a)).join(","));', reject="frontend")
+check('console.log([1,2].sort((a,b) => n++).join(","));', reject="frontend")
+check('console.log([1,2].sort((a,b) => (a % b) - (b % b)).join(","));', reject="frontend")
+for count in (32, 33):
+    items = ",".join(map(str, range(count)))
+    expected = ",".join(map(str, sorted(range(count), key=lambda x: x % 7)))
+    check(f'console.log([{items}].sort((x,y) => (x % n) - (y % n)).join(","));',
+          {"7": expected + "\n"}, reject="frontend" if count > 32 else None)
+print("Stable numeric sorts, joins and unsupported comparator checks passed")

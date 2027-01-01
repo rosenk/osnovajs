@@ -173,6 +173,8 @@
           "list_item: region here payload: at most 8 bytes (0.0078125 KiB)",
           "set_query: region here payload: at most 32 bytes (0.03125 KiB)",
           "set_query: region here payload: at most 16 bytes (0.015625 KiB)",
+          "sort_pick: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "joined_numbers: region here payload: at most 536 bytes (0.5234375 KiB)",
           "source_count: region here payload: at most 8 bytes (0.0078125 KiB)",
           "source_names: region here payload: at most 272 bytes (0.265625 KiB)",
           "loop_body: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -361,7 +363,7 @@
       {
         "title": "program",
         "lines": [
-          "version 5aa2805794794bfe366f02d214fa1e7c",
+          "version b87a52d143e172f59415c72a37d07769",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -376,7 +378,7 @@
         ]
       }
     ],
-    "version": "5aa2805794794bfe366f02d214fa1e7c",
+    "version": "b87a52d143e172f59415c72a37d07769",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 9312,
@@ -1136,6 +1138,16 @@
         "function": "set_query",
         "region": "here",
         "bytes": 16
+      },
+      {
+        "function": "sort_pick",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "joined_numbers",
+        "region": "here",
+        "bytes": 536
       },
       {
         "function": "source_count",

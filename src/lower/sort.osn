@@ -1,0 +1,130 @@
+use fold { scalar_op }
+use lexer { equal }
+use numbers { byte, peek }
+use osnc { integer_atom }
+use syntax { node_end, node_start, same_key, subtree }
+use std/host { HostIO, pause }
+
+// Recognize pure numeric differences, optionally after taking both
+// remainders by the same captured scalar. Odd modes sort ascending.
+fn sort_mode(s: []u8, tree: []u8, first: u64) -> u64 {
+    if first >= 4079 or peek(tree,first * 16) != 8u8 or peek(tree,(first + 1) * 16) != 22u8 or
+        peek(tree,(first + 2) * 16) != 8u8 or peek(tree,(first + 3) * 16) != 22u8 or
+        peek(tree,(first + 4) * 16) != 19u8 or same_key(s,tree,first,first + 2) { return 0; }
+    let left = first + 5;
+    let rem = peek(tree,(left + 2) * 16) == 26u8 and peek(tree,(left + 3) * 16) == 11u8;
+    let right = if rem { left + 4 } else { left + 1 };
+    let diff = if rem { right + 4 } else { right + 1 };
+    if peek(tree,left * 16) != 2u8 or peek(tree,right * 16) != 2u8 or
+        peek(tree,diff * 16) != 26u8 or peek(tree,(diff + 1) * 16) != 32u8 or
+        peek(tree,(diff + 2) * 16) != 17u8 or peek(tree,(diff + 3) * 16) != 37u8 or
+        subtree(tree,diff + 3) != first or node_start(tree,diff + 3) != node_start(tree,first + 4) or
+        not equal(scalar_op(s,node_end(tree,first + 4),node_start(tree,diff)),"=>") or
+        not equal(scalar_op(s,node_end(tree,right - 1),node_start(tree,diff - 1)),"-") { return 0; }
+    if rem {
+        if same_key(s,tree,left + 1,first) or same_key(s,tree,left + 1,first + 2) or
+            not same_key(s,tree,left + 1,right + 1) { return 0; }
+        for j in 0..2 {
+            let at = left + j * 4;
+            let k = peek(tree,(at + 1) * 16);
+            if k != 2u8 and k != 9u8 or peek(tree,(at + 2) * 16) != 26u8 or peek(tree,(at + 3) * 16) != 11u8 or
+                not equal(scalar_op(s,node_end(tree,at),node_start(tree,at + 1)),"%") { return 0; }
+        }
+    }
+    let offset = if rem { 2 } else { 0 };
+    if same_key(s,tree,left,first) and same_key(s,tree,right,first + 2) { return offset + 1; }
+    if same_key(s,tree,right,first) and same_key(s,tree,left,first + 2) { return offset + 2; }
+    0
+}
+
+fn sort_pick(mut buf: []u8, at: u64, id: u64, pick: u64, test: u64, a: u64, b: u64) -> u64 {
+    let mut p = io_var(mut buf,at,1,id);
+    p = io_call(mut buf,p,pick,3);
+    p = io_var(mut buf,p,0,test);
+    p = io_var(mut buf,p,0,a);
+    io_var(mut buf,p,0,b)
+}
+
+// The array literal cannot escape. Emit a stable insertion sort over
+// its already evaluated elements, then stream the joined result.
+fn joined_numbers(mut buf: []u8, at: u64, ids: []u64, links: []u64, values: []u64,
+    types: []u8, first: u64, count: u64, mode: u64, divisor: u64, separator: u64,
+    start: u64, row: u64, col: u64) -> u64 / {HostIO}
+where ids.len == 35, links.len == 4096, values.len == 4096, types.len == 4096 {
+    if count > 32 { return 0; }
+    let mut items = [32]0;
+    let mut keys = [32]0;
+    let mut next = first;
+    let mut p = at;
+    let mut used = 0;
+    for i in 0..count {
+        pause();
+        let elem = next;
+        if elem > 0 and elem < 4096 and types[elem] == 1u8 {
+            items[i] = values[elem];
+            next = links[elem];
+        } else { return 0; }
+        // The divisor is invariant and the projection is pure.
+        if mode >= 3 {
+            keys[i] = start +% used;
+            p = io_var(mut buf,p,1,keys[i]);
+            p = io_call(mut buf,p,ids[15],3);
+            p = integer_atom(mut buf,p,6,64);
+            p = io_var(mut buf,p,0,items[i]);
+            p = io_var(mut buf,p,0,divisor);
+            p = io_span(mut buf,p,ids[10],row,col);
+            used = used +% 1;
+        }
+        if mode > 0 {
+            for j in 0..i {
+                pause();
+                let hi = i - j;
+                let lo = hi - 1;
+                let a = items[lo];
+                let b = items[hi];
+                let x = if mode >= 3 { keys[lo] } else { a };
+                let y = if mode >= 3 { keys[hi] } else { b };
+                let test = start +% used;
+                p = io_var(mut buf,p,1,test);
+                p = byte(mut buf,p,3);
+                p = byte(mut buf,p,15);
+                p = io_var(mut buf,p,0,if mode % 2 == 1 { y } else { x });
+                p = io_var(mut buf,p,0,if mode % 2 == 1 { x } else { y });
+                p = io_span(mut buf,p,ids[10],row,col);
+                p = sort_pick(mut buf,p,test +% 1,ids[32],test,b,a);
+                p = io_span(mut buf,p,ids[10],row,col);
+                p = sort_pick(mut buf,p,test +% 2,ids[32],test,a,b);
+                p = io_span(mut buf,p,ids[10],row,col);
+                items[lo] = test +% 1;
+                items[hi] = test +% 2;
+                used = used +% 3;
+                if mode >= 3 {
+                    keys[lo] = test +% 3;
+                    keys[hi] = test +% 4;
+                    p = sort_pick(mut buf,p,keys[lo],ids[32],test,y,x);
+                    p = io_span(mut buf,p,ids[10],row,col);
+                    p = sort_pick(mut buf,p,keys[hi],ids[32],test,x,y);
+                    p = io_span(mut buf,p,ids[10],row,col);
+                    used = used +% 2;
+                }
+            }
+        }
+    }
+    for i in 0..count {
+        pause();
+        if i > 0 {
+            p = write_part(mut buf,p,ids,2u8,separator,0,start +% used,row,col);
+            used = used +% 1;
+        }
+        p = write_part(mut buf,p,ids,1u8,items[i],0,start +% used,row,col);
+        used = used +% 1;
+    }
+    p = io_call(mut buf,p,ids[6],0);
+    p = io_span(mut buf,p,ids[10],row,col);
+    if used > 2600 { return 0; }
+    for j in 0..used {
+        pause();
+        p = io_span(mut buf,p,ids[10],row,col);
+    }
+    p
+}
