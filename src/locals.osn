@@ -156,7 +156,11 @@ where tree.len <= 4194304 {
             peek(tree,(start - 1) * 16) == 23u8 and peek(tree,(start - 2) * 16) == 24u8 and
             (peek(tree,(start - 3) * 16) == 16u8 or peek(tree,(start - 3) * 16) == 14u8) and subtree(tree,start - 3) == first + 1 and
             peek(tree,first * 16) == 8u8 {
-            let result = record_result(s,tree,mut types,body,first,start - 3);
+            let result = if body >= 4 and body < types.len and scalar(types[body - 2]) and forwarded_record(s,tree,body - 2) {
+                types[body - 4] = 30u8;
+                types[body - 3] = 30u8;
+                types[body - 2]
+            } else { record_result(s,tree,mut types,body,first,start - 3) };
             if scalar(result) {
                 for j in first..start {
                     pause();

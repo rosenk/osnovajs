@@ -51,6 +51,13 @@ fn binary_type(src: []u8, lhs: u8, rhs: u8) -> u8 {
         if c == '/' and (d == '/' or d == '*') { return 12u8; }
         if c == '=' or c == '!' or c == '<' and d != '<' or c == '>' and d != '>' { return 3u8; }
         if c == '+' and (lhs == 2u8 or rhs == 2u8) { return 2u8; }
+        // Numeric operators other than addition cannot produce a
+        // BigInt when one input is a Number. The other input remains
+        // unresolved and cannot contribute to full coverage.
+        if lhs == 1u8 and (rhs == 8u8 or rhs == 9u8 or rhs == 12u8) or
+            rhs == 1u8 and (lhs == 8u8 or lhs == 9u8 or lhs == 12u8) {
+            if field_operation(src) == 16u8 { return 1u8; }
+        }
         if lhs >= 14u8 or rhs >= 14u8 { return 12u8; }
         if not scalar(lhs) { return lhs; }
         if not scalar(rhs) { return rhs; }

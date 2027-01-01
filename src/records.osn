@@ -164,3 +164,21 @@ fn array_slot(s: []u8, tree: []u8, obj: u64, index: u64) -> u64 {
     let slot = subtree(tree,obj) +% n;
     if slot < obj { slot } else { 262144 }
 }
+
+// A function-local const immediately consumed by return f(binding).
+// Require the entire two-statement body so that no intervening code,
+// enclosing scope or exported binding can contribute argument evidence.
+fn forwarded_record(s: []u8, tree: []u8, call: u64) -> bool {
+    if call < 6 or call >= 262142 { return false; }
+    let at = call * 16;
+    if at > tree.len or tree.len - at < 48 { return false; }
+    if tree[at] != 12u8 or tree[at - 16] != 2u8 or tree[at - 32] != 2u8 or
+        tree[at + 16] != 25u8 or tree[at + 32] != 17u8 or subtree(tree,call) != call - 2 or
+        subtree(tree,call + 1) != call - 2 or tree[at - 48] != 23u8 or tree[at - 64] != 24u8 or
+        not (tree[at - 80] == 14u8 or tree[at - 80] == 16u8) { return false; }
+    let id = subtree(tree,call - 3);
+    if id >= call or subtree(tree,call + 2) != id or subtree(tree,call - 4) != id or
+        subtree(tree,call - 5) != id + 1 or peek(tree,id * 16) != 8u8 { return false; }
+    let a = little_u32(tree,at - 44);
+    a <= s.len and 5 <= s.len - a and equal(s[a..a + 5],"const") and same_key(s,tree,id,call - 1)
+}

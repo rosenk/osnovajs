@@ -182,7 +182,7 @@ python3 tests/folding.py
 python3 tests/diagnostics.py
 cargo build --locked --manifest-path tests/oxc/Cargo.toml --target-dir target
 python3 tests/compare.py --strict tests/operators.js tests/pattern.js tests/templates.js \
-  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js tests/locals.js tests/flow.js tests/results.js tests/parameters.js tests/weighted.js tests/arrows.js tests/independent.js tests/record_shapes.js
+  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js tests/locals.js tests/flow.js tests/results.js tests/parameters.js tests/weighted.js tests/arrows.js tests/independent.js tests/record_shapes.js tests/record_bindings.js tests/numeric_results.js
 ```
 
 For a larger comparison supply local ES modules with distinct basenames.
@@ -265,7 +265,10 @@ constant decimal indices within bounds and `.length`. The literal and
 return expression each have a 256-node limit. The record analysis rejects
 calls, writes, computed field names, duplicate keys, `__proto__` and
 returning the aggregate. Exports and escaping functions cannot use this
-argument evidence. See `tests/record_shapes.js` for examples.
+argument evidence. A local `const` literal can also be forwarded by an
+immediate `return f(binding)` when these are the only two statements.
+The callee must satisfy the same direct-call constraints. See
+`tests/record_shapes.js` and `tests/record_bindings.js` for examples.
 
 For direct scalar argument inference, every use of a name must be a direct call
 with the same arity and the same scalar type at each position. The
@@ -280,7 +283,9 @@ per name. A reference to `eval` disables this inference for the module.
 Some operators determine a result type on normal completion even with
 an unresolved operand. For example, `"item: " + render()` returns a
 string if it completes. A comparison or logical negation yields a
-Boolean. The inventory can use these facts in a return expression
+Boolean. Numeric operations such as `x / 100` also produce a Number on
+normal completion. Addition can concatenate strings and remains uncertain
+in `x + 1`. The inventory can use these facts in a return expression
 without inferring the type of `render` or authorizing its execution.
 For a single return or an expression-bodied arrow, the report also
 checks whether the result is known independently of the parameters.
@@ -301,7 +306,7 @@ After the corpus comparison, pass the same paths to
 OXC. The optional `--baseline FILE` checks for regressions in typed counts
 and unknown function lines against a previous `types --json` inventory. On the two
 Three.js modules the baseline is 22/1944 for core and 1/544 for module.
-The current inventory reports 22 fully typed and 33 result-only functions
+The current inventory reports 22 fully typed and 39 result-only functions
 in core, and 1 fully typed and 4 result-only functions in module.
 The legacy baseline compares the sum of the two groups.
 

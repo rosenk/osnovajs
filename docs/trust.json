@@ -106,7 +106,7 @@
       {
         "title": "program",
         "lines": [
-          "version 940dced96a3dd24b324c5484163bb14a",
+          "version 77da8243b0e1c0540aa057757212cde1",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -121,7 +121,7 @@
         ]
       }
     ],
-    "version": "940dced96a3dd24b324c5484163bb14a",
+    "version": "77da8243b0e1c0540aa057757212cde1",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 7264,

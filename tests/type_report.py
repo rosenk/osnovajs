@@ -119,6 +119,17 @@ with tempfile.TemporaryDirectory() as directory:
                 r[3] == ("number" if count == 3 else "unknown") for r in rows
             ), rows
 print("Argument order, arity, escapes and call chain checks passed")
+forwarded = read(Path("tests/record_bindings.js"))
+assert [r[3] for r in forwarded] == [
+    "number", "number", "string", "string", *["unknown"] * 12,
+], forwarded
+assert all(r[4] == "fully-typed" for r in forwarded[:4]), forwarded
+numeric = read(Path("tests/numeric_results.js"))
+assert [r[3] for r in numeric] == [
+    *["number"] * 4, *["unknown"] * 4, "number",
+], numeric
+assert all(r[4] == "result-only" for r in numeric if r[3] == "number")
+print("Local record forwarding and independent numeric results passed")
 records = read(Path("tests/record_shapes.js"))
 assert [r[3] for r in records] == [
     "number", "string", *["unknown"] * 7, "boolean", *["unknown"] * 5,

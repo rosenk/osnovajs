@@ -93,7 +93,8 @@ where args.len == 65536 {
         let label = spelling(s,tree,first);
         if label.len > 0 and label.len <= 64 {
             let h = bucket(label);
-            let vector = argument_types(tree,types,first,i);
+            let vector = if forwarded_record(s,tree,i) { 281474976710656 +% i -% 5 }
+                else { argument_types(tree,types,first,i) };
             if vector == 0 or i >= roles.len { return (); }
             roles[i] = 2u8;
             let prev = args[h];
