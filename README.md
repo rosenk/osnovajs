@@ -36,6 +36,10 @@ the two executables with the same arguments. Input starts at
 `process.argv[2]` in JavaScript and argument 1 of the native executable.
 The compiler emits Core operations for binary64 arithmetic, comparisons,
 `Number`, `Number.isNaN`, and selection between values in a log call.
+Runtime numeric calls include `Number.isFinite`, `Math.min`, `Math.max`,
+`Math.abs`, `Math.sqrt`, `Math.floor`, `Math.ceil`, `Math.trunc`,
+`Math.round` and `Math.sign`. Numeric and boolean fields of plain
+objects share updates through aliases inside loops.
 String output supports direct arguments, unescaped literals and their
 concatenation. String length counts UTF-16 code units for valid UTF-8.
 Missing arguments compare equal to `undefined`. Reading their length

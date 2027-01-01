@@ -85,10 +85,6 @@
           "arm_result: region here payload: at most 8216 bytes (8.0234375 KiB)",
           "flow_step: region here payload: at most 2840 bytes (2.7734375 KiB)",
           "declaration_first: region here payload: at most 16 bytes (0.015625 KiB)",
-          "io_call: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "io_output: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "io_record: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "input_package: region here payload: at most 852104 bytes (832.1328125 KiB)",
           "class_index: region here payload: at most 0 bytes (0 KiB)",
           "constructor_field: region here payload: at most 16 bytes (0.015625 KiB)",
           "constructor_field: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -106,6 +102,11 @@
           "local_body: region here payload: at most 10792 bytes (10.5390625 KiB)",
           "local_body: region here payload: at most 32 bytes (0.03125 KiB)",
           "local_body: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "io_call: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "io_output: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "io_record: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "lower_package: region here payload: at most 852128 bytes (832.15625 KiB)",
+          "math_extreme: region here payload: at most 32 bytes (0.03125 KiB)",
           "lower_loop: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower_boolean: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower_close: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -196,8 +197,8 @@
           "nodes: region here payload: at most 517472 bytes (505.34375 KiB)",
           "nodes: region here payload: at most 8 bytes (0.0078125 KiB)",
           "nodes: region here payload: at most 48 bytes (0.046875 KiB)",
-          "compile: region here payload: at most 132608 bytes (129.5 KiB)",
-          "compile: region here payload: at most 921616 bytes (900.015625 KiB)",
+          "compile: region here payload: at most 984576 bytes (961.5 KiB)",
+          "compile: region here payload: at most 69648 bytes (68.015625 KiB)",
           "compile: region here payload: at most 1536 bytes (1.5 KiB)",
           "compile: region here payload: at most 6144 bytes (6 KiB)",
           "scalar_logs: region here payload: at most 8342704 bytes (8147.171875 KiB)",
@@ -234,7 +235,7 @@
       {
         "title": "program",
         "lines": [
-          "version 512969a0749506ae24ce0020868205a0",
+          "version 8c98c8a74714cf2b9dd23969a3d751fc",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -249,7 +250,7 @@
         ]
       }
     ],
-    "version": "512969a0749506ae24ce0020868205a0",
+    "version": "8c98c8a74714cf2b9dd23969a3d751fc",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 7840,
@@ -546,26 +547,6 @@
         "bytes": 16
       },
       {
-        "function": "io_call",
-        "region": "here",
-        "bytes": 8
-      },
-      {
-        "function": "io_output",
-        "region": "here",
-        "bytes": 8
-      },
-      {
-        "function": "io_record",
-        "region": "here",
-        "bytes": 8
-      },
-      {
-        "function": "input_package",
-        "region": "here",
-        "bytes": 852104
-      },
-      {
         "function": "class_index",
         "region": "here",
         "bytes": 0
@@ -649,6 +630,31 @@
         "function": "local_body",
         "region": "here",
         "bytes": 8
+      },
+      {
+        "function": "io_call",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "io_output",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "io_record",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "lower_package",
+        "region": "here",
+        "bytes": 852128
+      },
+      {
+        "function": "math_extreme",
+        "region": "here",
+        "bytes": 32
       },
       {
         "function": "lower_loop",
@@ -1103,12 +1109,12 @@
       {
         "function": "compile",
         "region": "here",
-        "bytes": 132608
+        "bytes": 984576
       },
       {
         "function": "compile",
         "region": "here",
-        "bytes": 921616
+        "bytes": 69648
       },
       {
         "function": "compile",

@@ -90,6 +90,11 @@ where src.len <= 4096 {
     let bytes = nodes(file,src,tokens[0..size],mut storage);
     let tree = storage[0..bytes];
     pause();
+    let mut program = [851968]0u8;
+    pause();
+    let count_out = lower_package(mut program,file,src,tree);
+    pause();
+    if count_out > 0 and count_out < program.len { return write_all(output,program[0..count_out]); }
     let route = runtime_route(src,tree);
     let mut ordered = [32768]0u8;
     let moved = if route == 1 { declaration_first(src,tokens[0..size],mut ordered) } else { 0 };
@@ -105,11 +110,6 @@ where src.len <= 4096 {
     let start = for i in 0..begin with p = 0 where p <= begin { if src[i] == '\n' { i + 1 } else { p } };
     let col = begin - start + 1;
     if route == 0 {
-        let mut program = [851968]0u8;
-        pause();
-        let count_out = input_package(mut program,file,src,tree);
-        pause();
-        if count_out > 0 and count_out < program.len { return write_all(output,program[0..count_out]); }
         let mut library = [65536]0u8;
         let bytes_out = export_package(mut library,file,src,tree);
         pause();

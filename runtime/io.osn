@@ -115,3 +115,37 @@ fn js_print_bool(value: bool) -> unit / {HostIO} {
 }
 
 fn main() -> unit / {Div, HostIO, HostWait, Fail[InputError]} { () }
+
+// Math.floor, ceil, round, trunc, sign, abs and sqrt. Work on the
+// magnitude so a result between -1 and 0 can retain its negative zero.
+fn js_math(op: u64, x: f64) -> f64 {
+    let sign = x.bits() & 9223372036854775808;
+    let a = f64::from_bits(x.bits() & 9223372036854775807);
+    if op == 5 { return a; }
+    if op == 6 { return x.sqrt(); }
+    if x != x or x == 0.0 { return x; }
+    if op == 4 { return if x < 0.0 { -1.0 } else { 1.0 }; }
+    if a >= 4503599627370496.0 { return x; }
+    let whole = f64(u64(a));
+    let fraction = a - whole;
+    let up = op == 0 and x < 0.0 and fraction > 0.0 or
+        op == 1 and x > 0.0 and fraction > 0.0 or
+        op == 2 and (fraction > 0.5 or fraction == 0.5 and x > 0.0);
+    let result = if up { whole + 1.0 } else { whole };
+    f64::from_bits(result.bits() | sign)
+}
+
+fn js_extreme(op: u64, a: f64, b: f64) -> f64 {
+    if a != a { return a; }
+    if b != b { return b; }
+    if a == b {
+        return if op == 0 { f64::from_bits(a.bits() | b.bits()) }
+            else { f64::from_bits(a.bits() & b.bits()) };
+    }
+    if op == 0 and a < b or op == 1 and a > b { a } else { b }
+}
+
+fn js_finite(x: f64) -> bool {
+    let exponent = x.bits() & 9218868437227405312;
+    exponent != 9218868437227405312
+}

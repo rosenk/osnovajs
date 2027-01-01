@@ -38,7 +38,35 @@ for (let j = 2; j < count; j++) { product *= j; }
 if (product > 30) product -= 2;
 console.log(product);
 """
-for source, lines in [(records, 7), (loops, 1)]:
+math = """
+const x = Number(process.argv[2]);
+const y = Number(process.argv[3]);
+console.log(Math.trunc(x));
+console.log(Math.round(x));
+console.log(Math.ceil(x));
+console.log(Math.floor(x));
+console.log(Math.sign(x));
+console.log(Math.abs(x));
+console.log(Math.sqrt(x));
+console.log(Number.isFinite(x));
+console.log(Math.max(x, y, -0));
+console.log(Math.min(Math.max(x, y), 0));
+console.log(Math.min());
+console.log(Math.max());
+"""
+fields = """
+const p = {x: Number(process.argv[2]), y: Number(process.argv[3])};
+const q = p;
+for (let i = 0; i < 3; i++) {
+    q.x += p.y;
+    p.y -= q.x;
+}
+console.log(p.x);
+console.log(q.y);
+"""
+cases.extend([["-0", "0"], ["-0.5", "-0"], ["-1.5", "2"], ["0.49999999999999994", "0"],
+              ["4503599627370496", "0"], ["Infinity", "-Infinity"]])
+for source, lines in [(records, 7), (loops, 1), (math, 12), (fields, 2)]:
     with tempfile.TemporaryDirectory(dir="target") as tmp:
         folder = Path(tmp)
         src, packet, exe = folder / "example.js", folder / "example.osnc", folder / "example"

@@ -82,6 +82,7 @@ def main():
     total, pending, details = Counter(), Counter(), []
     failures = Counter()
     runtime = Counter()
+    runtime_missing = Counter()
     print("aspect examples passed failed unsupported")
     for folder in sorted(p for p in ROOT.iterdir() if p.is_dir()):
         counts = Counter()
@@ -99,6 +100,8 @@ def main():
             counts[status] += 1
             if expect == "accept" or takes_args(lines):
                 runtime[status] += 1
+                if status == "unsupported":
+                    runtime_missing[reason.rsplit(" — ", 1)[-1]] += 1
             if status == "failed":
                 category = reason.partition(":")[0].partition(" (")[0]
                 failures[category] += 1
@@ -120,6 +123,9 @@ def main():
     missing = Counter(line.rsplit(" — ", 1)[-1] for line in details if line.startswith("unsupported "))
     print("unsupported by diagnostic")
     for message, count in sorted(missing.items(), key=lambda item: (-item[1], item[0])):
+        print(count, message)
+    print("runtime unsupported by diagnostic")
+    for message, count in sorted(runtime_missing.items(), key=lambda item: (-item[1], item[0])):
         print(count, message)
     print(*details, sep="\n")
     return int(not total or total["failed"] > pending["failed"] or total["unsupported"] > pending["unsupported"])
