@@ -8,6 +8,9 @@ import struct
 import subprocess
 
 parser = argparse.ArgumentParser()
+parser.add_argument(
+    "--reasons", action="store_true", help="group by actual --types diagnostics"
+)
 parser.add_argument("sources", nargs="+", type=Path)
 opts = parser.parse_args()
 primary, sole, present = Counter(), Counter(), Counter()
@@ -48,6 +51,12 @@ def analyze(path):
         if tree[i][1:3] != (int(a), int(b)):
             raise ValueError(f"{path}: mismatched function at {a}")
         if result != "unknown":
+            continue
+        if opts.reasons:
+            key = reason[0].split(" for this.", 1)[0]
+            primary[key] += 1
+            if len(samples[key]) < 3:
+                samples[key].append(f"{path.name}:{1 + bisect_left(lines, int(a))}")
             continue
         body, params, *_ = children(i)
         names = {word(j) for j in range(tree[params][3], params) if tree[j][0] == 8}
@@ -124,6 +133,11 @@ for path in sorted(opts.sources):
 if sum(primary.values()) != unknown:
     raise ValueError("unaccounted unknown functions")
 print(f"typed {known}  unknown {unknown}  total {known + unknown}")
+if opts.reasons:
+    print("count\tdiagnostic\texamples")
+    for key, count in primary.most_common():
+        print(count, key, " ".join(samples[key]), sep="\t")
+    raise SystemExit(0)
 print(f"unknown bodies with multiple statements: {sequences}")
 print("first\tonly\tany\tobstacle\texamples")
 for key in sorted(present, key=lambda k: (-sole[k], -primary[k], k)):

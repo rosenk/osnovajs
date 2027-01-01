@@ -1,0 +1,120 @@
+use std/bytes { little_u32 }
+use std/host { HostIO, pause }
+
+fn subtree(tree: []u8, i: u64) -> u64 {
+    let at = i *% 16;
+    if i < 262144 and at <= tree.len and 16 <= tree.len - at { little_u32(tree,at + 12) } else { 262144 }
+}
+
+// Zero means fallthrough. A scalar tag means that this path returned.
+fn arm_result(s: []u8, tree: []u8, mut types: []u8, mut keys: []u64, mut values: []u8, mut writable: []u8, root: u64)
+    -> u8 / {HostIO}
+where tree.len <= 4194304 {
+    let block = peek(tree,root *% 16) == 18u8;
+    let first = subtree(tree,root);
+    let mut cursor = if block { root } else { root +% 1 };
+    let mut order = [1024]0;
+    let mut count = 0;
+    for j in 0..1024 {
+        if cursor > first {
+            let item = cursor -% 1;
+            order[j] = item;
+            cursor = subtree(tree,item);
+            count = j + 1;
+        }
+    }
+    if cursor != first { return 18u8; }
+    let mut result = 0u8;
+    for j in 0..1024 {
+        if result == 0u8 and j < count and count <= 1024 {
+            pause();
+            let item = order[count - j - 1];
+            let t = local_step(s,tree,mut types,mut keys,mut values,mut writable,item);
+            if not scalar(t) or peek(tree,item *% 16) == 25u8 { result = t; }
+        }
+    }
+    result
+}
+
+// A counted loop uses one initialized local, a scalar test and a
+// numeric update on that same mutable binding. Never evaluate the loop.
+fn counter_test(s: []u8, tree: []u8, mut types: []u8, mut keys: []u64, mut values: []u8, mut writable: []u8,
+    first: u64, step: u64) -> u8 / {HostIO}
+where tree.len <= 4194304 {
+    if step >= 262144 or step < 3 or peek(tree,step * 16) != 30u8 or subtree(tree,step) != step - 1 { return 7u8; }
+    if peek(tree,(step - 1) * 16) != 2u8 { return 7u8; }
+    let test = step - 2;
+    let begin = subtree(tree,test);
+    if begin <= first or begin > test or peek(tree,(begin - 1) * 16) != 23u8 or subtree(tree,begin - 1) != first { return 7u8; }
+    let init = local_step(s,tree,mut types,mut keys,mut values,mut writable,begin - 1);
+    if not scalar(init) { return init; }
+    let slot = local_slot(s,tree,keys,step - 1);
+    if slot >= keys.len or slot >= values.len or slot >= writable.len { return 7u8; }
+    if keys[slot] != first + 1 or writable[slot] == 0u8 or values[slot] != 1u8 { return 7u8; }
+    local_expression(s,tree,mut types,keys,values,begin,test + 1)
+}
+
+// The two arms begin with independent copies of the incoming bindings.
+// Only live exits contribute to the join. A loop joins its back edge
+// with its zero-iteration path. Identical tags are a fixed point.
+fn flow_step(s: []u8, tree: []u8, mut types: []u8, keys: []u64, mut values: []u8, writable: []u8, root: u64)
+    -> u8 / {HostIO}
+where tree.len <= 4194304, keys.len == 256, values.len == 256, writable.len == 256 {
+    if root < 2 or root >= 262144 { return 7u8; }
+    let kind = peek(tree,root * 16);
+    let first = subtree(tree,root);
+    let last = root - 1;
+    let split = subtree(tree,last);
+    if split <= first or split > last { return 7u8; }
+    let both = kind == 47u8 and subtree(tree,split - 1) != first;
+    let then = if both { split - 1 } else { last };
+    let end = subtree(tree,then);
+    if end <= first or end > then { return 7u8; }
+    let mut ids = [256]0;
+    let mut branch = [256]0u8;
+    let mut writes = [256]0u8;
+    let mut merged = [256]0u8;
+    let mut returned = 0u8;
+    let mut live = false;
+    let mut error = 0u8;
+    for side in 0..2 {
+        pause();
+        for j in 0..256 {
+            ids[j] = keys[j];
+            branch[j] = values[j];
+            writes[j] = writable[j];
+        }
+        if side == 0 {
+            let cond = if kind == 48u8 {
+                counter_test(s,tree,mut types,mut ids,mut branch,mut writes,first,end - 1)
+            } else if subtree(tree,end - 1) == first {
+                local_expression(s,tree,mut types,ids,branch,first,end)
+            } else { 7u8 };
+            if not scalar(cond) { error = cond; }
+        }
+        if error == 0u8 {
+            let exit = if side == 0 or both {
+                arm_result(s,tree,mut types,mut ids,mut branch,mut writes,if side == 0 { then } else { last })
+            } else { 0u8 };
+            if exit == 0u8 {
+                for j in 0..256 {
+                    if keys[j] != 0 {
+                        if live and merged[j] != branch[j] { error = 19u8; }
+                        merged[j] = branch[j];
+                    }
+                }
+                if kind == 48u8 and side == 0 {
+                    let slot = local_slot(s,tree,ids,first);
+                    if slot >= 256 or branch[slot] != 1u8 { error = 19u8; }
+                }
+                live = true;
+            } else if not scalar(exit) { error = exit; }
+            else if returned != 0u8 and returned != exit { error = 19u8; }
+            else { returned = exit; }
+        }
+    }
+    if error != 0u8 { return error; }
+    if not live { return returned; }
+    for j in 0..256 { values[j] = merged[j]; }
+    if returned == 0u8 { 0u8 } else { returned +% 20u8 }
+}

@@ -82,6 +82,24 @@ with tempfile.TemporaryDirectory() as directory:
     case.write_text("function f(x) { x = 's'; return x; } f(1);")
     assert read(case)[0][3] == "string"
 print("Direct call inventory checks passed")
+flow = Path("tests/flow.js")
+source = flow.read_bytes()
+expected = {
+    "number": "choose both count sum skip local same loopExit guardedReturn scoped",
+    "boolean": "stable",
+    "cannot infer a single type across control-flow paths": "mismatch exit partial badLoop ternary logical repeat changedCounter mixedReturns different",
+    "binding type unresolved": "hidden control loopScope",
+    "cannot infer local declaration or assignment": "compound",
+    "cannot infer control flow": "nested",
+}
+by_name = {name: tag for tag, names in expected.items() for name in names.split()}
+for row in read(flow):
+    text = source[int(row[1]) : int(row[2])]
+    assert text.startswith(b"function ") and text.endswith(b"}"), text
+    name = text[9 : text.index(b"(")].decode()
+    assert row[-1] == by_name.pop(name), row
+assert not by_name, by_name
+print("Control-flow inventory checks passed")
 assert [r[3] for r in read(Path("tests/locals.js"))] == [
     "number",
     "number",

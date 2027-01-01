@@ -35,7 +35,7 @@ where tree.len <= 4194304 {
                     } else if k == 5u8 or k == 6u8 or k == 9u8 or k == 10u8 or k == 11u8 or k == 26u8 or
                         k == 28u8 or k == 29u8 or k == 31u8 {
                         let t = classify(s,tree,types,i);
-                        if scalar(t) { types[i] = t; } else { error = 12u8; }
+                        if scalar(t) { types[i] = t; } else if t == 19u8 { error = t; } else { error = 12u8; }
                     } else if k == 12u8 or k == 4u8 or k == 21u8 { error = 9u8; }
                     else if k == 14u8 or k == 15u8 or k == 16u8 { error = 10u8; }
                     else { error = 17u8; }
@@ -128,13 +128,24 @@ where tree.len <= 4194304 {
     if cursor != first { return 18u8; }
     let mut result = 5u8;
     let mut done = false;
+    let mut pending = 0u8;
     for j in 0..1024 {
         if j < count and count <= 1024 and not done {
             pause();
             let root = order[count - j - 1];
-            result = local_step(s,tree,mut types,mut keys,mut values,mut writable,root);
-            done = not scalar(result) or peek(tree,root *% 16) == 25u8;
+            let k = peek(tree,root *% 16);
+            if k == 47u8 or k == 48u8 or k == 51u8 {
+                let t = flow_step(s,tree,mut types,keys,mut values,writable,root);
+                if 20u8 < t and t <= 25u8 {
+                    let early = t - 20u8;
+                    if pending != 0u8 and pending != early { result = 19u8; done = true; }
+                    pending = early;
+                } else if t != 0u8 { result = t; done = true; }
+            } else {
+                let t = local_step(s,tree,mut types,mut keys,mut values,mut writable,root);
+                if not scalar(t) or k == 25u8 { result = t; done = true; }
+            }
         }
     }
-    result
+    if pending != 0u8 and scalar(result) and pending != result { 19u8 } else { result }
 }

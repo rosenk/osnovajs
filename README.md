@@ -177,7 +177,7 @@ python3 tests/folding.py
 python3 tests/diagnostics.py
 cargo build --locked --manifest-path tests/oxc/Cargo.toml --target-dir target
 python3 tests/compare.py --strict tests/operators.js tests/pattern.js tests/templates.js \
-  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js tests/locals.js
+  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js tests/locals.js tests/flow.js
 ```
 
 For a larger comparison supply local ES modules with distinct basenames.
@@ -229,7 +229,17 @@ unresolved reads, compound assignments and unsupported control flow can
 leave a result unknown. This analysis does not extend the compilation
 grammar.
 
-All uses of the name must be direct calls with one independently typed
+At one level of control flow, `if` and `else` start from the same
+bindings. Only paths that continue contribute to the local types after
+the branch. Return types must agree, including an implicit `undefined`
+on fallthrough. A `while` loop or a counted `for` loop with a local
+numeric counter and an increment or decrement must preserve the types
+of the outer bindings at the back edge. This accounts for zero
+iterations. Nested control flow, `break` and `continue` remain unresolved.
+The inventory reports incompatible scalar results separately from an
+unknown binding, including in conditional and logical expressions.
+
+For direct argument inference, all uses of the name must be direct calls with one independently typed
 argument of the same scalar type. Exports, escaping references, duplicate
 bindings, hash collisions, mixed arguments and unsupported bodies leave
 the result unknown. The index has 65536 slots and compares up to 64 bytes
@@ -265,6 +275,10 @@ python3 tests/blockers.py "$GAME"/src/*.js \
   "$GAME"/node_modules/three/build/three.core.js \
   "$GAME"/node_modules/three/build/three.module.js
 ```
+
+Add `--reasons` to group by the actual reason reported by the compiler
+instead of the syntax categories below. This groups receiver field names
+together and shows three sample file locations per diagnostic when available.
 
 For a game-only report omit the two library paths. The report lists
 the number of unresolved multi-statement bodies separately because the
