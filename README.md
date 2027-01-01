@@ -8,6 +8,17 @@ with closed scalar expressions and simple initialized `let` and `const`
 bindings in lexical blocks. The inputs are statically known. Output
 bytes are stored in the package and written by its entry point.
 
+A module with a single named function export can produce a Core library
+without a program entry point. The function can take up to 16 simple
+parameters documented as `boolean` or `number` with JSDoc. The emitted
+signature uses `bool` and `f64`. Conditions on boolean parameters become
+Core branches. Both paths can return values of the same type or assign
+one local that the function then returns. The same translation handles
+nested branches and conditional expressions with parameter or literal
+operands. Run `python3 tests/exports.py` to exercise both outcomes of a
+single compiled function. Command-line input through `process.argv` is
+still unsupported.
+
 The closed-expression evaluator follows control flow in the syntax tree.
 It supports boolean branches, simple counted loops with literal bounds,
 dense array iteration, `break`, `continue` and early function returns
@@ -286,7 +297,7 @@ sha256sum -c tests/three.core.sha256
 
 Run `./osnovajs --nodes tests/module.js > nodes.bin` to inspect the
 partial tree. The command does not validate all JavaScript syntax.
-Compilation still accepts only the constant sum subset described above.
+The compiler supports a subset of the syntax recognized by this command.
 
 Records are four little-endian u32 values in postorder. The fields are
 kind, start byte, exclusive end byte and first descendant record index.

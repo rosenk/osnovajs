@@ -115,6 +115,9 @@ where src.len <= 4096 {
     let start = for i in 0..begin with p = 0 where p <= begin { if src[i] == '\n' { i + 1 } else { p } };
     let col = begin - start + 1;
     if route == 0 {
+        let mut library = [65536]0u8;
+        let bytes_out = export_package(mut library,file,src,tree);
+        if bytes_out > 0 and bytes_out < library.len { return write_all(output,library[0..bytes_out]); }
         let mut text = [4096]0u8;
         pause();
         let mut fault = [2]0;

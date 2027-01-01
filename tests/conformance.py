@@ -16,8 +16,14 @@ def invoke(*args):
 def check(path, work, lines, expectation):
     package, program = work / "case.osnc", work / "case"
     kind, *reject = expectation.split()
+    source_path = path
+    if path.parent.name == "16-input" and kind == "run":
+        # Neither the argument values nor the oracle belong in compiler input.
+        source_path = work / path.name
+        source_path.write_text("\n".join("" if line.startswith(("// args:", "// stdout:")) else line
+                                         for line in lines) + "\n")
     for tool, cmd, output in [
-        ("osnovajs", ["target/osnovajs", path, package], package),
+        ("osnovajs", ["target/osnovajs", source_path, package], package),
         ("osnova", ["osnova", "build", "-o", program, package] if kind == "run"
          else ["osnova", "check", package], program),
     ]:
@@ -31,6 +37,8 @@ def check(path, work, lines, expectation):
         if result.returncode < 0 or output.exists() or not diag:
             return "failed", f"{tool} exit {result.returncode} or unexpected artifact/diagnostic"
         code, source, line = diag.groups()
+        if source == str(source_path):
+            source = str(path)
         message = error[diag.start():].splitlines()[0].partition("]: ")[2]
         reason = f"{tool} {code} at {source}:{line} — {message}"
         if kind == "reject":
@@ -59,7 +67,8 @@ def check(path, work, lines, expectation):
             return "failed", "unexpected rights"
     if kind == "run":
         want = "".join(s[11:] + "\n" for s in lines if s.startswith("// stdout: ")).encode()
-        got = invoke(program)
+        args = next((s[8:].split() for s in lines if s.startswith("// args:")), [])
+        got = invoke(program, *args)
         if got.returncode or got.stdout != want:
             return "failed", f"wrong output: exit {got.returncode}, expected {want!r}, got {got.stdout[:160]!r}"
     return "passed", ""
@@ -68,6 +77,7 @@ def check(path, work, lines, expectation):
 def main():
     total, pending, details = Counter(), Counter(), []
     failures = Counter()
+    runtime = Counter()
     print("aspect examples passed failed unsupported")
     for folder in sorted(p for p in ROOT.iterdir() if p.is_dir()):
         counts = Counter()
@@ -83,6 +93,8 @@ def main():
                 except subprocess.TimeoutExpired:
                     status, reason = "failed", "timeout"
             counts[status] += 1
+            if expect == "accept" or folder.name == "16-input":
+                runtime[status] += 1
             if status == "failed":
                 category = reason.partition(":")[0].partition(" (")[0]
                 failures[category] += 1
@@ -94,7 +106,7 @@ def main():
         if counts:
             print(folder.name, counts.total(), counts["passed"], counts["failed"], counts["unsupported"])
             total.update(counts)
-    for name, row in [("total", total), ("open", pending), ("decided", total - pending)]:
+    for name, row in [("total", total), ("runtime", runtime), ("open", pending), ("decided", total - pending)]:
         print(name, row.total(), row["passed"], row["failed"], row["unsupported"])
     print("failures by first mismatch")
     for key in ("wrong output", "wrong tool", "wrong code", "wrong location"):

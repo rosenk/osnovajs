@@ -24,6 +24,14 @@ Run `python3 tests/conformance.py` from the repository root with the
 compiler in `target/osnovajs` and Osnova on PATH. The runner builds and
 executes native programs for output cases. It checks acceptance and
 diagnostic ownership, code and marked source line for the other cases.
+The `runtime` subtotal includes all `accept` cases and the entire
+`16-input` directory. For executable input cases the runner blanks the
+`args` and `stdout` lines before compilation, preserving line numbers.
+It passes the arguments only to the native program. An `accept` case
+checks the package without invoking its functions. The separate
+`python3 tests/exports.py` test calls an exported function with both
+boolean arguments through a Core test entry.
+
 A frontend limitation on a positive example counts as unsupported.
 An incorrect rejection diagnostic counts as failed. The report groups
 each rejection by the first mismatch in tool, code or source location.
