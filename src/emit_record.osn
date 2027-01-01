@@ -74,12 +74,7 @@ fn record_main(mut buf: []u8, at: u64, values: []u64, flags: []u8, slot: u64, ca
 where values.len <= 32, flags.len == values.len {
     let mut p = at;
     if predicate {
-        p = word(mut buf,p,0);
-        p = name(mut buf,p,"main");
-        p = fill_bytes(mut buf,p,16,0);
-        p = byte(mut buf,p,1);
-        p = word(mut buf,p,0);
-        p = fill_bytes(mut buf,p,57,0);
+        p = truth_signature(mut buf,p);
     } else { p = signature(mut buf,at,"(entry)",true); }
     p = fill_bytes(mut buf,p,10,0);
     p = binding(mut buf,p,1,0);
@@ -123,7 +118,8 @@ where src.len <= 4096, n <= 4096 {
     if not (a < b and b <= src.len and b - a <= 64) { return reject(file,src,0,"[binding]: invalid name"); }
     let label = src[a..b];
     if not binding_name(label) { return reject(file,src,a,"[binding]: expected a simple name"); }
-    let parameter = if predicate { 4 } else if call { 3 } else { 1 };
+    let empty = predicate and matches(src,tokens,4,")");
+    let parameter = if empty { 1 } else if predicate { 4 } else if call { 3 } else { 1 };
     let x = offset(tokens,parameter);
     let y = token_end(tokens,parameter);
     if not (x < y and y <= src.len and y - x <= 64) { return reject(file,src,a,"[binding]: invalid parameter"); }
@@ -142,13 +138,20 @@ where src.len <= 4096, n <= 4096 {
     if predicate {
         if equal(label,"console") { return reject(file,src,a,"[binding]: shadowed console"); }
         expect_token(file,src,tokens,2,"=");
-        expect_token(file,src,tokens,5,")");
-        expect_token(file,src,tokens,6,"=>");
-        let after = token_end(tokens,5);
-        let before = offset(tokens,6);
+        let close_arg = if empty { 4 } else { 5 };
+        expect_token(file,src,tokens,close_arg,")");
+        expect_token(file,src,tokens,close_arg + 1,"=>");
+        let after = token_end(tokens,close_arg);
+        let before = offset(tokens,close_arg + 1);
         if after <= before and before <= src.len and has_break(src[after..before]) {
             return reject(file,src,before,"[syntax]: unexpected line break before =>");
         }
+    }
+    let body = if empty { 6 } else { 7 };
+    if predicate and (empty or matches(src,tokens,body,"!") or matches(src,tokens,body,"true") or matches(src,tokens,body,"false")) {
+        return fixed_predicate(file,src,tokens,n,output,label,body);
+    }
+    if predicate {
         expect_token(file,src,tokens,7,arg);
         expect_token(file,src,tokens,8,".");
         if logical {
@@ -164,12 +167,7 @@ where src.len <= 4096, n <= 4096 {
             return reject(file,src,if at <= src.len { at } else { src.len },"[syntax]: expected a numeric comparison, && or ||");
         }
         if not logical { threshold = statement_number(file,src,tokens,11); }
-        expect_token(file,src,tokens,semi,";");
-        console_call(file,src,tokens,semi + 1);
-        expect_token(file,src,tokens,semi + 5,label);
-        expect_token(file,src,tokens,semi + 6,"(");
-        expect_token(file,src,tokens,n - 2,")");
-        expect_token(file,src,tokens,n - 1,")");
+        predicate_call(file,src,tokens,n,semi,label);
     } else if call {
         expect_token(file,src,tokens,2,"(");
         expect_token(file,src,tokens,4,")");
@@ -261,11 +259,7 @@ where src.len <= 4096, n <= 4096 {
     }
     if predicate {
         p = name(mut buf,p,"field");
-        p = name(mut buf,p,"condition");
-        p = name(mut buf,p,"yes");
-        p = name(mut buf,p,"writtenYes");
-        p = name(mut buf,p,"no");
-        p = name(mut buf,p,"writtenNo");
+        p = truth_names(mut buf,p);
     }
     p = package_tail(mut buf,p,file,predicate);
     if p >= buf.len { return reject(file,src,pos,"[capacity]: packageBytes capacity exceeded"); }

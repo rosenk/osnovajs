@@ -40,6 +40,8 @@
           "truth_text: region here payload: at most 8 bytes (0.0078125 KiB)",
           "truth_start: region here payload: at most 8 bytes (0.0078125 KiB)",
           "short_circuit: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "truth_signature: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "truth_names: region here payload: at most 8 bytes (0.0078125 KiB)",
           "data_record: region here payload: at most 8 bytes (0.0078125 KiB)",
           "projection: region here payload: at most 8 bytes (0.0078125 KiB)",
           "reader_function: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -117,7 +119,9 @@
           "decimal_literal: region here payload: at most 8 bytes (0.0078125 KiB)",
           "parameter_count: region here payload: at most 8 bytes (0.0078125 KiB)",
           "array_argument: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "record_argument: region here payload: at most 280 bytes (0.2734375 KiB)"
+          "record_argument: region here payload: at most 280 bytes (0.2734375 KiB)",
+          "fixed_predicate: region here payload: at most 2064 bytes (2.015625 KiB)",
+          "fixed_predicate: region here payload: at most 2048 bytes (2 KiB)"
         ]
       },
       {
@@ -131,7 +135,7 @@
       {
         "title": "program",
         "lines": [
-          "version 67e3827d5df3fbe13ffce6b2f976cf9e",
+          "version 1dff30ff51209fdc5cbdcd25261483df",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -146,7 +150,7 @@
         ]
       }
     ],
-    "version": "67e3827d5df3fbe13ffce6b2f976cf9e",
+    "version": "1dff30ff51209fdc5cbdcd25261483df",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 7808,
@@ -214,6 +218,16 @@
       },
       {
         "function": "short_circuit",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "truth_signature",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "truth_names",
         "region": "here",
         "bytes": 8
       },
@@ -606,6 +620,16 @@
         "function": "record_argument",
         "region": "here",
         "bytes": 280
+      },
+      {
+        "function": "fixed_predicate",
+        "region": "here",
+        "bytes": 2064
+      },
+      {
+        "function": "fixed_predicate",
+        "region": "here",
+        "bytes": 2048
       }
     ],
     "outside": [

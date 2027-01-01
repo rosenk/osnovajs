@@ -1,0 +1,62 @@
+use std/fail { Fail }
+use std/fs { write_all }
+use std/host { DiskError, HostIO, HostWait }
+
+// A call can discard its argument only when evaluating it has no effects.
+// Validate every field, including those unused by the constant function.
+fn fixed_predicate(file: []u8, src: []u8, tokens: []u8, n: u64, output: []u8, label: []u8, body: u64)
+    -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]}
+where src.len <= 4096, 12 <= n, n <= 4096, body <= 7 {
+    let negate = matches(src,tokens,body,"!");
+    let literal = if negate { body + 1 } else { body };
+    let mut truth = matches(src,tokens,literal,"true");
+    if not truth and not matches(src,tokens,literal,"false") {
+        if not negate {
+            let at = offset(tokens,literal);
+            return reject(file,src,if at <= src.len { at } else { src.len },"[syntax]: expected a boolean literal");
+        }
+        truth = statement_number(file,src,tokens,literal) != 0;
+    }
+    let semi = literal + 1;
+    predicate_call(file,src,tokens,n,semi,label);
+    let first = semi + 7;
+    let end = n - 2;
+    if first < end {
+        expect_token(file,src,tokens,first,"{");
+        let mut fields = [256]0;
+        let count = record_argument(file,src,tokens,first,end,mut fields,0,true);
+    } else if first != end { return reject(file,src,src.len,"[syntax]: incomplete call"); }
+    let pos = offset(tokens,body);
+    if pos >= src.len { return reject(file,src,src.len,"[syntax]: missing boolean"); }
+    let line = for i in 0..pos with l = 1 { if src[i] == 10u8 { l +% 1 } else { l } };
+    let start = for i in 0..pos with v = 0 where v <= pos { if src[i] == 10u8 { i + 1 } else { v } };
+    let col = pos - start + 1;
+    let mut buf = [2048]0u8;
+    let mut p = raw(mut buf,0,"OSNC\x01\0\0\0DATA");
+    p = fill_bytes(mut buf,p,24,0);
+    p = word(mut buf,p,2);
+    p = truth_signature(mut buf,p);
+    p = fill_bytes(mut buf,p,10,0);
+    p = byte(mut buf,p,0);
+    p = byte(mut buf,p,4);
+    p = byte(mut buf,p,if truth != negate { 1u8 } else { 0u8 });
+    p = location(mut buf,p,line,col);
+    p = location(mut buf,p,line,col);
+    p = truth_start(mut buf,p,0,line,col);
+    p = word(mut buf,p,5);
+    p = truth_names(mut buf,p);
+    p = package_tail(mut buf,p,file,true);
+    if p >= buf.len { return reject(file,src,pos,"[capacity]: packageBytes capacity exceeded"); }
+    write_all(output,buf[0..p])
+}
+
+fn predicate_call(file: []u8, src: []u8, tokens: []u8, n: u64, semi: u64, label: []u8)
+    -> unit / {HostIO, Fail[CompileError]}
+where src.len <= 4096, 12 <= n, n <= 4096, semi <= 14 {
+    expect_token(file,src,tokens,semi,";");
+    console_call(file,src,tokens,semi + 1);
+    expect_token(file,src,tokens,semi + 5,label);
+    expect_token(file,src,tokens,semi + 6,"(");
+    expect_token(file,src,tokens,n - 2,")");
+    expect_token(file,src,tokens,n - 1,")");
+}

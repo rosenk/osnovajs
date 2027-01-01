@@ -58,3 +58,24 @@ fn short_circuit(mut buf: []u8, at: u64, left: u8, right: u64, either: bool, lin
     if either { p = projection(mut buf,p,2,right,line,col); }
     location(mut buf,p,line,col)
 }
+
+fn truth_signature(mut buf: []u8, at: u64) -> u64 {
+    let mut p = at;
+    p = word(mut buf,p,0);
+    p = name(mut buf,p,"main");
+    p = fill_bytes(mut buf,p,16,0);
+    p = byte(mut buf,p,1);
+    p = word(mut buf,p,0);
+    p = fill_bytes(mut buf,p,57,0);
+    p
+}
+
+fn truth_names(mut buf: []u8, at: u64) -> u64 {
+    let mut p = at;
+    p = name(mut buf,p,"condition");
+    p = name(mut buf,p,"yes");
+    p = name(mut buf,p,"writtenYes");
+    p = name(mut buf,p,"no");
+    p = name(mut buf,p,"writtenNo");
+    p
+}
