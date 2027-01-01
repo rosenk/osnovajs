@@ -55,4 +55,19 @@ console.log(xs.length);
 """, {"4": "4\n10\n1\n"})
 check("const xs=[];console.log(xs.shift());", None)
 check("const xs=[a];if(a>1)xs.push(1);console.log(xs.length);", None)
+check("""
+function pick(key) {
+  switch (key) {
+    case "one": return 1;
+    case "one": return 2;
+    case "": return 3;
+    default: return 4;
+  }
+}
+console.log(pick(process.argv[2]));
+console.log(pick("one"));
+console.log(pick(process.argv[3]));
+""", {"one": "1\n1\n4\n", "": "3\n1\n4\n", "other": "4\n1\n4\n"})
+check('function f(k){switch(k){case "a":return 1;}}console.log(f(process.argv[2]));', None)
+check('function f(k){switch(k){case "a":case "b":return 1;default:return 2;}}console.log(f(process.argv[2]));', None)
 print("Shared methods and sequence checks passed")

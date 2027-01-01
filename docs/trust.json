@@ -52,6 +52,7 @@
           "array_index: region here payload: at most 8 bytes (0.0078125 KiB)",
           "array_access: region here payload: at most 8 bytes (0.0078125 KiB)",
           "array_fill: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "scaled_counter: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower::comparison: region here payload: at most 8 bytes (0.0078125 KiB)",
           "truth_text: region here payload: at most 8 bytes (0.0078125 KiB)",
           "truth_start: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -72,7 +73,7 @@
           "io_call: region here payload: at most 8 bytes (0.0078125 KiB)",
           "io_output: region here payload: at most 8 bytes (0.0078125 KiB)",
           "io_record: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "lower_package: region here payload: at most 1179864 bytes (1152.2109375 KiB)",
+          "lower_package: region here payload: at most 1179872 bytes (1152.21875 KiB)",
           "number_binding: region here payload: at most 8 bytes (0.0078125 KiB)",
           "math_extreme: region here payload: at most 32 bytes (0.03125 KiB)",
           "lower_loop: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -83,7 +84,9 @@
           "lower_args: region here payload: at most 160 bytes (0.15625 KiB)",
           "lower: region here payload: at most 979064 bytes (956.1171875 KiB)",
           "lower: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "lower: region here payload: at most 16 bytes (0.015625 KiB)",
           "lower: region here payload: at most 32 bytes (0.03125 KiB)",
+          "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -98,6 +101,7 @@
           "array_body: region here payload: at most 8 bytes (0.0078125 KiB)",
           "nullable: region here payload: at most 8 bytes (0.0078125 KiB)",
           "read_body: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "text_case: region here payload: at most 8 bytes (0.0078125 KiB)",
           "has_break: region here payload: at most 8 bytes (0.0078125 KiB)",
           "typed_copy: region here payload: at most 8 bytes (0.0078125 KiB)",
           "joined_array: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -253,7 +257,7 @@
       {
         "title": "program",
         "lines": [
-          "version 205187b4020e8c6402b2f364a4699c11",
+          "version 57bd621ae5a39691b1bfd371a40311e3",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -268,7 +272,7 @@
         ]
       }
     ],
-    "version": "205187b4020e8c6402b2f364a4699c11",
+    "version": "57bd621ae5a39691b1bfd371a40311e3",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 7872,
@@ -425,6 +429,11 @@
         "bytes": 8
       },
       {
+        "function": "scaled_counter",
+        "region": "here",
+        "bytes": 8
+      },
+      {
         "function": "lower::comparison",
         "region": "here",
         "bytes": 8
@@ -527,7 +536,7 @@
       {
         "function": "lower_package",
         "region": "here",
-        "bytes": 1179864
+        "bytes": 1179872
       },
       {
         "function": "number_binding",
@@ -582,7 +591,17 @@
       {
         "function": "lower",
         "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "lower",
+        "region": "here",
         "bytes": 32
+      },
+      {
+        "function": "lower",
+        "region": "here",
+        "bytes": 8
       },
       {
         "function": "lower",
@@ -651,6 +670,11 @@
       },
       {
         "function": "read_body",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "text_case",
         "region": "here",
         "bytes": 8
       },

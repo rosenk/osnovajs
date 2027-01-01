@@ -334,3 +334,12 @@ fn js_parse(bytes: []u8, mode: u64) -> f64 / {HostIO} {
     if start < last and last <= bytes.len { return input_number(bytes[start..last]); }
     nan
 }
+
+// Literal strings use index zero. A missing command-line argument
+// represents undefined, which never matches a string case.
+fn js_matches(index: u64, text: []u8, label: []u8) -> bool / {HostIO, HostWait} {
+    if index == 0 { return equal(text,label); }
+    let mut buffer = [256]0u8;
+    if arg(index -% 1,mut buffer) is Some(value) { return equal(value,label); }
+    false
+}

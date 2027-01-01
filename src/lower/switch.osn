@@ -1,0 +1,32 @@
+use numbers { byte, peek }
+use syntax { subtree }
+use osnc { integer_atom }
+
+// Pure case values may be loaded before the selection. Only numeric
+// literals and reads from known records qualify. Require one return
+// per arm and a final default so no fallthrough path is lost.
+fn returned_value(tree: []u8, root: u64, types: []u8) -> bool
+where types.len == 4096 {
+    if root < 2 or root >= 4096 or peek(tree,(root - 1) * 16) != 25u8 or types[root - 2] != 1u8 { return false; }
+    let value = root - 2;
+    let first = subtree(tree,value);
+    if first != subtree(tree,root - 1) { return false; }
+    if peek(tree,value * 16) == 9u8 { return true; }
+    first < value and first + 2 == value and types[first] == 7u8 and peek(tree,first * 16) == 2u8 and
+        peek(tree,value * 16) == 21u8
+}
+
+fn text_case(mut buf: []u8, at: u64, helper: u64, index: u64, text: u64, label: u64, test: u64,
+    result: u64, yes: u64, no: u64, file: u64, row: u64, col: u64) -> u64 {
+    let mut p = io_var(mut buf,at,1,test);
+    p = io_call(mut buf,p,helper,3);
+    p = integer_atom(mut buf,p,index,64);
+    p = io_var(mut buf,p,0,text);
+    p = io_var(mut buf,p,0,label);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_var(mut buf,p,1,result);
+    p = byte(mut buf,p,2);
+    p = io_var(mut buf,p,0,test);
+    p = io_ref(mut buf,p,yes,file,row,col);
+    io_ref(mut buf,p,no,file,row,col)
+}

@@ -109,6 +109,7 @@ fn main() {
     assert!(count_at < begin && vars_at > begin + key.len() && vars_at < end);
     slots.extend([count, count_at as u64, (vars_at - begin - key.len()) as u64]);
     slots.push(p.fns.iter().position(|f| f.name == "js_parse").unwrap() as u64);
+    slots.push(p.fns.iter().position(|f| f.name == "js_matches").unwrap() as u64);
     slots.extend(patches);
     let mut out: Vec<_> = slots.into_iter().flat_map(u64::to_le_bytes).collect();
     out.extend(&data[..begin]);

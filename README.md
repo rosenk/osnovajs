@@ -62,11 +62,12 @@ fields of plain object literals. Aliases share updates. Numeric assignments
 support `+=`, `-=`, `*=` and `/=` as standalone statements.
 
 Programs with command-line input can allocate dense numeric array literals
-and zero-filled `Float32Array` instances with a literal length up to 65536.
+and `Float32Array` instances from a numeric literal array or a literal length up to 65536.
 They support `.length`, indexed reads and standalone indexed assignments.
 A binary32 store rounds before the next read. Zero-based counted loops
 can index these arrays with their counter, including a positive literal
-stride. Core checks array bounds at the original JavaScript access.
+stride. Nested counters support row-major indexing with a positive integer
+literal width (`i * width + j`). Core checks array bounds at the original JavaScript access.
 `Float32Array.fill(value)` rounds once and fills the whole array.
 Straight-line lists support single-element `push`, `pop`, `shift`, literal
 indices and iteration over records. Membership must be known during
@@ -74,6 +75,9 @@ translation. Element values can depend on input. Empty removals and
 conditional changes to membership are rejected.
 Run `python3 tests/runtime_arrays.py` and `python3 tests/runtime_sequences.py`
 for the supported and rejected cases.
+
+Functions may end in a string `switch` with literal cases, one numeric literal
+or numeric record field returned per arm, and a final default.
 
 Runtime control flow supports blocks, `if` with optional `else`, `while`
 and `for` with a postfix increment or a positive integer literal step (`i += 3`). Numeric and boolean mutable bindings

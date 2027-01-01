@@ -7,6 +7,9 @@ with tempfile.TemporaryDirectory(dir="target") as tmp:
     root = Path(tmp)
     src, packet, exe = root / "array.js", root / "array.osnc", root / "array"
     for body, expected in [
+        ("const a=new Float32Array([x,2,3,4]);console.log(a[0]);", "0.10000000149011612\n"),
+        ("const a=[x,2,3,4];let s=0;for(let i=0;i<2;i++){for(let j=0;j<2;j++)s+=a[i*2+j];}console.log(s);", "9.1\n"),
+        ("const a=[x,2,3];for(let i=0;i<2;i++){for(let j=0;j<2;j++)a[i*2+j]=x;}console.log(a[0]);", None),
         ("const a=[x,x+1,3];const before=a[1];a[1]=x*2;console.log(before);console.log(a[1]);console.log(a.length);", "1.1\n0.2\n3\n"),
         ("const a=new Float32Array(2);a[1]=x;console.log(a[0]);console.log(a[1]);console.log(a.length);", "0\n0.10000000149011612\n2\n"),
         ("const a=new Float32Array(7);for(let i=0;i<7;i++)a[i]=i+x;let s=0;for(let i=0;i<7;i+=3)s+=a[i];console.log(s);", "9.299999810755253\n"),
