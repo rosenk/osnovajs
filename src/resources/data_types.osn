@@ -1,0 +1,196 @@
+use analysis { doc_start }
+use numbers { peek }
+use syntax { node_start, spelling }
+use std/host { HostIO, pause }
+
+// Types of values that a caller gives to an exported function. All
+// memory of the caller has the same two region parameters.
+const TEXTUAL:u64 = 101;
+const NUMBER_LIST:u64 = 102;
+// An integer that Core keeps as an unsigned word: a length or a counter.
+const WHOLE:u64 = 103;
+// The result of `find` holds the array and the position of the element.
+// A position equal to the length means that nothing was found.
+const FOUND_NUMBER:u64 = 104;
+const ROW_LIST:u64 = 200;
+const ROW:u64 = 300;
+const FOUND_ROW:u64 = 400;
+const RECORD_WORDS:u64 = 32;
+
+fn is_row_list(t: u64) -> bool { t >= ROW_LIST and t < ROW }
+fn is_row(t: u64) -> bool { t >= ROW and t < FOUND_ROW }
+fn is_found_row(t: u64) -> bool { t >= FOUND_ROW and t < 500 }
+fn is_list(t: u64) -> bool { t == FLOATS or t == NUMBER_LIST or is_row_list(t) }
+fn is_simple(t: u64) -> bool { t == NUMBER or t == BOOLEAN or t == TEXTUAL }
+
+fn skip_blanks(s: []u8, a: u64, b: u64) -> u64 {
+    let mut p = a;
+    for j in 0..256 { if p < b and (peek(s,p) <= 32u8 or peek(s,p) == '*') { p = p +% 1; } }
+    p
+}
+
+fn word_end(s: []u8, a: u64, b: u64) -> u64 {
+    let mut p = a;
+    for j in 0..64 {
+        let c = peek(s,p);
+        let letter = c >= 'a' and c <= 'z' or c >= 'A' and c <= 'Z' or c >= '0' and c <= '9' or c == '_' or c == '$';
+        if p == a +% j and p < b and letter { p = p +% 1; }
+    }
+    p
+}
+
+fn simple_type(word: []u8) -> u64 {
+    if same(word,"number") { return NUMBER; }
+    if same(word,"boolean") { return BOOLEAN; }
+    if same(word,"string") { return TEXTUAL; }
+    if same(word,"Float32Array") { return FLOATS; }
+    0
+}
+
+// A record has its number of fields, its place in the source and whether
+// it holds a text. Each field has the place and size of its name and its type.
+fn record_type(s: []u8, mut g: []u64, a: u64, b: u64) -> u64 / {HostIO} {
+    let k = grow(mut g,RECORDS);
+    if k >= 24 { return 0; }
+    let entry = RECORD +% k *% RECORD_WORDS;
+    for j in 0..RECORD_WORDS { put(mut g,entry +% j,0); }
+    put(mut g,entry +% 1,a);
+    let mut p = skip_blanks(s,a +% 1,b);
+    for f in 0..10 {
+        pause();
+        if peek(s,p) == '}' and f > 0 {
+            if peek(s,p +% 1) != '[' or peek(s,p +% 2) != ']' or skip_blanks(s,p +% 3,b) != b { return 0; }
+            return ROW_LIST +% k;
+        }
+        if f == 9 { return 0; }
+        let end = word_end(s,p,b);
+        let colon = skip_blanks(s,end,b);
+        let start = skip_blanks(s,colon +% 1,b);
+        let close = word_end(s,start,b);
+        let t = simple_type(part(s,start,close -% start));
+        if end == p or peek(s,colon) != ':' or not is_simple(t) { return 0; }
+        put(mut g,entry +% 4 +% f *% 3,p);
+        put(mut g,entry +% 5 +% f *% 3,end -% p);
+        put(mut g,entry +% 6 +% f *% 3,t);
+        put(mut g,entry,f +% 1);
+        if t == TEXTUAL { put(mut g,entry +% 2,1); }
+        p = skip_blanks(s,close,b);
+        if peek(s,p) == ',' or peek(s,p) == ';' { p = skip_blanks(s,p +% 1,b); } else if peek(s,p) != '}' { return 0; }
+    }
+    0
+}
+
+fn documented_data(s: []u8, mut g: []u64, a: u64, b: u64) -> u64 / {HostIO} {
+    let start = skip_blanks(s,a,b);
+    if peek(s,start) == '{' { return record_type(s,mut g,start,b); }
+    let end = word_end(s,start,b);
+    let t = simple_type(part(s,start,end -% start));
+    let rest = skip_blanks(s,end,b);
+    if rest == b { return t; }
+    if t == NUMBER and peek(s,rest) == '[' and peek(s,rest +% 1) == ']' and skip_blanks(s,rest +% 2,b) == b { return NUMBER_LIST; }
+    0
+}
+
+// Read `@param {TYPE} name`, where TYPE can have braces of its own.
+fn data_parameter(s: []u8, tree: []u8, mut g: []u64, declaration: u64, name: u64) -> u64 / {HostIO} {
+    let end = node_start(tree,declaration);
+    let first = doc_start(s,end);
+    let key = spelling(s,tree,name);
+    let mut answer = 0;
+    if first == 0 { return 0; }
+    for p in first..end {
+        pause();
+        if same(part(s,p,8),"@param {") {
+            let mut close = p +% 7;
+            let mut depth = 0;
+            for j in 0..512 {
+                pause();
+                let q = p +% 7 +% j;
+                if close == q and q < end {
+                    if peek(s,q) == '{' { depth = depth +% 1; }
+                    if peek(s,q) == '}' { depth = depth -% 1; }
+                    if depth != 0 { close = q +% 1; }
+                }
+            }
+            let start = skip_blanks(s,close +% 1,end);
+            if same(key,part(s,start,word_end(s,start,end) -% start)) {
+                if answer != 0 { return 0; }
+                answer = documented_data(s,mut g,p +% 8,close);
+                if answer == 0 { return 0; }
+            }
+        }
+    }
+    answer
+}
+
+// Return the field of a record type with this name, or 9.
+fn record_field_named(s: []u8, g: []u64, k: u64, key: []u8) -> u64 {
+    let entry = RECORD +% k *% RECORD_WORDS;
+    for f in 0..9 { if f < at(g,entry) and same(key,part(s,at(g,entry +% 4 +% f *% 3),at(g,entry +% 5 +% f *% 3))) { return f; } }
+    9
+}
+
+fn emit_two_regions(mut buf: []u8, mut g: []u64) -> unit {
+    emit_word(mut buf,mut g,2);
+    emit_name(mut buf,mut g,"r1");
+    emit(mut buf,mut g,1);
+    emit_name(mut buf,mut g,"r2");
+    emit(mut buf,mut g,1);
+}
+
+fn emit_memory(mut buf: []u8, mut g: []u64) -> unit {
+    for level in 0..2 {
+        emit(mut buf,mut g,7);
+        emit(mut buf,mut g,if level == 0 { 3 } else { 2 });
+        emit(mut buf,mut g,3);
+        emit_word(mut buf,mut g,level);
+    }
+}
+
+fn emit_record_type(mut buf: []u8, mut g: []u64, k: u64) -> unit {
+    emit(mut buf,mut g,8);
+    emit_word(mut buf,mut g,k);
+    let textual = at(g,RECORD +% k *% RECORD_WORDS +% 2) != 0;
+    emit_word(mut buf,mut g,if textual { 2 } else { 0 });
+    if textual { for j in 0..2 { emit(mut buf,mut g,1); emit(mut buf,mut g,3); emit_word(mut buf,mut g,j); } }
+}
+
+fn emit_data_type(mut buf: []u8, mut g: []u64, t: u64) -> unit {
+    if t == BOOLEAN { emit(mut buf,mut g,1); return; }
+    if t != NUMBER { emit_memory(mut buf,mut g); }
+    if t == TEXTUAL { emit_integer_type(mut buf,mut g,8,0); }
+    else if is_row_list(t) { emit_record_type(mut buf,mut g,t -% ROW_LIST); }
+    else { emit(mut buf,mut g,3); emit(mut buf,mut g,if t == FLOATS { 0 } else { 1 }); }
+}
+
+fn emit_record_types(mut buf: []u8, mut g: []u64) -> unit / {HostIO} {
+    let count = at(g,RECORDS);
+    emit_word(mut buf,mut g,count);
+    for k in 0..24 {
+        pause();
+        if k < count {
+            pause();
+            let entry = RECORD +% k *% RECORD_WORDS;
+            let fields = at(g,entry);
+            emit(mut buf,mut g,0);
+            emit_enum_name("",mut buf,mut g,k);
+            if at(g,entry +% 2) != 0 { emit_two_regions(mut buf,mut g); } else { emit_word(mut buf,mut g,0); }
+            // Values of this type can be copied and discarded.
+            emit(mut buf,mut g,15);
+            emit(mut buf,mut g,0);
+            emit_word(mut buf,mut g,1);
+            emit_enum_name("",mut buf,mut g,k);
+            emit_word(mut buf,mut g,fields);
+            for f in 0..9 { if f < fields { emit_data_type(mut buf,mut g,at(g,entry +% 6 +% f *% 3)); } }
+            emit_word(mut buf,mut g,fields);
+            for f in 0..9 {
+                if f < fields {
+                    let v = variable(mut g,at(g,entry +% 4 +% f *% 3),at(g,entry +% 5 +% f *% 3),0,0);
+                    emit_int(mut buf,mut g,v);
+                }
+            }
+            emit_word(mut buf,mut g,0);
+            emit_place(mut buf,mut g,at(g,entry +% 1));
+        }
+    }
+}

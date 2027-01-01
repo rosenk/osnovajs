@@ -7,7 +7,7 @@ use lower { emit_record, export_package, export_text_key, lower_package, missing
 use numbers { peek, raw }
 use osnc { exception_package, package_bytes, text_package }
 use syntax { node_start, nodes, spelling, subtree }
-use resources { resource_library }
+use resources { data_library, environment_program, resource_library }
 use std/env { arg }
 use std/fail { Fail, fail }
 use std/fs { read_all, write_all }
@@ -77,6 +77,15 @@ where src.len <= 4096 {
             let used = text_package(mut packet,file,text[0..len],line,col);
             if used < packet.len { return write_all(output,packet[0..used]); }
         }
+        pause();
+        let shared = data_library(mut program,file,src,tree);
+        pause();
+        if shared >= program.len { return reject(file,"",0,"[capacity]: packageBytes capacity exceeded"); }
+        if shared > 0 { return write_all(output,program[0..shared]); }
+        let closed = environment_program(mut program,file,src,tree);
+        pause();
+        if closed >= program.len { return reject(file,"",0,"[capacity]: packageBytes capacity exceeded"); }
+        if closed > 0 { return write_all(output,program[0..closed]); }
     }
     if n < 6 or n > 4096 or route == 0 {
         let get_at = unchecked_map_read(src,tree);

@@ -7,6 +7,18 @@ import subprocess
 import tempfile
 
 ROOT = Path("tests/conformance")
+CONTRACTS = Path("contracts")
+
+# The fixture policy is independent of the contracts compiled into the
+# frontend. Broadening a contract and its implementation together must
+# still fail the test.
+EXPECTED_HOST = {
+    "output": {"write"},
+    "clock": {"wall_clock"},
+    "random": {"clock"},
+    "timers": {"close", "new_poll", "wait"},
+}
+
 
 
 def invoke(*args):
@@ -15,6 +27,25 @@ def invoke(*args):
 
 def takes_args(lines):
     return any("args" in line[7:].split() for line in lines if line.startswith("// env:"))
+
+
+def host_calls(rights):
+    """Expand the rights of a fixture into the calls of the system.
+
+    A right names a contract. Its `host` line lists the calls that Osnova
+    reports for the services of this contract.
+    """
+    calls = set()
+    for right in rights:
+        contract = CONTRACTS / f"{right}.txt"
+        lines = contract.read_text().splitlines() if contract.is_file() else []
+        host = [line.split()[1:] for line in lines if line.startswith("host ")]
+        if right == "output" and not host:
+            host = [["write"]]
+        if len(host) != 1 or set(host[0]) != EXPECTED_HOST.get(right):
+            raise ValueError(f"{contract}: unexpected host operations {host}")
+        calls.update(host[0])
+    return calls
 
 
 def check(path, work, lines, expectation):
@@ -66,8 +97,7 @@ def check(path, work, lines, expectation):
         if trust.returncode:
             return "failed", "trust rejected"
         cert = json.loads(trust.stdout)[0]
-        actual = {"output" if op == "write" else op for op in cert["outside"]}
-        if actual != set(rights) or cert["rights"]:
+        if set(cert["outside"]) != host_calls(rights) or cert["rights"]:
             return "failed", "unexpected rights"
     if kind == "run":
         want = "".join(s[11:] + "\n" for s in lines if s.startswith("// stdout: ")).encode()

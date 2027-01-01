@@ -1,0 +1,112 @@
+use numbers { peek }
+use std/host { HostIO, pause }
+
+// A contract of the system gives one right to a program. Each `op` line
+// has the JavaScript name, the kind of its result and the service that
+// answers it. The `host` line lists the system calls of these services.
+fn clock_contract() -> []u8 { embed("contracts/clock.txt") }
+fn random_contract() -> []u8 { embed("contracts/random.txt") }
+fn timers_contract() -> []u8 { embed("contracts/timers.txt") }
+
+fn service(word: []u8) -> u64 {
+    if same(word,"milliseconds") { return NOW; }
+    if same(word,"uniform") { return RANDOM; }
+    if same(word,"schedule") { return SCHEDULE; }
+    if same(word,"cancel") { return CANCEL; }
+    0
+}
+
+// Return the service behind a dotted name, or zero.
+fn contract_service(text: []u8, key: []u8) -> u64 / {HostIO} {
+    let mut begin = 0;
+    let mut column = 0;
+    let mut operation = false;
+    let mut named = false;
+    let mut found = 0;
+    for i in 0..text.len {
+        pause();
+        if text[i] <= 32u8 {
+            if i > begin {
+                let word = part(text,begin,i - begin);
+                if column == 0 { operation = same(word,"op"); named = false; }
+                if column == 1 { named = operation and same(word,key); }
+                if column == 3 and named { found = service(word); }
+                column = column +% 1;
+            }
+            begin = i + 1;
+            if text[i] == 10u8 { column = 0; }
+        }
+    }
+    found
+}
+
+fn environment_service(key: []u8) -> u64 / {HostIO} {
+    let first = contract_service(clock_contract(),key);
+    if first != 0 { return first; }
+    let second = contract_service(random_contract(),key);
+    if second != 0 { return second; }
+    contract_service(timers_contract(),key)
+}
+
+// Names of the language itself. They need no contract.
+fn language_service(key: []u8) -> u64 {
+    if same(key,"console.log") { return LOG; }
+    if same(key,"Math.floor") { return FLOOR; }
+    if same(key,"Math.ceil") { return CEIL; }
+    if same(key,"Math.trunc") { return TRUNC; }
+    if same(key,"Math.round") { return ROUND; }
+    if same(key,"Math.abs") { return ABS; }
+    if same(key,"Math.sqrt") { return SQRT; }
+    if same(key,"Math.min") { return LEAST; }
+    if same(key,"Math.max") { return MOST; }
+    if same(key,"String") { return TEXT_OF; }
+    if same(key,"Boolean") { return TRUTH_OF; }
+    if same(key,"Map") { return MAP_TYPE; }
+    if same(key,"Set") { return SET_TYPE; }
+    if same(key,"Error") or same(key,"TypeError") or same(key,"RangeError") { return ERROR_TYPE; }
+    0
+}
+
+fn method_service(kind: u64, key: []u8) -> u64 {
+    if kind == ARRAY {
+        if same(key,"push") { return PUSH; }
+        if same(key,"pop") { return POP_LAST; }
+        if same(key,"join") { return JOIN; }
+        if same(key,"includes") { return INCLUDES; }
+        if same(key,"indexOf") { return INDEX_OF; }
+        if same(key,"find") { return FIND; }
+        if same(key,"findIndex") { return FIND_INDEX; }
+        if same(key,"filter") { return FILTER; }
+        if same(key,"map") { return MAP_EACH; }
+        if same(key,"forEach") { return FOR_EACH; }
+        if same(key,"some") { return SOME; }
+        if same(key,"every") { return EVERY; }
+    }
+    if kind == MAP {
+        if same(key,"get") { return MAP_GET; }
+        if same(key,"set") { return MAP_PUT; }
+    }
+    if kind == SET and same(key,"add") { return SET_ADD; }
+    if kind == MAP or kind == SET {
+        if same(key,"has") { return KEYED_HAS; }
+        if same(key,"delete") { return KEYED_DELETE; }
+    }
+    0
+}
+
+// Count the semicolons between two places. Comments do not count.
+fn semicolons(s: []u8, a: u64, b: u64) -> u64 / {HostIO} {
+    let mut count = 0;
+    let mut comment = 0u8;
+    for p in a..b {
+        pause();
+        let c = peek(s,p);
+        let d = peek(s,p +% 1);
+        if comment == 1u8 { if c == 10u8 { comment = 0u8; } }
+        else if comment == 2u8 { if c == '*' and d == '/' { comment = 0u8; } }
+        else if c == '/' and d == '/' { comment = 1u8; }
+        else if c == '/' and d == '*' { comment = 2u8; }
+        else if c == ';' { count = count +% 1; }
+    }
+    count
+}

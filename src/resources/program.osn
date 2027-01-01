@@ -1,0 +1,399 @@
+use diagnostics { CompileError, linked, reject }
+use numbers { raw }
+use syntax { node_start }
+use std/fail { Fail }
+use std/host { HostIO, pause }
+
+// A closed program runs during the translation. Only the operations of
+// the system stay in the package. `main` performs them as effects, and
+// the entry function answers each effect with calls of the system.
+
+fn reason_text(reason: u64) -> []u8 {
+    if reason == CAPACITY { return "[capacity]: the program needs too much memory during the translation"; }
+    if reason == ABSENT { return "[unsupported]: this value can be undefined"; }
+    if reason == LATE { return "[unsupported]: this operation needs a value that is known only at run time"; }
+    if reason == PRINTED { return "[unsupported]: text of an object"; }
+    if reason == MISSING { return "[unsupported]: this value does not have this property"; }
+    if reason == OUTSIDE { return "[unsupported]: this index is outside the array"; }
+    if reason == ENDLESS { return "[capacity]: this program runs too long during the translation"; }
+    if reason == FRACTION { return "[unsupported]: remainder or bits of this number"; }
+    "[unsupported]: this operation does not accept this kind of value"
+}
+
+fn effect_name(id: u64) -> []u8 {
+    if id == CONSOLE { "Console" } else if id == CLOCK { "Clock" } else if id == CHANCE { "Random" } else if id == TIMING { "Timers" }
+    else if id == FAULTS { "TypeError" } else if id == FAULTS +% 1 { "ReferenceError" } else { "Error" }
+}
+
+fn emit_integer_type(mut buf: []u8, mut g: []u64, bits: u8, signed: u8) -> unit {
+    emit(mut buf,mut g,2);
+    emit(mut buf,mut g,bits);
+    emit(mut buf,mut g,signed);
+}
+
+fn unnamed(mut buf: []u8, mut g: []u64, mut m: []u64) -> u64 {
+    let id = grow(mut m,NAMES);
+    emit_int(mut buf,mut g,id);
+    id
+}
+
+fn emit_requests(mut buf: []u8, mut g: []u64, mut m: []u64) -> unit / {HostIO} {
+    emit_word(mut buf,mut g,FAULTS +% 3);
+    for id in 0..FAULTS + 3 {
+        pause();
+        emit_name(mut buf,mut g,effect_name(id));
+        emit_word(mut buf,mut g,0);
+        emit(mut buf,mut g,if id < FAULTS { 1 } else { 0 });
+        emit_word(mut buf,mut g,1);
+        emit_name(mut buf,mut g,if id == CONSOLE { "write" } else if id == CLOCK { "now" } else if id == CHANCE { "random" } else if id == TIMING { "wait" } else { "throw" });
+        emit_regions(mut buf,mut g,if id == CONSOLE { 2 } else { 0 });
+        let takes = id == CONSOLE or id == TIMING;
+        emit_word(mut buf,mut g,if takes { 1 } else { 0 });
+        if id == CONSOLE {
+            for level in 0..2 {
+                emit(mut buf,mut g,7);
+                emit(mut buf,mut g,if level == 0 { 3 } else { 2 });
+                emit(mut buf,mut g,3);
+                emit_word(mut buf,mut g,level);
+            }
+            emit_integer_type(mut buf,mut g,8,0);
+        }
+        if id == TIMING { emit_integer_type(mut buf,mut g,32,0); }
+        emit_word(mut buf,mut g,if takes { 1 } else { 0 });
+        if takes { unnamed(mut buf,mut g,mut m); }
+        if id == CLOCK or id == CHANCE { emit(mut buf,mut g,3); emit(mut buf,mut g,1); } else { emit(mut buf,mut g,0); }
+        emit_zeros(mut buf,mut g,17);
+        emit_place(mut buf,mut g,0);
+    }
+}
+
+// The effects below `limit` that the program uses.
+fn emit_row(mut buf: []u8, mut g: []u64, used: u64, limit: u64) -> unit {
+    let mut count = 0;
+    for id in 0..FAULTS { if id < limit and used >> id & 1 == 1 { count = count +% 1; } }
+    emit_word(mut buf,mut g,count);
+    for id in 0..FAULTS { if id < limit and used >> id & 1 == 1 { emit_word(mut buf,mut g,id); emit_word(mut buf,mut g,0); } }
+}
+
+fn emit_signature(mut buf: []u8, mut g: []u64, name: []u8, used: u64) -> unit {
+    emit_word(mut buf,mut g,0);
+    emit_name(mut buf,mut g,name);
+    emit_zeros(mut buf,mut g,17);
+    emit_row(mut buf,mut g,used,FAULTS);
+    emit_zeros(mut buf,mut g,67);
+}
+
+fn emit_host(mut buf: []u8, mut g: []u64, name: []u8, count: u64) -> unit {
+    emit(mut buf,mut g,27);
+    emit_name(mut buf,mut g,name);
+    emit_word(mut buf,mut g,count);
+}
+
+fn bind(mut buf: []u8, mut g: []u64, mut m: []u64) -> u64 { open_binding(mut buf,mut g,mut m,at(m,NAMES),0); grow(mut m,NAMES) }
+
+fn host_value(tree: []u8, mut buf: []u8, mut g: []u64, mut m: []u64, name: []u8) -> u64 {
+    let id = bind(mut buf,mut g,mut m);
+    emit_host(mut buf,mut g,name,0);
+    emit_span(tree,mut buf,mut g,0);
+    id
+}
+
+// A binding for an operation with a variable and a number.
+fn mix(tree: []u8, mut buf: []u8, mut g: []u64, mut m: []u64, code: u8, x: u64, y: u64, named: bool) -> u64 {
+    let id = bind(mut buf,mut g,mut m);
+    emit(mut buf,mut g,3);
+    emit(mut buf,mut g,code);
+    emit_atom(mut buf,mut g,1,x);
+    if named { emit_atom(mut buf,mut g,1,y); } else { emit_integer(mut buf,mut g,y,64,0); }
+    emit_span(tree,mut buf,mut g,0);
+    id
+}
+
+fn to_number(tree: []u8, mut buf: []u8, mut g: []u64, mut m: []u64, x: u64) -> u64 {
+    let id = bind(mut buf,mut g,mut m);
+    emit(mut buf,mut g,5);
+    emit(mut buf,mut g,0);
+    emit(mut buf,mut g,1);
+    emit_atom(mut buf,mut g,1,x);
+    emit_span(tree,mut buf,mut g,0);
+    id
+}
+
+// The low bits of a signed word.
+fn to_word(tree: []u8, mut buf: []u8, mut g: []u64, mut m: []u64, x: u64, bits: u8) -> u64 {
+    let id = bind(mut buf,mut g,mut m);
+    emit(mut buf,mut g,4);
+    emit_atom(mut buf,mut g,1,x);
+    emit(mut buf,mut g,bits);
+    emit(mut buf,mut g,0);
+    emit(mut buf,mut g,1);
+    emit_span(tree,mut buf,mut g,0);
+    id
+}
+
+fn resume(tree: []u8, mut buf: []u8, mut g: []u64, k: u64, tag: u64, x: u64, state: u64) -> unit {
+    emit(mut buf,mut g,33);
+    emit_atom(mut buf,mut g,1,k);
+    emit_word(mut buf,mut g,if state != 0 { 2 } else { 1 });
+    emit_atom(mut buf,mut g,tag,x);
+    if state != 0 { emit_atom(mut buf,mut g,1,state); }
+    emit_span(tree,mut buf,mut g,0);
+}
+
+// Wait with an empty poll. An interrupted wait starts again, because a
+// timer can be late and cannot be early.
+fn answer_wait(tree: []u8, mut buf: []u8, mut g: []u64, mut m: []u64, delay: u64) -> unit / {HostIO} {
+    let poll = host_value(tree,mut buf,mut g,mut m,"new_poll");
+    let ready = bind(mut buf,mut g,mut m);
+    emit(mut buf,mut g,3);
+    emit(mut buf,mut g,16);
+    emit_integer(mut buf,mut g,0,64,1);
+    emit_atom(mut buf,mut g,1,poll);
+    emit_span(tree,mut buf,mut g,0);
+    let done = bind(mut buf,mut g,mut m);
+    emit(mut buf,mut g,2);
+    emit_atom(mut buf,mut g,1,ready);
+    let mark = at(m,LETS);
+    emit(mut buf,mut g,9);
+    let area = unnamed(mut buf,mut g,mut m);
+    emit(mut buf,mut g,0);
+    let file = to_word(tree,mut buf,mut g,mut m,poll,32);
+    let bytes = bind(mut buf,mut g,mut m);
+    emit(mut buf,mut g,13);
+    emit(mut buf,mut g,0);
+    emit_int(mut buf,mut g,area);
+    emit_integer(mut buf,mut g,12,64,0);
+    emit_integer(mut buf,mut g,0,8,0);
+    emit_span(tree,mut buf,mut g,0);
+    let waited = bind(mut buf,mut g,mut m);
+    emit(mut buf,mut g,38);
+    unnamed(mut buf,mut g,mut m);
+    emit_integer(mut buf,mut g,0,64,0);
+    emit_integer(mut buf,mut g,64,64,0);
+    let answer = unnamed(mut buf,mut g,mut m);
+    emit_minus_one(mut buf,mut g);
+    unnamed(mut buf,mut g,mut m);
+    emit_zeros(mut buf,mut g,10);
+    let inside = at(m,LETS);
+    let early = bind(mut buf,mut g,mut m);
+    emit(mut buf,mut g,3);
+    emit(mut buf,mut g,15);
+    emit_atom(mut buf,mut g,1,answer);
+    emit_integer(mut buf,mut g,0,64,1);
+    emit_span(tree,mut buf,mut g,0);
+    emit(mut buf,mut g,2);
+    emit_atom(mut buf,mut g,1,early);
+    emit(mut buf,mut g,21);
+    emit_int(mut buf,mut g,bytes);
+    emit(mut buf,mut g,1);
+    let lent = unnamed(mut buf,mut g,mut m);
+    emit_host(mut buf,mut g,"wait",4);
+    emit_atom(mut buf,mut g,1,file);
+    emit_atom(mut buf,mut g,1,lent);
+    emit_integer(mut buf,mut g,12,64,0);
+    emit_atom(mut buf,mut g,1,delay);
+    emit_span(tree,mut buf,mut g,0);
+    emit_span(tree,mut buf,mut g,0);
+    emit_value(tree,mut buf,mut g,1,answer,0);
+    emit_span(tree,mut buf,mut g,0);
+    close_bindings(tree,mut buf,mut g,mut m,inside);
+    emit_span(tree,mut buf,mut g,0);
+    let closed = bind(mut buf,mut g,mut m);
+    emit_host(mut buf,mut g,"close",1);
+    emit_atom(mut buf,mut g,1,file);
+    emit_span(tree,mut buf,mut g,0);
+    emit_value(tree,mut buf,mut g,4,0,0);
+    close_bindings(tree,mut buf,mut g,mut m,mark);
+    emit_span(tree,mut buf,mut g,0);
+    emit_value(tree,mut buf,mut g,4,0,0);
+    emit_span(tree,mut buf,mut g,0);
+}
+
+fn emit_minus_one(mut buf: []u8, mut g: []u64) -> unit {
+    emit(mut buf,mut g,1);
+    emit_word(mut buf,mut g,18446744073709551615);
+    emit_word(mut buf,mut g,18446744073709551615);
+    emit(mut buf,mut g,64);
+    emit(mut buf,mut g,1);
+}
+
+// A read outside an array stays in the package with the real length and
+// position. Osnova rejects it with A4 at the location of the read.
+fn read_outside(tree: []u8, mut buf: []u8, mut g: []u64, mut m: []u64, node: u64) -> unit / {HostIO} {
+    emit(mut buf,mut g,9);
+    let area = unnamed(mut buf,mut g,mut m);
+    emit(mut buf,mut g,0);
+    let mark = at(m,LETS);
+    let list = grow(mut m,NAMES);
+    open_binding(mut buf,mut g,mut m,list,node);
+    emit(mut buf,mut g,13);
+    emit(mut buf,mut g,0);
+    emit_int(mut buf,mut g,area);
+    emit_integer(mut buf,mut g,at(m,LENGTH),64,0);
+    emit_atom(mut buf,mut g,2,0);
+    emit_span(tree,mut buf,mut g,node);
+    let item = grow(mut m,NAMES);
+    open_binding(mut buf,mut g,mut m,item,node);
+    emit(mut buf,mut g,16);
+    emit_int(mut buf,mut g,list);
+    emit_integer(mut buf,mut g,at(m,WANTED),64,0);
+    emit_span(tree,mut buf,mut g,node);
+    emit_value(tree,mut buf,mut g,4,0,node);
+    close_bindings(tree,mut buf,mut g,mut m,mark);
+    emit_span(tree,mut buf,mut g,node);
+}
+
+// The bits of the clock start the generator splitmix64. Its state is the
+// state of the handler.
+fn emit_handler(tree: []u8, mut buf: []u8, mut g: []u64, mut m: []u64, id: u64, seed: u64, rest: u64) -> unit / {HostIO} {
+    emit(mut buf,mut g,32);
+    emit_word(mut buf,mut g,id);
+    emit_zeros(mut buf,mut g,9);
+    emit_row(mut buf,mut g,rest,id);
+    emit_zeros(mut buf,mut g,49);
+    if id == CHANCE {
+        emit(mut buf,mut g,1);
+        emit_integer_type(mut buf,mut g,64,0);
+        emit_atom(mut buf,mut g,1,seed);
+        emit(mut buf,mut g,1);
+        let result = unnamed(mut buf,mut g,mut m);
+        emit(mut buf,mut g,1);
+        unnamed(mut buf,mut g,mut m);
+        emit_value(tree,mut buf,mut g,1,result,0);
+    } else { emit_zeros(mut buf,mut g,2); }
+    emit_word(mut buf,mut g,1);
+    emit_word(mut buf,mut g,0);
+    let takes = id == CONSOLE or id == TIMING;
+    emit_word(mut buf,mut g,if takes { 1 } else { 0 });
+    let argument = if takes { unnamed(mut buf,mut g,mut m) } else { 0 };
+    let k = unnamed(mut buf,mut g,mut m);
+    let state = if id == CHANCE { emit(mut buf,mut g,1); unnamed(mut buf,mut g,mut m) } else { emit(mut buf,mut g,0); 0 };
+    let mark = at(m,LETS);
+    if id == CONSOLE {
+        let size = bind(mut buf,mut g,mut m);
+        emit(mut buf,mut g,14);
+        emit_int(mut buf,mut g,argument);
+        emit_span(tree,mut buf,mut g,0);
+        bind(mut buf,mut g,mut m);
+        emit_host(mut buf,mut g,"write",3);
+        emit_integer(mut buf,mut g,1,32,0);
+        emit_atom(mut buf,mut g,1,argument);
+        emit_atom(mut buf,mut g,1,size);
+        emit_span(tree,mut buf,mut g,0);
+        resume(tree,mut buf,mut g,k,4,0,0);
+    } else if id == CLOCK {
+        let now = host_value(tree,mut buf,mut g,mut m,"wall_clock");
+        let value = to_number(tree,mut buf,mut g,mut m,now);
+        resume(tree,mut buf,mut g,k,1,value,0);
+    } else if id == CHANCE {
+        let next = mix(tree,mut buf,mut g,mut m,11,state,11400714819323198485,false);
+        let a = mix(tree,mut buf,mut g,mut m,9,next,30,false);
+        let b = mix(tree,mut buf,mut g,mut m,7,next,a,true);
+        let c = mix(tree,mut buf,mut g,mut m,13,b,13787848793156543929,false);
+        let d = mix(tree,mut buf,mut g,mut m,9,c,27,false);
+        let e = mix(tree,mut buf,mut g,mut m,7,c,d,true);
+        let f = mix(tree,mut buf,mut g,mut m,13,e,10723151780598845931,false);
+        let h = mix(tree,mut buf,mut g,mut m,9,f,31,false);
+        let i = mix(tree,mut buf,mut g,mut m,7,f,h,true);
+        let j = mix(tree,mut buf,mut g,mut m,9,i,11,false);
+        let whole_number = to_number(tree,mut buf,mut g,mut m,j);
+        let value = bind(mut buf,mut g,mut m);
+        emit(mut buf,mut g,3);
+        emit(mut buf,mut g,2);
+        emit_atom(mut buf,mut g,1,whole_number);
+        // 2^-53.
+        emit_atom(mut buf,mut g,2,4368491638549381120);
+        emit_span(tree,mut buf,mut g,0);
+        resume(tree,mut buf,mut g,k,1,value,next);
+    } else {
+        answer_wait(tree,mut buf,mut g,mut m,argument);
+        resume(tree,mut buf,mut g,k,4,0,0);
+    }
+    close_bindings(tree,mut buf,mut g,mut m,mark);
+    emit_span(tree,mut buf,mut g,0);
+    emit(mut buf,mut g,0);
+}
+
+// Handlers nest from the last effect to the first one.
+fn emit_start(tree: []u8, mut buf: []u8, mut g: []u64, mut m: []u64, used: u64) -> unit / {HostIO} {
+    emit_signature(mut buf,mut g,"(start)",0);
+    put(mut m,LETS,0);
+    let mut seed = 0;
+    if used >> CHANCE & 1 == 1 {
+        let now = host_value(tree,mut buf,mut g,mut m,"clock");
+        seed = to_word(tree,mut buf,mut g,mut m,now,64);
+    }
+    for id in 0..FAULTS { pause(); if used >> id & 1 == 1 { emit_handler(tree,mut buf,mut g,mut m,id,seed,used); pause(); } }
+    emit(mut buf,mut g,30);
+    emit_zeros(mut buf,mut g,24);
+    emit_span(tree,mut buf,mut g,0);
+    for id in 0..FAULTS { if used >> id & 1 == 1 { emit_span(tree,mut buf,mut g,0); } }
+    close_bindings(tree,mut buf,mut g,mut m,0);
+    emit_span(tree,mut buf,mut g,0);
+}
+
+// The row of `main` is known only after the evaluation, so its body
+// moves to its final place afterwards.
+const BODY:u64 = 4096;
+
+// Return the size of the package, or zero for another kind of module.
+pub fn environment_program(mut buf: []u8, file: []u8, s: []u8, tree: []u8) -> u64 / {HostIO, Fail[CompileError]}
+where s.len <= 4096, tree.len <= 65536 {
+    let n = tree.len / 16;
+    if n == 0 or n > 4096 or kind(tree,n -% 1) != 1u8 { return 0; }
+    let mut g = [FACTS]0;
+    pause();
+    let mut m = [MACHINE]0;
+    pause();
+    let mut pool = [524288]0u8;
+    pause();
+    let mut log = [65536]0u8;
+    pause();
+    outline_facts(s,tree,mut g);
+    resolve_names(s,tree,mut g);
+    if at(g,ERROR) != 0 { return 0; }
+    put(mut g,CHANGED,0);
+    function_slots(tree,mut g,mut m);
+    captures(tree,mut g,mut m);
+    gen_program(s,tree,mut g,mut m,mut pool);
+    if at(m,BAD) != 0 or at(m,STATE) != 0 { return 0; }
+    let literals = at(m,TOP);
+    put(mut m,LITERALS,literals);
+    locations(s,mut g);
+    pause();
+    put(mut g,POSITION,BODY);
+    let finished = evaluate(tree,mut buf,mut g,mut m,mut pool,mut log);
+    pause();
+    if not finished {
+        let place = node_start(tree,at(m,PLACE));
+        reject(file,s,if place <= s.len { place } else { 0 },reason_text(at(m,REASON)));
+        return 0;
+    }
+    emit_span(tree,mut buf,mut g,0);
+    let end = at(g,POSITION);
+    if end >= buf.len { return buf.len; }
+    let used = at(m,USED);
+    put(mut g,POSITION,raw(mut buf,0,"OSNC\x01\0\0\0DATA"));
+    emit_zeros(mut buf,mut g,16);
+    emit_requests(mut buf,mut g,mut m);
+    emit_word(mut buf,mut g,2);
+    emit_signature(mut buf,mut g,"main",used);
+    let start = at(g,POSITION);
+    if start > BODY { return buf.len; }
+    for j in 0..end -% BODY { pause(); let c = part(buf,BODY +% j,1); if c.len == 1 { let x = c[0]; emit(mut buf,mut g,x); } }
+    emit_start(tree,mut buf,mut g,mut m,used);
+    emit_word(mut buf,mut g,at(m,NAMES));
+    for v in 0..65536 { pause(); if v < at(m,NAMES) { emit_name(mut buf,mut g,"value"); } }
+    // The entry of the program is the first function and its wrapper the
+    // second one.
+    emit_word(mut buf,mut g,0);
+    emit(mut buf,mut g,1);
+    emit_word(mut buf,mut g,0);
+    emit_zeros(mut buf,mut g,18);
+    emit(mut buf,mut g,1);
+    emit_word(mut buf,mut g,1);
+    emit_zeros(mut buf,mut g,234);
+    emit_sources(file,s,mut buf,mut g);
+    emit_zeros(mut buf,mut g,16);
+    at(g,POSITION)
+}

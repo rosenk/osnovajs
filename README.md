@@ -83,6 +83,79 @@ Run `python3 tests/ownership.py` to check the rejections and to compare the
 recorded WebGL calls with the [calls from Node.js](tests/ownership.txt).
 Add `--node` to record the calls in Node.js again.
 
+## System services
+
+A program can use the clock, random numbers and timers. Each service has a
+contract in [contracts](contracts):
+
+| Contract | JavaScript | System calls |
+|---|---|---|
+| [clock.txt](contracts/clock.txt) | `Date.now` | `wall_clock` |
+| [random.txt](contracts/random.txt) | `Math.random` | `clock` |
+| [timers.txt](contracts/timers.txt) | `setTimeout`, `clearTimeout` | `new_poll`, `wait`, `close` |
+
+```sh
+target/osnovajs tests/conformance/12-environment/clock.mjs target/clock.osnc
+osnova build --forbid-busy -o target/clock target/clock.osnc
+osnova trust --json target/clock.osnc
+```
+
+`osnova trust` lists only the calls of the services that the program uses.
+A name without a contract, such as `window`, stops the translation.
+
+`Math.random` uses the generator splitmix64. Osnova has no system call for
+random bytes, so the monotonic clock gives the first state. Do not use these
+numbers for keys or passwords.
+
+A timer runs only after the rest of the program ends. Timers run in the
+order of their due times. Timers with the same due time run in the order of
+their `setTimeout` calls. A delay below 1 becomes 1, as in Node.js.
+
+## Closed programs
+
+A program without input runs during the translation, and its package contains
+only the output and the calls of the services. This translation supports
+functions, closures, records, arrays, `Map`, `Set`, `switch`, loops, optional
+chaining, `??`, `||`, `&&` and template literals. It does not support
+classes, `try`, `this`, `var` and destructuring.
+
+A value of a service is known only at run time. The package can calculate
+with such a number, compare it and choose a branch. It cannot print the
+number, use it as an index or put it in a text. Each choice copies the rest
+of the program, so a program can have at most 128 different paths.
+
+The translation stops after about 120 million steps. It does not add
+suspension points to the loops of the program. A program waits only
+in a call of a service.
+
+The compiler rejects a read of a missing property, and an operation on
+`undefined`. Osnova reports `A3` for an exception that the program reaches
+and `A4` for an index outside an array.
+
+## Shared data
+
+An exported function can read arrays and records of its caller. JSDoc gives
+the types of its parameters: `number`, `boolean`, `string`, `number[]`,
+`Float32Array` and arrays of records such as
+`{id: number, name: string}[]`.
+
+```sh
+target/osnovajs tests/conformance/09-missing-values/find-checked.mjs target/find.osnc
+osnova check target/find.osnc
+```
+
+The functions support `const` and `let`, assignment, arithmetic, `if`,
+conditional expressions, `for (let i = 0; i < xs.length; i++)`, `for`-`of`,
+`find`, `findIndex`, `some`, `every` and `hit?.field ?? other`. A loop over an
+array has a bound that follows its length, and it has no suspension points.
+
+Test the result of `find` before you read its fields. Without a test, the
+read can throw `TypeError`, and Osnova reports `A3` at the read. An index
+without a comparison gives `A4`.
+
+Run `python3 tests/environment.py` to check the services, closed programs and
+shared data. Add `--node` to compare the expected results with Node.js again.
+
 ## Command-line input
 
 Build once and pass different values to the executable on Linux or Windows.
@@ -691,6 +764,7 @@ osnova test src
 python3 tests/edges.py
 python3 tests/modules.py
 python3 tests/ownership.py
+python3 tests/environment.py
 python3 tests/folding.py
 python3 tests/diagnostics.py
 cargo build --locked --manifest-path tests/oxc/Cargo.toml --target-dir target
@@ -720,7 +794,7 @@ operator values or JavaScript semantics.
 On three.core.js the current tree matches 142369 of 142369 records with
 0 extras. A Linux x86-64 run took 0.19 seconds with 8860 KiB peak RSS.
 The [compiler trust report](docs/trust.json) gives a stack bound of
-11392 bytes, zero Grow and Busy, and finite per-region bounds.
+113696 bytes, zero Grow and Busy, and finite per-region bounds.
 RSS is a measurement on this input, not a proven total bound.
 
 ## Expression inventory

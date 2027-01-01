@@ -1,0 +1,132 @@
+use std/host { HostIO, pause }
+
+fn allocate(mut m: []u64, n: u64) -> u64 {
+    let p = at(m,HEAP);
+    if HEAP_AT +% p +% n > MACHINE { halt(mut m,2,CAPACITY,0); return 0; }
+    put(mut m,HEAP,p +% n);
+    p
+}
+
+fn cell(m: []u64, p: u64) -> u64 { at(m,HEAP_AT +% p) }
+fn set_cell(mut m: []u64, p: u64, x: u64) -> unit { put(mut m,HEAP_AT +% p,x); }
+
+fn push_value(mut m: []u64, t: u64, x: u64) -> unit {
+    let sp = at(m,SP);
+    if sp >= 65536 { halt(mut m,2,CAPACITY,0); return; }
+    put(mut m,STACK_AT +% sp *% 2,t);
+    put(mut m,STACK_AT +% sp *% 2 +% 1,x);
+    put(mut m,SP,sp +% 1);
+}
+
+fn drop_values(mut m: []u64, n: u64) -> unit { let sp = at(m,SP); put(mut m,SP,sp -% n); }
+
+// Kind and content of a value below the top of the stack.
+fn top_kind(m: []u64, k: u64) -> u64 { at(m,STACK_AT +% (at(m,SP) -% 1 -% k) *% 2) }
+fn top(m: []u64, k: u64) -> u64 { at(m,STACK_AT +% (at(m,SP) -% 1 -% k) *% 2 +% 1) }
+
+fn replace_top(mut m: []u64, n: u64, t: u64, x: u64) -> unit { drop_values(mut m,n); push_value(mut m,t,x); }
+
+// A list has its first and last entry and its size. An entry of a record
+// holds a name, a value and the next entry. An entry of a map or a set
+// holds a key, a value and the next entry.
+fn new_list(mut m: []u64) -> u64 {
+    let p = allocate(mut m,3);
+    for j in 0..3 { set_cell(mut m,p +% j,0); }
+    p
+}
+
+fn append(mut m: []u64, list: u64, t: u64, x: u64) -> u64 {
+    let e = allocate(mut m,6);
+    set_cell(mut m,e,t);
+    set_cell(mut m,e +% 1,x);
+    set_cell(mut m,e +% 4,0);
+    let last = cell(m,list +% 1);
+    if last == 0 { set_cell(mut m,list,e); } else { set_cell(mut m,last +% 4,e); }
+    set_cell(mut m,list +% 1,e);
+    set_cell(mut m,list +% 2,cell(m,list +% 2) +% 1);
+    e
+}
+
+fn find_entry(m: []u64, pool: []u8, list: u64, t: u64, x: u64) -> u64 / {HostIO} {
+    let mut e = cell(m,list);
+    for j in 0..65536 {
+        pause();
+        if e == 0 { return 0; }
+        if cell(m,e) == t and same_value(pool,t,x,t,cell(m,e +% 1),true) { return e; }
+        e = cell(m,e +% 4);
+    }
+    0
+}
+
+fn set_entry(mut m: []u64, pool: []u8, list: u64, kt: u64, kx: u64, t: u64, x: u64) -> unit / {HostIO} {
+    let found = find_entry(m,pool,list,kt,kx);
+    let e = if found != 0 { found } else { append(mut m,list,kt,kx) };
+    set_cell(mut m,e +% 2,t);
+    set_cell(mut m,e +% 3,x);
+}
+
+fn remove_entry(mut m: []u64, pool: []u8, list: u64, t: u64, x: u64) -> bool / {HostIO} {
+    let found = find_entry(m,pool,list,t,x);
+    if found == 0 { return false; }
+    let mut before = 0;
+    let mut e = cell(m,list);
+    for j in 0..65536 {
+        pause();
+        if e == found or e == 0 {
+            let next = cell(m,e +% 4);
+            if before == 0 { set_cell(mut m,list,next); } else { set_cell(mut m,before +% 4,next); }
+            if next == 0 { set_cell(mut m,list +% 1,before); }
+            set_cell(mut m,list +% 2,cell(m,list +% 2) -% 1);
+            return true;
+        }
+        before = e;
+        e = cell(m,e +% 4);
+    }
+    true
+}
+
+// An array has the place of its elements, its length and its capacity.
+fn new_array(mut m: []u64) -> u64 {
+    let p = allocate(mut m,3);
+    for j in 0..3 { set_cell(mut m,p +% j,0); }
+    p
+}
+
+fn element(m: []u64, array: u64, i: u64) -> u64 { cell(m,array) +% i *% 2 }
+
+fn push_element(mut m: []u64, array: u64, t: u64, x: u64) -> unit / {HostIO} {
+    let n = cell(m,array +% 1);
+    if n == cell(m,array +% 2) {
+        let wide = if n == 0 { 4 } else { n *% 2 };
+        let old = cell(m,array);
+        let fresh = allocate(mut m,wide *% 2);
+        for j in 0..n *% 2 { pause(); set_cell(mut m,fresh +% j,cell(m,old +% j)); }
+        set_cell(mut m,array,fresh);
+        set_cell(mut m,array +% 2,wide);
+    }
+    let p = element(m,array,n);
+    set_cell(mut m,p,t);
+    set_cell(mut m,p +% 1,x);
+    set_cell(mut m,array +% 1,n +% 1);
+}
+
+// Equality with `===`. Keys of a map use the same rule, but NaN equals NaN.
+fn same_value(pool: []u8, ta: u64, a: u64, tb: u64, b: u64, key: bool) -> bool / {HostIO} {
+    if ta != tb { return false; }
+    if ta == NUMERIC {
+        let x = f64::from_bits(a);
+        let y = f64::from_bits(b);
+        return x == y or key and x != x and y != y;
+    }
+    if ta == STRING { return same_text(pool,a,b); }
+    if ta == UNDEFINED or ta == NULL { return true; }
+    a == b
+}
+
+fn truthy(t: u64, x: u64) -> bool {
+    if t == UNDEFINED or t == NULL { return false; }
+    if t == TRUTH { return x != 0; }
+    if t == NUMERIC { let v = f64::from_bits(x); return v == v and v != 0.0; }
+    if t == STRING { return text_size(x) != 0; }
+    true
+}

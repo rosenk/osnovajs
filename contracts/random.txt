@@ -1,0 +1,3 @@
+right random
+op Math.random number uniform
+host clock

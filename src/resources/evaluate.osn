@@ -1,0 +1,444 @@
+use numbers { peek }
+use std/host { HostIO, pause }
+
+fn raise(mut m: []u64, which: u64, node: u64) -> unit {
+    if at(m,STATE) == 0 { put(mut m,RAISED,which); }
+    halt(mut m,3,CALLED,node);
+}
+const TYPE_ERROR:u64 = 0;
+const REFERENCE_ERROR:u64 = 1;
+const THROWN_ERROR:u64 = 2;
+const OUTSIDE_READ:u64 = 3;
+
+// Work between two suspension points.
+const BURST:u64 = 2048;
+
+// Run frequent instructions on known values. Stop at the first one that
+// needs more work and return the number of finished instructions.
+fn save(mut m: []u64, pc: u64, sp: u64, step: u64) -> u64 { put(mut m,PC,pc); put(mut m,SP,sp); step }
+
+fn quick(mut m: []u64) -> u64 {
+    let mut pc = at(m,PC);
+    let mut sp = at(m,SP);
+    let fp = at(m,FP);
+    for step in 0..BURST {
+        let e = CODE_AT +% pc *% 4;
+        let code = at(m,e);
+        let a = at(m,e +% 1);
+        let top = STACK_AT +% sp *% 2;
+        if sp >= 65000 { return save(mut m,pc,sp,step); }
+        let mut next = pc +% 1;
+        if code == LOAD {
+            let p = STACK_AT +% (fp +% a) *% 2;
+            let t = at(m,p);
+            if t == HOLE { return save(mut m,pc,sp,step); }
+            let x = at(m,p +% 1);
+            put(mut m,top,t);
+            put(mut m,top +% 1,x);
+            sp = sp +% 1;
+        } else if code == CONST {
+            let x = at(m,e +% 2);
+            put(mut m,top,a);
+            put(mut m,top +% 1,x);
+            sp = sp +% 1;
+        } else if code == BINARY {
+            if at(m,top -% 4) != NUMERIC or at(m,top -% 2) != NUMERIC or a > AT_LEAST or a == REMAINDER { return save(mut m,pc,sp,step); }
+            let x = f64::from_bits(at(m,top -% 3));
+            let y = f64::from_bits(at(m,top -% 1));
+            if a <= DIVIDE {
+                let r = if a == ADD { x + y } else if a == SUBTRACT { x - y } else if a == MULTIPLY { x * y } else { x / y };
+                put(mut m,top -% 3,r.bits());
+            } else {
+                let yes = if a == SAME { x == y } else if a == DIFFERENT { x != y } else { compares(a,x,y) };
+                put(mut m,top -% 4,TRUTH);
+                put(mut m,top -% 3,if yes { 1 } else { 0 });
+            }
+            sp = sp -% 1;
+        } else if code == ASSIGN or code == STORE {
+            let p = STACK_AT +% (fp +% a) *% 2;
+            if code == ASSIGN and at(m,p) == HOLE { return save(mut m,pc,sp,step); }
+            let t = at(m,top -% 2);
+            let x = at(m,top -% 1);
+            put(mut m,p,t);
+            put(mut m,p +% 1,x);
+            if code == STORE or at(m,e +% 2) == 1 { sp = sp -% 1; }
+        } else if code == DROP { sp = sp -% 1; }
+        else if code == JUMP { next = a; }
+        else if code == UNLESS or code == WHEN {
+            if at(m,top -% 2) != TRUTH { return save(mut m,pc,sp,step); }
+            if (at(m,top -% 1) != 0) == (code == WHEN) { next = a; }
+            sp = sp -% 1;
+        } else if code == CLEAR {
+            let p = STACK_AT +% (fp +% a) *% 2;
+            put(mut m,p,HOLE);
+        } else if code == LOAD_BOX {
+            let box = HEAP_AT +% at(m,STACK_AT +% (fp +% a) *% 2 +% 1);
+            let t = at(m,box);
+            if t == HOLE { return save(mut m,pc,sp,step); }
+            let x = at(m,box +% 1);
+            put(mut m,top,t);
+            put(mut m,top +% 1,x);
+            sp = sp +% 1;
+        } else if code == ASSIGN_BOX or code == STORE_BOX {
+            let box = HEAP_AT +% at(m,STACK_AT +% (fp +% a) *% 2 +% 1);
+            if code == ASSIGN_BOX and at(m,box) == HOLE { return save(mut m,pc,sp,step); }
+            let t = at(m,top -% 2);
+            let x = at(m,top -% 1);
+            put(mut m,box,t);
+            put(mut m,box +% 1,x);
+            if code == STORE_BOX or at(m,e +% 2) == 1 { sp = sp -% 1; }
+        } else { return save(mut m,pc,sp,step); }
+        pc = next;
+    }
+    save(mut m,pc,sp,BURST)
+}
+
+fn frame_place(m: []u64, slot: u64) -> u64 { STACK_AT +% (at(m,FP) +% slot) *% 2 }
+
+fn new_box(mut m: []u64, slot: u64, t: u64, x: u64) -> unit {
+    let box = allocate(mut m,2);
+    set_cell(mut m,box,t);
+    set_cell(mut m,box +% 1,x);
+    let p = frame_place(m,slot);
+    put(mut m,p,BOX);
+    put(mut m,p +% 1,box);
+}
+
+// The number of UTF-16 units of a text.
+fn text_length(pool: []u8, x: u64) -> u64 / {HostIO} {
+    let mut n = 0;
+    for j in 0..text_size(x) {
+        pause();
+        let c = peek(pool,text_start(x) +% j);
+        if c < 128u8 or c >= 192u8 { n = n +% 1; }
+        if c >= 240u8 { n = n +% 1; }
+    }
+    n
+}
+
+// Read a property. `call` asks for a method.
+fn read_field(mut m: []u64, pool: []u8, key: u64, call: bool, node: u64) -> unit / {HostIO} {
+    let t = top_kind(m,0);
+    let x = top(m,0);
+    let name = part(pool,text_start(key),text_size(key));
+    let keep = if call { 0 } else { 1 };
+    if t == UNDEFINED or t == NULL { raise(mut m,TYPE_ERROR,node); return; }
+    if t == LATE_NUMBER or t == LATE_TRUTH { halt(mut m,2,LATE,node); return; }
+    if t == OBJECT {
+        let e = find_entry(m,pool,x,STRING,key);
+        if e == 0 { halt(mut m,2,MISSING,node); return; }
+        let vt = cell(m,e +% 2);
+        let vx = cell(m,e +% 3);
+        replace_top(mut m,keep,vt,vx);
+        return;
+    }
+    if call {
+        let id = method_service(t,name);
+        if id == 0 { halt(mut m,2,MISSING,node); return; }
+        push_value(mut m,NATIVE,id);
+        return;
+    }
+    if t == ARRAY and same(name,"length") { let n = cell(m,x +% 1); replace_top(mut m,1,NUMERIC,f64(n).bits()); return; }
+    if t == STRING and same(name,"length") { let n = text_length(pool,x); replace_top(mut m,1,NUMERIC,f64(n).bits()); return; }
+    if (t == MAP or t == SET) and same(name,"size") { let n = cell(m,x +% 2); replace_top(mut m,1,NUMERIC,f64(n).bits()); return; }
+    halt(mut m,2,MISSING,node);
+}
+
+// The position of an element, or the length when it is not inside.
+fn position(length: u64, t: u64, x: u64) -> u64 {
+    let v = f64::from_bits(x);
+    if t == NUMERIC and v >= 0.0 and v < f64(length) and whole(v) { u64(v) } else { length }
+}
+
+fn read_element(mut m: []u64, pool: []u8, node: u64) -> unit / {HostIO} {
+    let t = top_kind(m,1);
+    let x = top(m,1);
+    let kt = top_kind(m,0);
+    let kx = top(m,0);
+    if t == UNDEFINED or t == NULL { raise(mut m,TYPE_ERROR,node); return; }
+    if kt == LATE_NUMBER or t == LATE_NUMBER or t == LATE_TRUTH { halt(mut m,2,LATE,node); return; }
+    if t == ARRAY and kt == NUMERIC {
+        let n = cell(m,x +% 1);
+        let i = position(n,kt,kx);
+        if i >= n {
+            let v = f64::from_bits(kx);
+            if v >= 0.0 and v < 4294967296.0 and whole(v) {
+                put(mut m,LENGTH,n);
+                put(mut m,WANTED,u64(v));
+                raise(mut m,OUTSIDE_READ,node);
+            } else { halt(mut m,2,OUTSIDE,node); }
+            return;
+        }
+        let p = element(m,x,i);
+        let vt = cell(m,p);
+        let vx = cell(m,p +% 1);
+        replace_top(mut m,2,vt,vx);
+        return;
+    }
+    if t == STRING and kt == NUMERIC and ascii(pool,x) {
+        let i = position(text_size(x),kt,kx);
+        if i >= text_size(x) { halt(mut m,2,OUTSIDE,node); return; }
+        replace_top(mut m,2,STRING,text_value(text_start(x) +% i,1));
+        return;
+    }
+    if t == OBJECT and kt == STRING { drop_values(mut m,1); read_field(mut m,pool,kx,false,node); return; }
+    halt(mut m,2,UNFIT,node);
+}
+
+fn write_element(mut m: []u64, pool: []u8, node: u64) -> unit / {HostIO} {
+    let t = top_kind(m,2);
+    let x = top(m,2);
+    let kt = top_kind(m,1);
+    let kx = top(m,1);
+    let vt = top_kind(m,0);
+    let vx = top(m,0);
+    if t == UNDEFINED or t == NULL { raise(mut m,TYPE_ERROR,node); return; }
+    if kt == LATE_NUMBER { halt(mut m,2,LATE,node); return; }
+    if t == ARRAY and kt == NUMERIC {
+        let n = cell(m,x +% 1);
+        let i = position(n,kt,kx);
+        if i < n {
+            let p = element(m,x,i);
+            set_cell(mut m,p,vt);
+            set_cell(mut m,p +% 1,vx);
+        } else if f64::from_bits(kx) == f64(n) { push_element(mut m,x,vt,vx); }
+        else { halt(mut m,2,OUTSIDE,node); return; }
+    } else if t == OBJECT and kt == STRING { set_entry(mut m,pool,x,STRING,kx,vt,vx); }
+    else { halt(mut m,2,UNFIT,node); return; }
+    replace_top(mut m,3,vt,vx);
+}
+
+// Copy the elements or the fields of a value into a new one.
+fn spread_value(mut m: []u64, pool: []u8, record: bool, node: u64) -> unit / {HostIO} {
+    let t = top_kind(m,0);
+    let x = top(m,0);
+    let target = top(m,1);
+    if record and (t == UNDEFINED or t == NULL) { drop_values(mut m,1); return; }
+    if t != (if record { OBJECT } else { ARRAY }) { halt(mut m,2,if t > NULL { UNFIT } else { ABSENT },node); return; }
+    if record {
+        let mut e = cell(m,x);
+        for j in 0..65536 {
+            pause();
+            if e != 0 {
+                let key = cell(m,e +% 1);
+                let vt = cell(m,e +% 2);
+                let vx = cell(m,e +% 3);
+                set_entry(mut m,pool,target,STRING,key,vt,vx);
+                e = cell(m,e +% 4);
+            }
+        }
+    } else {
+        for j in 0..cell(m,x +% 1) {
+            pause();
+            let p = element(m,x,j);
+            let vt = cell(m,p);
+            let vx = cell(m,p +% 1);
+            push_element(mut m,target,vt,vx);
+        }
+    }
+    drop_values(mut m,1);
+}
+
+fn type_name(t: u64) -> []u8 {
+    if t == UNDEFINED { "undefined" } else if t == TRUTH or t == LATE_TRUTH { "boolean" }
+    else if t == NUMERIC or t == LATE_NUMBER { "number" } else if t == STRING { "string" }
+    else if t == CLOSURE or t == NATIVE { "function" } else { "object" }
+}
+
+// The program is over, or the next timer runs. A timer never runs
+// before the other JavaScript code ends.
+fn next_timer(tree: []u8, mut buf: []u8, mut g: []u64, mut m: []u64, log: []u8, node: u64) -> unit / {HostIO} {
+    let mut best = 256;
+    for j in 0..256 {
+        pause();
+        let entry = TIMER_AT +% j *% 3;
+        if j < at(m,TIMERS) and at(m,entry +% 2) != 0 and (best == 256 or at(m,entry) < at(m,TIMER_AT +% best *% 3)) { best = j; }
+    }
+    if best == 256 { put(mut m,STATE,1); return; }
+    let entry = TIMER_AT +% best *% 3;
+    let due = at(m,entry);
+    let now = at(m,TIME);
+    put(mut m,entry +% 2,0);
+    if due > now {
+        flush(tree,mut buf,mut g,mut m,log,node);
+        wait_for(tree,mut buf,mut g,mut m,due -% now,node);
+        put(mut m,TIME,due);
+    }
+    let closure = at(m,entry +% 1);
+    let slots = at(m,FUNCTION_AT +% 3);
+    put(mut m,SP,slots);
+    push_value(mut m,UNDEFINED,0);
+    push_value(mut m,CLOSURE,closure);
+    enter_function(mut m,0,END,node);
+}
+
+fn slow(tree: []u8, mut buf: []u8, mut g: []u64, mut m: []u64, mut pool: []u8, mut log: []u8) -> unit / {HostIO} {
+    let pc = at(m,PC);
+    let e = CODE_AT +% pc *% 4;
+    let code = at(m,e);
+    let a = at(m,e +% 1);
+    let b = at(m,e +% 2);
+    let node = at(m,e +% 3);
+    let sp = at(m,SP);
+    put(mut m,PC,pc +% 1);
+    put(mut m,PLACE,node);
+    if sp >= 65000 { halt(mut m,2,CAPACITY,node); return; }
+    let t = top_kind(m,0);
+    let x = top(m,0);
+    if code == END { next_timer(tree,mut buf,mut g,mut m,log,node); }
+    else if code == EACH { next_each(mut m); }
+    else if code == EACH_RESULT { end_each(tree,mut buf,mut g,mut m,log); }
+    else if code == LOAD or code == LOAD_BOX or code == ASSIGN or code == ASSIGN_BOX { raise(mut m,REFERENCE_ERROR,node); }
+    else if code == REFUSE { raise(mut m,TYPE_ERROR,node); }
+    else if code == NEW_BOX { new_box(mut m,a,HOLE,0); }
+    else if code == COPY_BOX {
+        let old = at(m,frame_place(m,a) +% 1);
+        let vt = cell(m,old);
+        let vx = cell(m,old +% 1);
+        new_box(mut m,a,vt,vx);
+    }
+    else if code == WRAP { let p = frame_place(m,a); let vt = at(m,p); let vx = at(m,p +% 1); new_box(mut m,a,vt,vx); }
+    else if code == COPY { push_value(mut m,t,x); }
+    else if code == COPY_TWO {
+        let ut = top_kind(m,1);
+        let ux = top(m,1);
+        push_value(mut m,ut,ux);
+        push_value(mut m,t,x);
+    }
+    else if code == UNLESS or code == WHEN {
+        drop_values(mut m,1);
+        let yes = test_value(tree,mut buf,mut g,mut m,log,t,x,node);
+        if yes == (code == WHEN) { put(mut m,PC,a); }
+    }
+    else if code == KEEP_TRUE or code == KEEP_FALSE {
+        let yes = test_value(tree,mut buf,mut g,mut m,log,t,x,node);
+        if t == LATE_TRUTH { replace_top(mut m,1,TRUTH,if yes { 1 } else { 0 }); }
+        if yes == (code == KEEP_TRUE) { put(mut m,PC,a); }
+    }
+    else if code == KEEP_PRESENT { if t > NULL { put(mut m,PC,a); } }
+    else if code == LEAVE_MISSING { if t <= NULL { replace_top(mut m,1 +% b,UNDEFINED,0); put(mut m,PC,a); } }
+    else if code == BINARY { binary_value(tree,mut buf,mut g,mut m,mut pool,a,b == 1,node); }
+    else if code == NOT {
+        if t == LATE_TRUTH {
+            let id = late_value(mut m);
+            if at(m,REPLAY) == 0 { late_not(tree,mut buf,mut g,mut m,x,id,node); }
+            replace_top(mut m,1,LATE_TRUTH,id);
+        } else {
+            let yes = test_value(tree,mut buf,mut g,mut m,log,t,x,node);
+            replace_top(mut m,1,TRUTH,if yes { 0 } else { 1 });
+        }
+    }
+    else if code == NEGATE { negate_value(tree,mut buf,mut g,mut m,node); }
+    else if code == TYPE_NAME { let text = word_value(mut m,mut pool,type_name(t)); replace_top(mut m,1,STRING,text); }
+    else if code == FIELD { read_field(mut m,pool,a,false,node); }
+    else if code == METHOD { read_field(mut m,pool,a,true,node); }
+    else if code == SET_FIELD {
+        let ot = top_kind(m,1);
+        let object = top(m,1);
+        if ot == UNDEFINED or ot == NULL { raise(mut m,TYPE_ERROR,node); }
+        else if ot != OBJECT { halt(mut m,2,UNFIT,node); }
+        else { set_entry(mut m,pool,object,STRING,a,t,x); replace_top(mut m,2,t,x); }
+    }
+    else if code == ELEMENT { read_element(mut m,pool,node); }
+    else if code == SET_ELEMENT { write_element(mut m,pool,node); }
+    else if code == NEW_RECORD { let list = new_list(mut m); push_value(mut m,OBJECT,list); }
+    else if code == NEW_ARRAY { let array = new_array(mut m); push_value(mut m,ARRAY,array); }
+    else if code == ADD_FIELD { let object = top(m,1); set_entry(mut m,pool,object,STRING,a,t,x); drop_values(mut m,1); }
+    else if code == ADD_ELEMENT { let array = top(m,1); push_element(mut m,array,t,x); drop_values(mut m,1); }
+    else if code == ADD_FIELDS { spread_value(mut m,pool,true,node); }
+    else if code == ADD_ELEMENTS { spread_value(mut m,pool,false,node); }
+    else if code == PASS { let p = frame_place(m,a); let box = at(m,p +% 1); if at(m,p) == BOX { push_value(mut m,BOX,box); } else { halt(mut m,2,UNFIT,node); } }
+    else if code == MAKE {
+        let count = at(m,function_entry(m,a) +% 4);
+        let closure = allocate(mut m,count +% 1);
+        set_cell(mut m,closure,a);
+        for j in 0..512 { pause(); if j < count { let box = top(m,count -% 1 -% j); set_cell(mut m,closure +% 1 +% j,box); } }
+        replace_top(mut m,count,CLOSURE,closure);
+    }
+    else if code == CALL {
+        let ft = top_kind(m,a);
+        let f = top(m,a);
+        if ft == CLOSURE { enter_function(mut m,a,pc +% 1,node); }
+        else if ft == NATIVE and iterates(f) { begin_each(mut m,a,node); }
+        else if ft == NATIVE { native_call(tree,mut buf,mut g,mut m,mut pool,mut log,a,node); }
+        else if ft == LATE_NUMBER or ft == LATE_TRUTH { halt(mut m,2,LATE,node); }
+        else { raise(mut m,TYPE_ERROR,node); }
+    }
+    else if code == RETURN { leave_function(mut m,t,x); }
+    else if code == THROW { raise(mut m,THROWN_ERROR,node); }
+    else if code == AS_TEXT { let text = text_of(mut m,mut pool,t,x,false,node); replace_top(mut m,1,STRING,text); }
+    else if code == NEXT_ITEM {
+        let array = top(m,1);
+        let kind = top_kind(m,1);
+        let i = x;
+        if kind <= NULL { raise(mut m,TYPE_ERROR,node); }
+        else if kind != ARRAY { halt(mut m,2,UNFIT,node); }
+        else if i >= cell(m,array +% 1) { put(mut m,PC,a); }
+        else {
+            let p = element(m,array,i);
+            let vt = cell(m,p);
+            let vx = cell(m,p +% 1);
+            replace_top(mut m,1,NUMERIC,i +% 1);
+            push_value(mut m,vt,vx);
+        }
+    }
+    else if code == CONSTRUCT { construct(mut m,mut pool,a,node); }
+    else if code == DEFAULT {
+        let p = frame_place(m,b);
+        if at(m,p) != UNDEFINED { put(mut m,PC,a); }
+    }
+    else { halt(mut m,2,UNFIT,node); }
+}
+
+fn restart(mut m: []u64) -> unit / {HostIO} {
+    for j in 0..HEAP { put(mut m,j,0); }
+    put(mut m,HEAP,8);
+    let top = at(m,LITERALS);
+    put(mut m,TOP,top);
+    put(mut m,STATE,0);
+    put(mut m,LOGGED,0);
+    put(mut m,DECISION,0);
+    put(mut m,KNOWN,0);
+    put(mut m,TIMERS,0);
+    put(mut m,TIME,0);
+    put(mut m,FUEL,0);
+    let replay = at(m,DECIDED);
+    put(mut m,REPLAY,if replay > 0 { 1 } else { 0 });
+    put(mut m,PC,3);
+    for j in 0..4096 { pause(); if j < at(m,FUNCTION_AT +% 3) { push_value(mut m,UNDEFINED,0); } }
+}
+
+fn run_path(tree: []u8, mut buf: []u8, mut g: []u64, mut m: []u64, mut pool: []u8, mut log: []u8) -> unit / {HostIO} {
+    for block in 0..16000000 {
+        pause();
+        if at(m,STATE) != 0 { return; }
+        let steps = quick(mut m);
+        let fuel = at(m,FUEL) +% steps +% 16;
+        put(mut m,FUEL,fuel);
+        pause();
+        if steps < BURST { slow(tree,mut buf,mut g,mut m,mut pool,mut log); }
+        pause();
+        if fuel > 120000000 { let node = at(m,PLACE); halt(mut m,2,ENDLESS,node); }
+    }
+}
+
+// Follow every path of the program. Return true when all paths end and
+// the whole body of `main` is in the package.
+fn evaluate(tree: []u8, mut buf: []u8, mut g: []u64, mut m: []u64, mut pool: []u8, mut log: []u8) -> bool / {HostIO} {
+    for path in 0..128 {
+        pause();
+        restart(mut m);
+        run_path(tree,mut buf,mut g,mut m,mut pool,mut log);
+        pause();
+        let state = at(m,STATE);
+        let node = at(m,PLACE);
+        if state == 0 or state == 2 { return false; }
+        flush(tree,mut buf,mut g,mut m,log,node);
+        if state == 3 and at(m,RAISED) == OUTSIDE_READ { read_outside(tree,mut buf,mut g,mut m,node); }
+        else if state == 3 { raise_late(tree,mut buf,mut g,at(m,RAISED),node); } else { emit_value(tree,mut buf,mut g,4,0,node); }
+        if not another_branch(tree,mut buf,mut g,mut m,node) { return true; }
+        pause();
+    }
+    halt(mut m,2,CAPACITY,0);
+    false
+}

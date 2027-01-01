@@ -28,7 +28,10 @@ The `runtime` subtotal includes all `accept` cases and the entire
 `16-input` directory. For executable input cases the runner blanks the
 `args` and `stdout` lines before compilation, preserving line numbers.
 It passes the arguments only to the native program. An `accept` case
-checks the package without invoking its functions. The separate
+checks the package without invoking its functions. A right in
+a fixture header names a contract in `contracts/`. The runner expands it
+into the system calls on the `host` line of the contract and compares
+them with `osnova trust`. The separate
 `python3 tests/exports.py` test calls an exported function with both
 boolean arguments through a Core test entry.
 
