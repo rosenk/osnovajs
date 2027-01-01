@@ -37,6 +37,12 @@
           "infer_module: region here payload: at most 8 bytes (0.0078125 KiB)",
           "arm_result: region here payload: at most 8216 bytes (8.0234375 KiB)",
           "flow_step: region here payload: at most 2840 bytes (2.7734375 KiB)",
+          "class_index: region here payload: at most 0 bytes (0 KiB)",
+          "constructor_key: region here payload: at most 0 bytes (0 KiB)",
+          "instance_read: region here payload: at most 32 bytes (0.03125 KiB)",
+          "instance_read: region here payload: at most 16 bytes (0.015625 KiB)",
+          "instance_read: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "infer_instances: region here payload: at most 786448 bytes (768.015625 KiB)",
           "local_slot: region here payload: at most 0 bytes (0 KiB)",
           "local_expression: region here payload: at most 8 bytes (0.0078125 KiB)",
           "local_step: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -106,7 +112,7 @@
       {
         "title": "program",
         "lines": [
-          "version 77da8243b0e1c0540aa057757212cde1",
+          "version 975cac71b0d193b8aed7b5a39beb28c1",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -121,7 +127,7 @@
         ]
       }
     ],
-    "version": "77da8243b0e1c0540aa057757212cde1",
+    "version": "975cac71b0d193b8aed7b5a39beb28c1",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 7264,
@@ -176,6 +182,36 @@
         "function": "flow_step",
         "region": "here",
         "bytes": 2840
+      },
+      {
+        "function": "class_index",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "constructor_key",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "instance_read",
+        "region": "here",
+        "bytes": 32
+      },
+      {
+        "function": "instance_read",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "instance_read",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "infer_instances",
+        "region": "here",
+        "bytes": 786448
       },
       {
         "function": "local_slot",

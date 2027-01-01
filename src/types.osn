@@ -180,6 +180,7 @@ fn type_report(file: []u8, s: []u8, tree: []u8) -> unit / {HostIO}
 where tree.len <= 4194304 {
     let mut types = [262144]0u8;
     infer_module(s,tree,mut types);
+    infer_instances(s,tree,mut types);
     let mut total = 0;
     let mut full = 0;
     let mut partial = 0;

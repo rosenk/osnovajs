@@ -182,7 +182,7 @@ python3 tests/folding.py
 python3 tests/diagnostics.py
 cargo build --locked --manifest-path tests/oxc/Cargo.toml --target-dir target
 python3 tests/compare.py --strict tests/operators.js tests/pattern.js tests/templates.js \
-  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js tests/locals.js tests/flow.js tests/results.js tests/parameters.js tests/weighted.js tests/arrows.js tests/independent.js tests/record_shapes.js tests/record_bindings.js tests/numeric_results.js
+  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js tests/locals.js tests/flow.js tests/results.js tests/parameters.js tests/weighted.js tests/arrows.js tests/independent.js tests/record_shapes.js tests/record_bindings.js tests/numeric_results.js tests/fields.js
 ```
 
 For a larger comparison supply local ES modules with distinct basenames.
@@ -291,6 +291,16 @@ For a single return or an expression-bodied arrow, the report also
 checks whether the result is known independently of the parameters.
 For example, `export function equal(a,b) { return a === b; }` reports
 `boolean`. This final check supplies no evidence to callers.
+
+For a fresh instance of a uniquely bound module-local class, the inventory
+can resolve primitive instance field initializers, a single constructor
+assignment from one primitive argument and inherited fields through
+default constructors. A no-argument method returning `this.field` is checked
+at the fresh receiver call site. The method itself can still have other
+receivers. The scan limits each class to 32 members and follows at most
+eight classes. Static and computed fields, complex constructors, class
+escapes, name collisions and shadowing can leave the result unknown.
+These facts are local to the report. See `tests/fields.js`.
 
 A field read such as `this.radius` requires a receiver contract. For
 plain class methods with no parameters, a comparison with a Number has

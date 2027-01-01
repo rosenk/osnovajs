@@ -119,6 +119,15 @@ with tempfile.TemporaryDirectory() as directory:
                 r[3] == ("number" if count == 3 else "unknown") for r in rows
             ), rows
 print("Argument order, arity, escapes and call chain checks passed")
+fields = read(Path("tests/fields.js"))
+expected_fields = {0: "number", 1: "boolean", 2: "number", 3: "string",
+                   5: "number", 19: "boolean", 22: "boolean"}
+assert len(fields) == 28, fields
+for i, row in enumerate(fields):
+    assert row[3] == expected_fields.get(i, "unknown"), (i, row)
+    if i in expected_fields:
+        assert row[4] == "fully-typed", row
+print("Instance fields, inheritance, constructor and fresh receiver checks passed")
 forwarded = read(Path("tests/record_bindings.js"))
 assert [r[3] for r in forwarded] == [
     "number", "number", "string", "string", *["unknown"] * 12,

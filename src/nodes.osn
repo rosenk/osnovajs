@@ -384,7 +384,14 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                             root = roots[slot];
                             k = kinds[slot];
                             if new_saved[slot] { constructing = true; new_at = new_start[slot]; }
-                            if k == 205 { k = 0; }
+                            if k == 205 {
+                                if next == '=' and slot > 0 and kinds[slot - 1] == 35 {
+                                    statements[slot] = 71;
+                                    stmt_at[slot] = method_at[slot];
+                                    stmt_root[slot] = method_first[slot];
+                                }
+                                k = 0;
+                            }
                             if k == 202 { k = 0; boundary = true; }
                             if k == 200 or k == 201 or k == 204 { k = 0; tag = 118; }
                             if k == 45 { base = method_at[slot]; root = method_first[slot]; tag = 113; }
@@ -538,7 +545,7 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                         }
                         if parent == 35 and k == 3 and next == '=' {
                             statements[level] = 71;
-                            stmt_at[level] = a;
+                            stmt_at[level] = if prev == 124 { method_at[level] } else { a };
                             stmt_root[level] = pos;
                         }
                         if tag == 100 and t.len == 5 and equal(t,"class") {

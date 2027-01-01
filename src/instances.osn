@@ -1,0 +1,240 @@
+use std/bytes { little_u32 }
+use std/host { HostIO, pause }
+use std/text { equal }
+
+fn node_start(tree: []u8, i: u64) -> u64 {
+    let at = i *% 16;
+    if i < 262144 and at <= tree.len and 16 <= tree.len - at { little_u32(tree,at + 4) } else { 2097153 }
+}
+
+fn node_end(tree: []u8, i: u64) -> u64 {
+    let at = i *% 16;
+    if i < 262144 and at <= tree.len and 16 <= tree.len - at { little_u32(tree,at + 8) } else { 2097153 }
+}
+
+// Check the source between child nodes too. Static modifiers, computed
+// keys and compound assignments must not masquerade as instance fields.
+fn field_gap(s: []u8, a: u64, b: u64, assignment: bool) -> bool {
+    if b < a or b > s.len or b - a > 64 { return false; }
+    let count = for j in a..b with n = 0 {
+        if blank(s[j]) { n } else if s[j] == '=' { n +% 1 } else { 100 }
+    };
+    if assignment { count == 1 } else { count == 0 }
+}
+
+fn instance_literal(tree: []u8, i: u64) -> u8 {
+    let k = peek(tree,i *% 16);
+    if k == 9u8 { 1u8 } else if k == 10u8 { 2u8 } else if k == 5u8 { 3u8 } else if k == 6u8 { 4u8 } else { 0u8 }
+}
+
+fn class_index(s: []u8, tree: []u8, classes: []u64, id: u64) -> u64 {
+    let name = spelling(s,tree,id);
+    if name.len == 0 or name.len > 64 { return 0; }
+    let h = bucket(name);
+    if h >= classes.len { return 0; }
+    let c = classes[h];
+    if c > 0 and c < 262144 and same_key(s,tree,id,subtree(tree,c)) { c } else { 0 }
+}
+
+// A single constructor parameter may initialize one own field. Match
+// the complete method so replacing the instance or leaking this fails.
+fn constructor_key(s: []u8, tree: []u8, begin: u64, end: u64) -> bool {
+    if begin >= 262144 or end != begin + 12 { return false; }
+    let label = spelling(s,tree,begin);
+    if label.len > 64 or not equal(label,"constructor") { return false; }
+    let at = begin * 16;
+    peek(tree,at) == 3u8 and peek(tree,at + 16) == 8u8 and peek(tree,at + 32) == 22u8 and
+        peek(tree,at + 48) == 19u8 and peek(tree,at + 64) == 4u8 and peek(tree,at + 80) == 3u8 and
+        peek(tree,at + 96) == 21u8 and peek(tree,at + 112) == 2u8 and peek(tree,at + 128) == 27u8 and
+        peek(tree,at + 144) == 32u8 and peek(tree,at + 160) == 17u8 and peek(tree,at + 176) == 33u8 and
+        same_key(s,tree,begin + 1,begin + 7) and
+        field_gap(s,node_end(tree,begin + 6),node_start(tree,begin + 7),true)
+}
+
+// A method is considered only at a fresh receiver call site. Extracted
+// functions and unrelated receivers never inherit this evidence.
+fn field_reader(tree: []u8, begin: u64, end: u64) -> bool {
+    if begin >= 262144 or end != begin + 8 { return false; }
+    let at = begin * 16;
+    peek(tree,at) == 3u8 and peek(tree,at + 16) == 19u8 and peek(tree,at + 32) == 4u8 and
+        peek(tree,at + 48) == 3u8 and peek(tree,at + 64) == 21u8 and peek(tree,at + 80) == 25u8 and
+        peek(tree,at + 96) == 17u8 and peek(tree,at + 112) == 33u8
+}
+
+// Walk derived fields first. Only default constructors may forward to a
+// parent. A cycle or depth beyond eight classes leaves the read unknown.
+fn instance_read(s: []u8, tree: []u8, classes: []u64, call: u64, key: u64, method: bool) -> u8 / {HostIO} {
+    let name = subtree(tree,call);
+    if name >= call or call >= 262144 or call > name + 2 { return 0u8; }
+    let arg = if call == name + 2 { instance_literal(tree,name + 1) } else { 0u8 };
+    if call == name + 2 and not scalar(arg) { return 0u8; }
+    let mut current = class_index(s,tree,classes,name);
+    let mut field = key;
+    if method {
+        let c = current;
+        if c == 0 or c >= 262144 { return 0u8; }
+        let first = subtree(tree,c - 1);
+        let mut cursor = c - 1;
+        let mut matches = 0;
+        for j in 0..32 {
+            pause();
+            let next = cursor;
+            if next > first and next > 0 {
+                let member = next - 1;
+                let start = subtree(tree,member);
+                if same_key(s,tree,start,key) {
+                    matches = matches +% 1;
+                    if peek(tree,member *% 16) == 36u8 and field_reader(tree,start,member) { field = start +% 3; }
+                }
+                cursor = start;
+            }
+        }
+        if matches != 1 or field == key { return 0u8; }
+    }
+    let target = field;
+    let mut result = 0u8;
+    let mut valid = current != 0;
+    for depth in 0..8 {
+        pause();
+        let c = current;
+        if valid and c > 0 and c < 262144 {
+            let body = c - 1;
+            let id = subtree(tree,c);
+            let first = subtree(tree,body);
+            if id >= body or first > body or first < id + 1 or first > id + 2 or peek(tree,body * 16) != 35u8 { valid = false; }
+            let mut cursor = body;
+            let mut own = 0u8;
+            let mut parameter = false;
+            for j in 0..32 {
+                pause();
+                let next = cursor;
+                if valid and next > first and next > 0 {
+                    let member = next - 1;
+                    let begin = subtree(tree,member);
+                    let k = peek(tree,member *% 16);
+                    let left = if begin == first { node_start(tree,body) +% 1 } else { node_end(tree,begin -% 1) };
+                    if begin < first or begin >= member or not field_gap(s,left,node_start(tree,begin),false) { valid = false; }
+                    else if k == 71u8 and member == begin + 2 and peek(tree,begin *% 16) == 3u8 {
+                        let t = instance_literal(tree,begin + 1);
+                        if not scalar(t) or not field_gap(s,node_end(tree,begin),node_start(tree,begin + 1),true) { valid = false; }
+                        if same_key(s,tree,begin,target) {
+                            if own != 0u8 { valid = false; }
+                            own = t;
+                        }
+                        if method and same_key(s,tree,begin,key) { valid = false; }
+                    } else if k == 36u8 and field_reader(tree,begin,member) {
+                        let label = spelling(s,tree,begin);
+                        if label.len > 64 or equal(label,"constructor") { valid = false; }
+                    } else if k == 36u8 and not parameter and first == id +% 1 and
+                        scalar(arg) and constructor_key(s,tree,begin,member) {
+                        parameter = true;
+                        if method and same_key(s,tree,begin +% 5,key) { valid = false; }
+                        if same_key(s,tree,begin +% 5,target) {
+                            if own != 0u8 { valid = false; }
+                            own = arg;
+                        }
+                    } else { valid = false; }
+                    cursor = begin;
+                }
+            }
+            if cursor != first { valid = false; }
+            if result == 0u8 { result = own; }
+            if first == id +% 2 {
+                let parent = class_index(s,tree,classes,id +% 1);
+                if parent == 0 or parent >= c { valid = false; }
+                current = parent;
+            } else { current = 0; }
+        }
+    }
+    if valid and current == 0 { result } else { 0u8 }
+}
+
+// Index only module declarations. Shadowing, assignment, a non-constructor
+// use or dynamic evaluation invalidates the corresponding evidence.
+fn infer_instances(s: []u8, tree: []u8, mut types: []u8) -> unit / {HostIO}
+where tree.len <= 4194304 {
+    let mut classes = [65536]0;
+    let mut parents = [262144]0u8;
+    let n = tree.len / 16;
+    let mut boundary = n -% 1;
+    let mut safe = true;
+    for block in 0..(n + 63) / 64 {
+        pause();
+        for j in 0..64 {
+            let i = n -% 1 -% (block *% 64 +% j);
+            if i < n and i < 262144 and i + 1 == boundary {
+                let id = subtree(tree,i);
+                boundary = id;
+                if peek(tree,i * 16) == 34u8 and id < i and peek(tree,id * 16) == 8u8 {
+                    let name = spelling(s,tree,id);
+                    if name.len > 0 and name.len <= 64 {
+                        let h = bucket(name);
+                        classes[h] = if classes[h] == 0 { i } else { 262144 };
+                        if id + 1 < 262144 and subtree(tree,i -% 1) == id + 2 and peek(tree,id * 16 + 16) == 2u8 {
+                            parents[id + 1] = 1u8;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for block in 0..(n + 63) / 64 {
+        pause();
+        for j in 0..64 {
+            let i = block *% 64 +% j;
+            if i < n and i < 262144 {
+                let k = peek(tree,i * 16);
+                if k == 2u8 or k == 8u8 {
+                    let name = spelling(s,tree,i);
+                    if name.len > 0 and name.len <= 64 {
+                        if equal(name,"eval") { safe = false; }
+                        let h = bucket(name);
+                        let c = classes[h];
+                        if c > 0 and c < 262144 and i != subtree(tree,c) and parents[i] == 0u8 {
+                            let call = if peek(tree,i * 16 + 16) == 15u8 { i + 1 } else { i + 2 };
+                            if k != 2u8 or peek(tree,call *% 16) != 15u8 or subtree(tree,call) != i {
+                                classes[h] = 262144;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if not safe { return (); }
+    for block in 0..(n + 63) / 64 {
+        pause();
+        for j in 0..64 {
+            let i = block *% 64 +% j;
+            if i >= 6 and i < n and i < 262144 and i < types.len {
+                let at = i * 16;
+                let k = peek(tree,at);
+                let stmt = peek(tree,at - 32);
+                if (k == 33u8 or k == 37u8) and (types[i] == 8u8 or types[i] == 9u8 or types[i] == 10u8 or types[i] == 17u8) and
+                    (stmt == 25u8 or k == 37u8 and stmt == 32u8 and peek(s,node_start(tree,i - 1)) != '{') {
+                    let first = subtree(tree,i - 1);
+                    let direct = peek(tree,at - 48) == 21u8 and peek(tree,at - 64) == 3u8 and
+                        peek(tree,at - 80) == 15u8 and first == subtree(tree,i - 5);
+                    let method = peek(tree,at - 48) == 12u8 and peek(tree,at - 64) == 21u8 and
+                        peek(tree,at - 80) == 3u8 and peek(tree,at - 96) == 15u8 and first == subtree(tree,i - 6);
+                    let local = i >= 9 and at >= 144 and first < i and peek(tree,first *% 16) == 8u8 and
+                        peek(tree,at - 48) == 21u8 and peek(tree,at - 64) == 3u8 and peek(tree,at - 80) == 2u8 and
+                        peek(tree,at - 96) == 23u8 and peek(tree,at - 112) == 24u8 and peek(tree,at - 128) == 15u8 and
+                        subtree(tree,i - 8) == first + 1 and same_key(s,tree,first,i - 5);
+                    let t = if direct { instance_read(s,tree,classes,i - 5,i - 4,false) }
+                        else if method { instance_read(s,tree,classes,i - 6,i - 5,true) }
+                        else if local and i >= 8 { instance_read(s,tree,classes,i - 8,i - 4,false) }
+                        else { 0u8 };
+                    if scalar(t) {
+                        if first < i and i - first <= 11 {
+                            for index in first..i {
+                                if index < types.len and not scalar(types[index]) { types[index] = 30u8; }
+                            }
+                            types[i] = t;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
