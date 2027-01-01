@@ -76,8 +76,8 @@ fn scalar_text(mut dest: []u8, at: u64, kind: u8, value: f64, pool: []u8, a: u64
 // Evaluate only fully recognized closed operands. No statement has
 // external effects during compilation. Unhandled trees fall back to
 // the previous checked grammar and its source diagnostics.
-fn scalar_logs(file: []u8, s: []u8, tokens: []u8, mut out: []u8) -> u64 / {HostIO, Fail[CompileError]}
-where s.len <= 4096, tokens.len <= 32768 {
+fn scalar_logs(file: []u8, s: []u8, tokens: []u8, mut out: []u8, mut fault: []u64) -> u64 / {HostIO, Fail[CompileError]}
+where s.len <= 4096, tokens.len <= 32768, fault.len == 2 {
     let mut storage = [65536]0u8;
     pause();
     let size = nodes(file,s,tokens,mut storage);
@@ -98,7 +98,8 @@ where s.len <= 4096, tokens.len <= 32768 {
     pause();
     expression_parents(tree,mut scopes);
     let mut valid = true;
-    let mut declared = [65536]false;
+    pause();
+    let mut declared = [65536]0;
     for i in 0..size / 16 {
         pause();
         if i < 4096 {
@@ -114,8 +115,8 @@ where s.len <= 4096, tokens.len <= 32768 {
                     let group = parent[d];
                     let scope = if group < parent.len { parent[group] } else { 0 };
                     let slot = (scope *% 131 +% bucket(name)) % 65536;
-                    if declared[slot] { valid = false; }
-                    declared[slot] = true;
+                    if declared[slot] != 0 { valid = false; }
+                    declared[slot] = i + 1;
                     edges[i] = d;
                 } else { valid = false; }
             }
@@ -133,6 +134,31 @@ where s.len <= 4096, tokens.len <= 32768 {
             let b = node_end(tree,i);
             let r = i -% 1;
             let name = spelling(s,tree,i);
+            // Resolve the binding even when a write bars propagation.
+            // Only direct reads and assignments in straight-line code
+            // can establish an unconditional exception here.
+            if k == 2u8 and valid and written == 0 and name.len > 0 and name.len <= 64 {
+                let id = resolve_binding(s,tree,scopes,declared,i,bucket(name)) -% 1;
+                let owner = parent[i];
+                let kind = peek(tree,owner *% 16);
+                if id < 4096 and owner < 4096 {
+                    let group = parent[id];
+                    let decl = if group < 4096 { parent[group] } else { 0 };
+                    let keyword = peek(s,node_start(tree,decl));
+                    let direct = kind == 12u8 and subtree(tree,owner) +% 3 == i and owner == i + 1 and
+                        equal(spelling(s,tree,i -% 3),"console") and equal(spelling(s,tree,i -% 2),"log") and
+                        peek(tree,parent[owner] *% 16) == 32u8;
+                    let assignment = kind == 27u8 and subtree(tree,owner) == i and owner == i + 2 and
+                        instance_literal(tree,i + 1) != 0u8 and field_gap(s,b,node_start(tree,i + 1),true) and
+                        peek(tree,parent[owner] *% 16) == 32u8;
+                    if (keyword == 'l' or keyword == 'c') and (direct or assignment) and
+                        (id > i or assignment and keyword == 'c') {
+                        fault[0] = if id > i { 1 } else { 2 };
+                        fault[1] = a;
+                        valid = false;
+                    }
+                }
+            }
             let init = edges[i] -% 1;
             if k == 2u8 and init < i and init < 4096 {
                 tags[i] = tags[init]; values[i] = values[init]; starts[i] = starts[init]; ends[i] = ends[init];

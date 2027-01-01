@@ -165,3 +165,29 @@ fn package_tail(mut buf: []u8, at: u64, file: []u8, wrapper: bool) -> u64 {
     p = name(mut buf, p, file);
     fill_bytes(mut buf, p, 16, 0) // source map and interfaces
 }
+
+// A definitely reached JavaScript exception is an operation on a local
+// effect. The module entry has no handler. Osnova checks effect coverage.
+fn exception_package(mut buf: []u8, file: []u8, op: []u8, line: u64, col: u64) -> u64 {
+    let mut p = raw(mut buf,0,"OSNC");
+    p = byte(mut buf,p,1);
+    p = fill_bytes(mut buf,p,3,0);
+    p = raw(mut buf,p,"DATA");
+    p = fill_bytes(mut buf,p,16,0);
+    p = word(mut buf,p,1);
+    p = name(mut buf,p,op);
+    p = fill_bytes(mut buf,p,9,0);
+    p = word(mut buf,p,1);
+    p = name(mut buf,p,"throw");
+    p = fill_bytes(mut buf,p,42,0); // no operands, unit result, no refinements
+    p = location(mut buf,p,line,col);
+    p = word(mut buf,p,1);
+    p = signature(mut buf,p,"main",true);
+    p = fill_bytes(mut buf,p,10,0);
+    p = byte(mut buf,p,31); // Perform(effect 0, [], operation 0, [])
+    p = fill_bytes(mut buf,p,32,0);
+    p = location(mut buf,p,line,col);
+    p = location(mut buf,p,line,col);
+    p = word(mut buf,p,0);
+    package_tail(mut buf,p,file,false)
+}

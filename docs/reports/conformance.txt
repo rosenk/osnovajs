@@ -1,6 +1,6 @@
 aspect examples passed failed unsupported
 01-numbers 10 10 0 0
-02-scope 6 2 2 2
+02-scope 6 4 0 2
 03-control 9 0 2 7
 04-functions 10 0 3 7
 05-records 11 1 1 9
@@ -14,13 +14,11 @@ aspect examples passed failed unsupported
 13-ownership 9 0 5 4
 14-budget 2 0 0 2
 15-dynamic 8 0 5 3
-total 120 14 30 76
+total 120 16 28 76
 open 10 1 7 2
-decided 110 13 23 74
-failed 02-scope/assign-to-const.mjs — osnovajs syntax at tests/conformance/02-scope/assign-to-const.mjs:4
+decided 110 15 21 74
 unsupported 02-scope/closure-counter.mjs — osnovajs syntax at tests/conformance/02-scope/closure-counter.mjs:6
 unsupported 02-scope/loop-closure.mjs — osnovajs syntax at tests/conformance/02-scope/loop-closure.mjs:5
-failed 02-scope/use-before-let.mjs — osnovajs syntax at tests/conformance/02-scope/use-before-let.mjs:5
 unsupported 03-control/break-continue.mjs — osnovajs syntax at tests/conformance/03-control/break-continue.mjs:4
 unsupported 03-control/early-return-in-loop.mjs — osnovajs syntax at tests/conformance/03-control/early-return-in-loop.mjs:6
 unsupported 03-control/join-branches.mjs — osnovajs syntax at tests/conformance/03-control/join-branches.mjs:5

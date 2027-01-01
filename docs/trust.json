@@ -124,6 +124,7 @@
           "package_bytes: region here payload: at most 24 bytes (0.0234375 KiB)",
           "text_package: region here payload: at most 8 bytes (0.0078125 KiB)",
           "package_tail: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "exception_package: region here payload: at most 8 bytes (0.0078125 KiB)",
           "merge_positions: region here payload: at most 24 bytes (0.0234375 KiB)",
           "join_positions: region here payload: at most 40 bytes (0.0390625 KiB)",
           "simple_formals: region here payload: at most 24 bytes (0.0234375 KiB)",
@@ -167,9 +168,10 @@
           "nodes: region here payload: at most 8 bytes (0.0078125 KiB)",
           "nodes: region here payload: at most 48 bytes (0.046875 KiB)",
           "compile: region here payload: at most 67072 bytes (65.5 KiB)",
-          "compile: region here payload: at most 4096 bytes (4 KiB)",
+          "compile: region here payload: at most 4112 bytes (4.015625 KiB)",
+          "compile: region here payload: at most 1536 bytes (1.5 KiB)",
           "compile: region here payload: at most 6144 bytes (6 KiB)",
-          "scalar_logs: region here payload: at most 6541336 bytes (6388.0234375 KiB)",
+          "scalar_logs: region here payload: at most 7000088 bytes (6836.0234375 KiB)",
           "emit_record: region here payload: at most 10576 bytes (10.328125 KiB)",
           "statement_package: region here payload: at most 2088 bytes (2.0390625 KiB)",
           "closed_call: region here payload: at most 2216 bytes (2.1640625 KiB)",
@@ -195,7 +197,7 @@
       {
         "title": "program",
         "lines": [
-          "version 6944dfe6bcc995084bae6730849ad7f5",
+          "version 9bcae6ae75a5e3d931c58615c51e343c",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -210,7 +212,7 @@
         ]
       }
     ],
-    "version": "6944dfe6bcc995084bae6730849ad7f5",
+    "version": "9bcae6ae75a5e3d931c58615c51e343c",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 7840,
@@ -702,6 +704,11 @@
         "bytes": 8
       },
       {
+        "function": "exception_package",
+        "region": "here",
+        "bytes": 8
+      },
+      {
         "function": "merge_positions",
         "region": "here",
         "bytes": 24
@@ -919,7 +926,12 @@
       {
         "function": "compile",
         "region": "here",
-        "bytes": 4096
+        "bytes": 4112
+      },
+      {
+        "function": "compile",
+        "region": "here",
+        "bytes": 1536
       },
       {
         "function": "compile",
@@ -929,7 +941,7 @@
       {
         "function": "scalar_logs",
         "region": "here",
-        "bytes": 6541336
+        "bytes": 7000088
       },
       {
         "function": "emit_record",

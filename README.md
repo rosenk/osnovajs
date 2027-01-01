@@ -21,6 +21,14 @@ and unsigned right shift require magnitudes below 2^53. Exponentiation
 accepts integer bases and exponents from 0 to 64 when intermediate
 products stay exact. Output must fit in 4095 bytes.
 
+For simple straight-line lexical declarations, a direct read before
+initialization or an assignment of a literal to a constant can establish
+an unconditional JavaScript exception. The compiler emits the corresponding
+`ReferenceError` or `TypeError` effect at the original use site. Osnova
+checks that the effect is handled. The current module entry has no handler,
+so checking and building these packages fail before execution. See
+[scalar tests](tests/scalars.py) for the supported boundaries.
+
 A separate integer subset accepts one function declaration followed by
 a direct call inside `console.log`.
 

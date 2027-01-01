@@ -24,10 +24,30 @@ with tempfile.TemporaryDirectory(dir="target") as folder:
             raise AssertionError((src, got, output))
         packet.unlink()
     for src in ["console.log(-2**2)", "console.log(1.2**11)", "let n=1;let n=2;console.log(2)",
-                "console.log(1);foo()", "console.log(1);if(false)console.log(2)",
-                "const x=1; {console.log(x);let x=2;}"]:
+                "console.log(1);foo()", "console.log(1);if(false)console.log(2)"]:
         source.write_text(src)
         result = subprocess.run(["target/osnovajs", source, packet], capture_output=True)
         if not result.returncode or packet.exists() or b"error[" not in result.stderr:
             raise AssertionError(src)
 print("Closed scalars and lexical blocks passed")
+
+with tempfile.TemporaryDirectory(dir="target") as folder:
+    base = Path(folder)
+    source, packet = base / "scope.js", base / "scope.osnc"
+    for src, effect, site in [
+        ("const x=1; {console.log(x);let x=2;}", "ReferenceError", "1:25"),
+        ("const rate=1;\n{ rate=3; }", "TypeError", "2:3"),
+        ("{let rate=1;}\nconsole.log(rate);\nconst rate=2;", "ReferenceError", "2:13"),
+    ]:
+        source.write_text(src)
+        subprocess.run(["target/osnovajs", source, packet], check=True)
+        for command in ["check", "build"]:
+            args = ["osnova", command, packet]
+            if command == "build":
+                args.extend(["-o", base / "rejected"])
+            result = subprocess.run(args, text=True, capture_output=True)
+            if (not result.returncode or "error[A3]" not in result.stderr or effect not in result.stderr
+                    or f"scope.js:{site}" not in result.stderr or (base / "rejected").exists()):
+                raise AssertionError((src, result.stderr))
+        packet.unlink()
+print("Unhandled lexical exceptions checked by Osnova")

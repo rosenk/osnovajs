@@ -109,10 +109,21 @@ where src.len <= 4096 {
     let line = for i in 0..begin with n = 1 { if src[i] == '\n' { n +% 1 } else { n } };
     let start = for i in 0..begin with p = 0 where p <= begin { if src[i] == '\n' { i + 1 } else { p } };
     let col = begin - start + 1;
-    if n >= 6 and (matches(src,table,0,"console") or matches(src,table,0,"let") or matches(src,table,0,"const")) {
+    if n >= 6 and (matches(src,table,0,"console") or matches(src,table,0,"let") or matches(src,table,0,"const") or matches(src,table,0,"{")) {
         let mut text = [4096]0u8;
         pause();
-        let len = scalar_logs(file,src,table,mut text);
+        let mut fault = [2]0;
+        let len = scalar_logs(file,src,table,mut text,mut fault);
+        let at = fault[1];
+        if fault[0] != 0 and at < src.len {
+            let row = for i in 0..at with n = 1 { if src[i] == 10u8 { n +% 1 } else { n } };
+            let base = for i in 0..at with p = 0 where p <= at { if src[i] == 10u8 { i + 1 } else { p } };
+            let mut packet = [1536]0u8;
+            let op = if fault[0] == 1 { "ReferenceError" } else { "TypeError" };
+            let used = exception_package(mut packet,file,op,row,at - base + 1);
+            if used >= packet.len { return reject(file,src,at,"[capacity]: packageBytes capacity exceeded"); }
+            return write_all(output,packet[0..used]);
+        }
         if len > 0 and len < text.len {
             let mut packet = [6144]0u8;
             let used = text_package(mut packet,file,text[0..len],line,col);
