@@ -21,6 +21,13 @@ pub fn runtime_route(s: []u8, tree: []u8) -> u64 {
         let fn_node = if first == 33u8 { prev } else { last };
         if equal(spelling(s,tree,subtree(tree,call)),"console") {
             if fn_node >= 2 and subtree(tree,fn_node - 1) != subtree(tree,fn_node - 2) { return 0; }
+            // The token-based scalar path has no call frame for arguments.
+            for j in 0..fn_node {
+                if peek(tree,j * 16) == 2u8 {
+                    let key = spelling(s,tree,j);
+                    if key.len == 9 and (for q in 0..9 with same = true { same and key[q] == peek("arguments",q) }) { return 0; }
+                }
+            }
             return 1;
         }
         if first == 33u8 { return 2; }

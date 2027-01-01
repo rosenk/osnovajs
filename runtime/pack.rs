@@ -66,7 +66,7 @@ fn main() {
     let end = unique(&data, marker.as_bytes()) - 8;
     assert!(begin + key.len() < end);
     slots.extend([begin as u64, (end - begin - key.len()) as u64]);
-    slots.push(p.fns.iter().position(|f| f.name == "pause").unwrap() as u64);
+
     for label in ["js_math", "js_extreme", "js_finite"] {
         slots.push(p.fns.iter().position(|f| f.name == label).unwrap() as u64);
     }
@@ -76,6 +76,28 @@ fn main() {
         let changed = package::encode(program).unwrap();
         data.iter().zip(&changed).position(|(a,b)| a != b).unwrap()
     };
+    // Include handler signatures and nested effect rows as emitted by
+    // Osnova. Only the main source span can differ between these builds.
+    let mut busy = package::decode(&fs::read("target/io-busy.osnc").unwrap()).unwrap();
+    assert_eq!(busy.fns.len(), p.fns.len());
+    busy.fns[entry].body.span = p.fns[entry].body.span;
+    let mut variant = p.clone();
+    for (f, mut other) in variant.fns.iter_mut().zip(busy.fns) {
+        other.name = f.name.clone();
+        *f = other;
+    }
+    let encoded = package::encode(&variant).unwrap();
+    assert_eq!(data.len(), encoded.len());
+    let mut patches = vec![];
+    for (at, (a, b)) in data.iter().zip(encoded).enumerate() {
+        if *a != b {
+            assert_eq!((*a, b), (0, 1), "unexpected difference at {at}");
+            assert!(at < begin || (begin + key.len()..end).contains(&at));
+            patches.push(if at < begin { at } else { at - key.len() } as u64);
+        }
+    }
+    assert!(!patches.is_empty());
+    slots.insert(13, patches.len() as u64);
     let count = p.fns.len() as u64;
     p.fns.push(p.fns[entry].clone());
     let count_at = first_change(&p);
@@ -86,6 +108,7 @@ fn main() {
     assert_eq!(&data[vars_at..vars_at+8], &((p.vars.len()-1) as u64).to_le_bytes());
     assert!(count_at < begin && vars_at > begin + key.len() && vars_at < end);
     slots.extend([count, count_at as u64, (vars_at - begin - key.len()) as u64]);
+    slots.extend(patches);
     let mut out: Vec<_> = slots.into_iter().flat_map(u64::to_le_bytes).collect();
     out.extend(&data[..begin]);
     out.extend(&data[begin + key.len()..end]);

@@ -124,8 +124,8 @@ fn js_math(op: u64, x: f64) -> f64 {
     let a = f64::from_bits(x.bits() & 9223372036854775807);
     if op == 5 { return a; }
     if op == 6 { return x.sqrt(); }
-    if op == 9 { return sin64(x); }
-    if op == 10 { return cos64(x); }
+    if op == 9 { return js_trig(x,false); }
+    if op == 10 { return js_trig(x,true); }
     if x != x or x == 0.0 { return x; }
     if op == 4 { return if x < 0.0 { -1.0 } else { 1.0 }; }
     if a >= 4503599627370496.0 { return x; }
@@ -151,4 +151,47 @@ fn js_extreme(op: u64, a: f64, b: f64) -> f64 {
 fn js_finite(x: f64) -> bool {
     let exponent = x.bits() & 9218868437227405312;
     exponent != 9218868437227405312
+}
+
+// Keep the low part of x - n*pi/2 through the final rounding. The
+// coefficients are the fdlibm minimax polynomials on [-pi/4, pi/4].
+fn js_arc(r: f64, tail: f64, cosine: bool) -> f64 {
+    let z = r * r;
+    if not cosine {
+        let v = r * z;
+        let a = 0.0000027557313707070068 + z * (-0.000000025050760253406863 + z * 0.000000000158969099521155);
+        let b = 0.00833333333332249 + z * (-0.0001984126982985795 + z * a);
+        let c = -0.16666666666666632;
+        return r - (z * (0.5 * tail - v * b) - tail - v * c);
+    }
+    let a = 0.000000002087572321298175 + z * -0.000000000011359647557788195;
+    let b = 0.00002480158728947673 + z * (-0.00000027557314351390663 + z * a);
+    let c = 0.0416666666666666 + z * (-0.001388888888887411 + z * b);
+    let inner = z * c;
+    let correction = z * inner - r * tail;
+    let t = f64::from_bits(r.bits() & 9223372036854775807);
+    if t < 0.3 { return 1.0 - (0.5 * z - correction); }
+    let split = if t > 0.78125 { 0.28125 } else { f64::from_bits((t * 0.25).bits() & 18446744069414584320) };
+    1.0 - split - (0.5 * z - split - correction)
+}
+
+fn js_trig(x: f64, cosine: bool) -> f64 {
+    if x == 0.0 { return if cosine { 1.0 } else { x }; }
+    let a = f64::from_bits(x.bits() & 9223372036854775807);
+    if a != a or a > 800000.0 { return if cosine { cos64(x) } else { sin64(x) }; }
+    let n = u64(a * 0.6366197723675814 + 0.5);
+    let high = a - f64(n) * 1.5707963267341256;
+    // Subtract two more non-overlapping chunks near multiples of pi/2.
+    let middle = f64(n) * 0.00000000006077100506303966;
+    let reduced = high - middle;
+    let small = f64(n) * 0.0000000000000000000020222662487111665;
+    let fine = reduced - small;
+    let low = f64(n) * 0.00000000000000000000000000000008478427660368899 - (reduced - fine - small) - (high - reduced - middle);
+    let r = fine - low;
+    let offset = if cosine { 1 } else { 0 };
+    let q = (n +% offset) % 4;
+    let v = js_arc(r,fine - r - low,q % 2 == 1);
+    let flip = q >= 2;
+    let negative = x < 0.0 and not cosine;
+    if flip != negative { -v } else { v }
 }

@@ -2,8 +2,10 @@
 
 [Compiler reports and development history](docs/README.md)
 
-A static, strict-only JavaScript compiler targeting Osnova Core packages
-(`.osnc`). The compiler is written in Osnova. The compiler can fold a sequence of single-argument `console.log` calls
+A static compiler for a subset of ECMAScript 2024 (strict mode, ES modules)
+targeting Osnova Core packages (`.osnc`). Valid JavaScript must also satisfy
+Osnova’s safety requirements. The [ten language decisions](tests/conformance/README.md#decisions)
+define the target, including local use of `arguments`. The compiler is written in Osnova. The compiler can fold a sequence of single-argument `console.log` calls
 with closed scalar expressions and simple initialized `let` and `const`
 bindings in lexical blocks. The inputs are statically known. Output
 bytes are stored in the package and written by its entry point.
@@ -38,7 +40,7 @@ The compiler emits Core operations for binary64 arithmetic, comparisons,
 `Number`, `Number.isNaN`, and selection between values in a log call.
 Runtime numeric calls include `Number.isFinite`, `Math.min`, `Math.max`,
 `Math.abs`, `Math.sqrt`, `Math.floor`, `Math.ceil`, `Math.trunc`,
-`Math.round`, `Math.sign`, `Math.sin` and `Math.cos`. Numeric and boolean fields of plain
+`Math.round`, `Math.sign`, `Math.sin` and `Math.cos`. A `const` object pattern can bind these methods and `Math.PI` under local names. Numeric and boolean fields of plain
 objects share updates through aliases inside loops.
 String output supports direct arguments, unescaped literals and their
 concatenation. String length counts UTF-16 code units for valid UTF-8.
@@ -51,9 +53,11 @@ support `+=`, `-=`, `*=` and `/=` as standalone statements.
 
 Runtime control flow supports blocks, `if` with optional `else`, `while`
 and `for` with a postfix increment. Numeric and boolean mutable bindings
-in control flow use Core cells. The loop tests its condition every turn,
-pauses before the body, and performs the increment after the body.
-The input entry point declares `Div` because termination is not guaranteed.
+in control flow use Core cells. The loop tests its condition every turn
+and performs the increment after the body. Counted loops with a proven
+literal or clamped upper bound use a finite Core range. Other loops
+declare Busy alongside Div and require explicit `--allow-busy` in Osnova.
+Generated loops contain no synthetic suspension points.
 Boolean `&&` and `||` and numeric conditional expressions currently require
 safe-to-evaluate operands. Branches with conditional argument length reads
 are supported in statement form.
@@ -487,7 +491,7 @@ operator values or JavaScript semantics.
 On three.core.js the current tree matches 142369 of 142369 records with
 0 extras. A Linux x86-64 run took 0.19 seconds with 8860 KiB peak RSS.
 The [compiler trust report](docs/trust.json) gives a stack bound of
-7840 bytes, zero Grow and Busy, and finite per-region bounds.
+7872 bytes, zero Grow and Busy, and finite per-region bounds.
 RSS is a measurement on this input, not a proven total bound.
 
 ## Expression inventory

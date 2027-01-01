@@ -123,6 +123,7 @@ where s.len <= 4096, tree.len <= 65536, fault.len == 2 {
     let mut functions = [65536]0;
     let mut arrows = [4096]0;
     let mut arity = [4096]0;
+    let mut supplied = [4096]0;
     let mut class_at = [4096]0;
     let mut occupied = [65536]false;
     for i in 0..size / 16 {
@@ -431,7 +432,26 @@ where s.len <= 4096, tree.len <= 65536, fault.len == 2 {
                 let y = f64::from_bits(values[r]);
                 let h = if f < 4096 and tags[f] == 23u8 { values[f] } else { 128 };
                 let lhs = subtree(tree,r) -% 1;
-                if k == 21u8 and f < r and tags[r - 1] == 25u8 {
+                let call = caller;
+                if (k == 21u8 or k == 13u8) and f < r and call < 4096 and
+                    peek(tree,f * 16) == 2u8 and equal(spelling(s,tree,f),"arguments") and subtree(tree,r) == f + 1 {
+                    let count = supplied[call];
+                    if k == 21u8 and equal(spelling(s,tree,r),"length") {
+                        tags[i] = 1u8; values[i] = f64(count).bits();
+                    } else if k == 13u8 and tags[r] == 1u8 and y >= 0.0 and y < f64(count) and y == trunc_number(y) {
+                        let mut cursor = call;
+                        for j in 0..16 {
+                            let arg = cursor -% 1;
+                            if arg < call and j < count {
+                                if count -% j -% 1 == u64(y) {
+                                    tags[i] = tags[arg]; values[i] = values[arg];
+                                    starts[i] = starts[arg]; ends[i] = ends[arg];
+                                }
+                                cursor = subtree(tree,arg);
+                            }
+                        }
+                    } else { valid = false; }
+                } else if k == 21u8 and f < r and tags[r - 1] == 25u8 {
                     let cls = values[r - 1];
                     if cls < 4096 and equal(spelling(s,tree,r),"prototype") {
                         if prototypes[cls] == 128 and allocated < 128 {
@@ -839,11 +859,27 @@ where s.len <= 4096, tree.len <= 65536, fault.len == 2 {
                         let body = subtree(tree,fn_node - 1);
                         let params = body -% 1;
                         let mut formal = params;
+                        // Count actual arguments independently from formal parameters.
+                        let mut end = i;
+                        for j in 0..16 {
+                            let item = end -% 1;
+                            if item > callee and item < i {
+                                if tags[item] == 0u8 or tags[item] == 4u8 { valid = false; }
+                                supplied[i] = j + 1;
+                                end = subtree(tree,item);
+                            }
+                        }
                         let mut arg = i;
+                        let first_param = subtree(tree,params);
+                        if first_param > params or end != callee + 1 { valid = false; }
+                        let expected = (params -% first_param) / 2;
+                        for j in 0..16 {
+                            if j +% expected < supplied[i] { arg = subtree(tree,arg -% 1); }
+                        }
                         for step in 0..16 {
                             let slot = formal -% 2;
                             let actual = arg -% 1;
-                            if actual > callee and actual < i and slot < params and slot < 4096 {
+                            if actual > callee and actual < i and slot >= first_param and slot < params and slot < 4096 {
                                 if peek(tree,slot * 16) != 8u8 or peek(tree,slot * 16 + 16) != 22u8 or
                                     tags[actual] == 0u8 or tags[actual] == 4u8 { valid = false; }
                                 tags[slot] = tags[actual]; values[slot] = values[actual];

@@ -38,6 +38,14 @@ for (let j = 2; j < count; j++) { product *= j; }
 if (product > 30) product -= 2;
 console.log(product);
 """
+aliases = """
+const {sin: sine, cos, PI, max, min} = Math;
+const x = Number(process.argv[2]);
+const y = Number(process.argv[3]);
+console.log(sine(x * PI));
+console.log(max(cos(y), min(x, y)));
+console.log(Math.PI);
+"""
 math = """
 const x = Number(process.argv[2]);
 const y = Number(process.argv[3]);
@@ -104,7 +112,7 @@ console.log(identity(b));
 console.log(product(a, b));
 console.log(product(b, a));
 """
-for source, lines in [(direct, 5), (functions, 2), (records, 7), (loops, 1), (math, 12), (fields, 2), (classes, 4)]:
+for source, lines in [(aliases, 3), (direct, 5), (functions, 2), (records, 7), (loops, 1), (math, 12), (fields, 2), (classes, 4)]:
     with tempfile.TemporaryDirectory(dir="target") as tmp:
         folder = Path(tmp)
         src, packet, exe = folder / "example.js", folder / "example.osnc", folder / "example"

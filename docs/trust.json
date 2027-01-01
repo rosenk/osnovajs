@@ -7,7 +7,7 @@
         "lines": [
           "others wait for at most 945489 calls",
           "open at one time: at most 1 File",
-          "stack: at most 7840 bytes",
+          "stack: at most 7872 bytes",
           "asks the system only for: write, read, close, open"
         ]
       },
@@ -21,7 +21,7 @@
         "title": "memory per activation",
         "lines": [
           "target LinuxX86_64",
-          "stack: at most 7840 bytes (7.65625 KiB)",
+          "stack: at most 7872 bytes (7.6875 KiB)",
           "main: region here payload: at most 512 bytes (0.5 KiB)",
           "main: region here payload: at most 4104 bytes (4.0078125 KiB)",
           "main: region here payload: at most 4194312 bytes (4096.0078125 KiB)",
@@ -61,10 +61,14 @@
           "direct_body: region here payload: at most 8 bytes (0.0078125 KiB)",
           "direct_decl: region here payload: at most 8 bytes (0.0078125 KiB)",
           "direct_call: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "clamp_limit: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "loop_limit: region here payload: at most 16 bytes (0.015625 KiB)",
+          "loop_limit: region here payload: at most 8 bytes (0.0078125 KiB)",
           "io_call: region here payload: at most 8 bytes (0.0078125 KiB)",
           "io_output: region here payload: at most 8 bytes (0.0078125 KiB)",
           "io_record: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "lower_package: region here payload: at most 1114312 bytes (1088.1953125 KiB)",
+          "lower_package: region here payload: at most 1114320 bytes (1088.203125 KiB)",
+          "math_pi: region here payload: at most 8 bytes (0.0078125 KiB)",
           "math_extreme: region here payload: at most 32 bytes (0.03125 KiB)",
           "lower_loop: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower_boolean: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -202,14 +206,15 @@
           "compile: region here payload: at most 69648 bytes (68.015625 KiB)",
           "compile: region here payload: at most 1536 bytes (1.5 KiB)",
           "compile: region here payload: at most 6144 bytes (6 KiB)",
-          "scalar_logs: region here payload: at most 8342704 bytes (8147.171875 KiB)",
+          "scalar_logs: region here payload: at most 8375472 bytes (8179.171875 KiB)",
           "scalar_logs: region here payload: at most 16 bytes (0.015625 KiB)",
           "scalar_logs: region here payload: at most 8 bytes (0.0078125 KiB)",
           "scalar_logs: region here payload: at most 16 bytes (0.015625 KiB)",
           "scalar_logs: region here payload: at most 8 bytes (0.0078125 KiB)",
           "scalar_logs: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "scalar_logs: region here payload: at most 8 bytes (0.0078125 KiB)",
           "scalar_logs: region here payload: at most 16 bytes (0.015625 KiB)",
-          "scalar_logs: region here payload: at most 16 bytes (0.015625 KiB)",
+          "scalar_logs: region here payload: at most 24 bytes (0.0234375 KiB)",
           "missing_function: region here payload: at most 102680 bytes (100.2734375 KiB)",
           "emit_record: region here payload: at most 10576 bytes (10.328125 KiB)",
           "statement_package: region here payload: at most 2088 bytes (2.0390625 KiB)",
@@ -236,7 +241,7 @@
       {
         "title": "program",
         "lines": [
-          "version 585470c8c1b04d2f61428d075f6c5a8a",
+          "version 77cc848668fd5b31061ef12644170550",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -251,10 +256,10 @@
         ]
       }
     ],
-    "version": "585470c8c1b04d2f61428d075f6c5a8a",
+    "version": "77cc848668fd5b31061ef12644170550",
     "target": "LinuxX86_64",
     "profile": "default",
-    "stack_bytes": 7840,
+    "stack_bytes": 7872,
     "pace_calls": 945489,
     "regions": [
       {
@@ -453,6 +458,21 @@
         "bytes": 8
       },
       {
+        "function": "clamp_limit",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "loop_limit",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "loop_limit",
+        "region": "here",
+        "bytes": 8
+      },
+      {
         "function": "io_call",
         "region": "here",
         "bytes": 8
@@ -470,7 +490,12 @@
       {
         "function": "lower_package",
         "region": "here",
-        "bytes": 1114312
+        "bytes": 1114320
+      },
+      {
+        "function": "math_pi",
+        "region": "here",
+        "bytes": 8
       },
       {
         "function": "math_extreme",
@@ -1160,7 +1185,7 @@
       {
         "function": "scalar_logs",
         "region": "here",
-        "bytes": 8342704
+        "bytes": 8375472
       },
       {
         "function": "scalar_logs",
@@ -1190,12 +1215,17 @@
       {
         "function": "scalar_logs",
         "region": "here",
-        "bytes": 16
+        "bytes": 8
       },
       {
         "function": "scalar_logs",
         "region": "here",
         "bytes": 16
+      },
+      {
+        "function": "scalar_logs",
+        "region": "here",
+        "bytes": 24
       },
       {
         "function": "missing_function",

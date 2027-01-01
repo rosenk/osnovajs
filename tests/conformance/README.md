@@ -1,5 +1,7 @@
 # Conformance examples
 
+The language target is ECMAScript 2024, strict mode, ES modules.
+
 Each file in this directory is a small JavaScript program that asks one
 question about the compiler. The first lines of the file state the
 expected answer. The examples are the reference for what `osnovajs` and
@@ -20,8 +22,8 @@ header as it is.
    a result for such a program, for example `undefined` or `NaN`. The
    compiler still rejects it.
 
-The second principle is a decision of the project, and some of its
-cases are still open. Each open case has a `decision:` line.
+The decisions below take precedence over older `decision: open` markers.
+The original fixture headers are preserved.
 
 ## Header
 
@@ -43,7 +45,7 @@ cases are still open. Each open case has a `decision:` line.
 | `env:` | The contract of the environment that the example needs: `gl`, `timers`, `clock`, `random` or `args`. |
 | `rights:` | Everything the program may ask of the system, as `osnova trust` reports it. |
 | `note:` | Why the expectation holds. |
-| `decision: open` | The expectation is a recommendation. The owner has not decided yet. |
+| `decision: open` | Historical marker. See Decisions for the resolved policy. |
 
 For a rejection, the line that must appear in the diagnostic ends with
 `//!`. The diagnostic names the JavaScript file and that line.
@@ -114,17 +116,20 @@ numbers: examples, passed, failed, and not yet supported. It prints the
 failed examples by path. The total of passed examples is the measure of
 progress of the compiler.
 
-## Open decisions
+## Decisions
 
-| Example | Question |
-|---|---|
-| `03-control/optional-result-used` | Is arithmetic on a value that can be `undefined` rejected? |
-| `05-records/missing-field` | Is a read of a field that the record never has rejected? |
-| `07-arrays/constant-index-outside` | Is a constant index outside the array rejected? |
-| `09-missing-values/map-get-unchecked` | Same question as `optional-result-used`, for `Map.get`. |
-| `13-ownership/buffer-not-released` | Does the contract of the environment use `end(...)`, so that Osnova releases the buffer by itself? |
-| `13-ownership/released-on-one-path` | Same question as `buffer-not-released`. |
-| `13-ownership/stored-and-still-used` | How does the translation represent one object that is kept in several places? |
-| `14-budget/work-follows-the-input` | Can a suspension point inside a loop run another JavaScript callback? |
-| `15-dynamic/delete-field` | Is `delete` rejected? |
-| `15-dynamic/arguments-object` | Is `arguments` accepted when it does not escape? |
+* Reject arithmetic on possibly absent results (`03-control/optional-result-used`
+  and `09-missing-values/map-get-unchecked`), missing fields
+  (`05-records/missing-field`), out-of-range constant indices
+  (`07-arrays/constant-index-outside`) and `15-dynamic/delete-field`.
+* Require explicit release on every path for linear resources
+  (`13-ownership/buffer-not-released` and `13-ownership/released-on-one-path`).
+  Never insert an implicit release to hide a leak.
+* Reject conflicting shared mutation (`13-ownership/stored-and-still-used`).
+  Allow read-only sharing and accesses proved disjoint.
+* For `14-budget/work-follows-the-input`, prove bounds on pure computation
+  or expose unbounded work through Div and Busy. Suspend at actual requests
+  for I/O, frames, timers or events. Never add a suspension per iteration.
+* Accept local reads of the strict-mode `arguments` object
+  (`15-dynamic/arguments-object`). Reject escaping uses and
+  `arguments.callee`. All ten original decisions are settled.

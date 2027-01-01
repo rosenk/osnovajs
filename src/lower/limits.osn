@@ -1,0 +1,86 @@
+use fold { scalar_op, trunc_number }
+use lexer { equal }
+use numbers { peek, read_number }
+use syntax { node_end, node_start, same_key, spelling, subtree }
+use std/host { HostIO, pause }
+
+// Only a dominating, single-arm assignment can establish a clamp.
+// Its other path either proves an upper bound or admits NaN, which
+// fails both counting comparisons. Zero denotes an unknown limit.
+fn clamp_limit(s: []u8, tree: []u8, arm: u64, name_at: u64) -> u64 / {HostIO} {
+    if arm < 7 or arm >= 4096 or peek(tree,arm * 16) != 47u8 { return 0; }
+    let lhs = arm - 4;
+    let rhs = arm - 3;
+    let test = arm - 5;
+    if peek(tree,(arm - 1) * 16) != 32u8 or peek(tree,(arm - 2) * 16) != 27u8 or
+        subtree(tree,arm - 2) != lhs or subtree(tree,test) != subtree(tree,arm) or
+        peek(tree,lhs * 16) != 2u8 or not same_key(s,tree,lhs,name_at) or
+        peek(tree,rhs * 16) != 9u8 or not equal(scalar_op(s,node_end(tree,lhs),node_start(tree,rhs)),"=") { return 0; }
+    let mut cmp = test;
+    let neg = peek(tree,test * 16) == 29u8 and peek(s,node_start(tree,test)) == '!';
+    if neg { cmp = test - 1; }
+    if peek(tree,cmp *% 16) == 11u8 { cmp = cmp -% 1; }
+    if neg and peek(tree,cmp *% 16) == 28u8 {
+        let left = subtree(tree,cmp -% 1) -% 1;
+        if left >= cmp or not equal(scalar_op(s,node_end(tree,left),node_start(tree,cmp -% 1)),"&&") { return 0; }
+        cmp = cmp -% 1;
+    }
+    let a = cmp -% 2;
+    let b = cmp -% 1;
+    if peek(tree,cmp *% 16) != 26u8 or subtree(tree,cmp) != a or peek(tree,a *% 16) != 2u8 or
+        not same_key(s,tree,a,lhs) or peek(tree,b *% 16) != 9u8 { return 0; }
+    let op = scalar_op(s,node_end(tree,a),node_start(tree,b));
+    if neg and (equal(op,"<") or equal(op,"<=")) or not neg and (equal(op,">") or equal(op,">=")) {
+        let x = read_number(spelling(s,tree,b));
+        let y = read_number(spelling(s,tree,rhs));
+        let top = if x > y { x } else { y };
+        if top >= 0.0 and top <= 65535.0 and trunc_number(top) == top { return u64(top) +% 1; }
+    }
+    0
+}
+
+// Closed Core loops still test the original JS condition on every
+// turn. A false comparison remains false because neither operand changes.
+fn loop_limit(s: []u8, tree: []u8, root: u64, head: u64, step: u64) -> u64 / {HostIO}
+where tree.len <= 65536 {
+    let first = subtree(tree,root);
+    if head >= 4096 or head != first +% 4 or first >= head or step != head + 4 or
+        peek(tree,first * 16) != 8u8 or peek(tree,(first + 1) * 16) != 9u8 or
+        peek(tree,(first + 2) * 16) != 24u8 or peek(tree,(first + 3) * 16) != 23u8 or
+        not equal(scalar_op(s,node_start(tree,first + 3),node_start(tree,first)),"let") or
+        peek(tree,head * 16) != 2u8 or not same_key(s,tree,head,first) or
+        not same_key(s,tree,head,head + 3) or peek(tree,(head + 2) * 16) != 26u8 { return 0; }
+    let rhs = head + 1;
+    let op = scalar_op(s,node_end(tree,head),node_start(tree,rhs));
+    if not equal(op,"<") and not equal(op,"<=") { return 0; }
+    let from = read_number(spelling(s,tree,first + 1));
+    if not (from >= 0.0 and from <= 65535.0 and trunc_number(from) == from) { return 0; }
+    let mut limit = 0;
+    let mut allowed = 4096;
+    if peek(tree,rhs * 16) == 9u8 {
+        let end = read_number(spelling(s,tree,rhs));
+        if end >= 0.0 and end <= 65535.0 and trunc_number(end) == end { limit = u64(end) +% 1; }
+    } else if peek(tree,rhs * 16) == 2u8 {
+        // Walk previous siblings and require a top-level loop.
+        let mut cursor = first;
+        for j in 0..first {
+            pause();
+            let c = cursor;
+            if c > 0 and c <= first and limit == 0 {
+                limit = clamp_limit(s,tree,c - 1,rhs);
+                if limit > 0 { allowed = c -% 3; }
+                cursor = subtree(tree,c - 1);
+            }
+        }
+    }
+    for j in 0..tree.len / 16 {
+        pause();
+        let k = peek(tree,j * 16);
+        if allowed < 4096 and j > root and subtree(tree,j) <= root and k != 1u8 { return 0; }
+        if (k == 27u8 or k == 30u8) and j != step and j != allowed {
+            let name_at = subtree(tree,j);
+            if same_key(s,tree,name_at,head) or same_key(s,tree,name_at,rhs) { return 0; }
+        }
+    }
+    limit
+}

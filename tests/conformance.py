@@ -82,6 +82,7 @@ def main():
     total, pending, details = Counter(), Counter(), []
     failures = Counter()
     runtime = Counter()
+    decisions = (ROOT / "README.md").read_text().split("## Decisions")[1]
     runtime_missing = Counter()
     print("aspect examples passed failed unsupported")
     for folder in sorted(p for p in ROOT.iterdir() if p.is_dir()):
@@ -91,7 +92,8 @@ def main():
             expect = next((s[11:] for s in lines if s.startswith("// expect: ")), None)
             if expect is None:
                 continue
-            opened = any(s.startswith("// decision: open") for s in lines)
+            marked = any(s.startswith("// decision: open") for s in lines)
+            opened = marked and f"`{folder.name}/{path.stem}`" not in decisions
             with tempfile.TemporaryDirectory(dir="target") as tmp:
                 try:
                     status, reason = check(path, Path(tmp), lines, expect)

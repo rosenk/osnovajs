@@ -89,6 +89,11 @@ with tempfile.TemporaryDirectory(dir="target") as tmp:
     ]:
         src.write_text(code)
         subprocess.run(["target/osnovajs", src, packet], check=True, env={"PATH": ""})
-        subprocess.run(["osnova", "build", "--forbid-busy", "-o", program, packet], check=True)
+        busy = "for(" in code or "while(" in code
+        if busy:
+            denied = subprocess.run(["osnova", "check", "--forbid-busy", packet], capture_output=True)
+            assert denied.returncode and b"Busy" in denied.stderr, denied
+        policy = "--allow-busy" if busy else "--forbid-busy"
+        subprocess.run(["osnova", "build", policy, "-o", program, packet], check=True)
         assert subprocess.check_output([program, *args], text=True, timeout=5) == expected
 print("Grouped expressions, argument order and unsupported input cases passed")
