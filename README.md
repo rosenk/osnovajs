@@ -315,7 +315,7 @@ operator values or JavaScript semantics.
 On three.core.js the current tree matches 142369 of 142369 records with
 0 extras. A Linux x86-64 run took 0.19 seconds with 8860 KiB peak RSS.
 The [compiler trust report](docs/trust.json) gives a stack bound of
-7840 bytes, zero Grow and Busy, and finite per-region bounds.
+7776 bytes, zero Grow and Busy, and finite per-region bounds.
 RSS is a measurement on this input, not a proven total bound.
 
 ## Expression inventory
@@ -333,12 +333,25 @@ node's UTF-8 byte interval to identify a position.
 | 25, 26 | Function, class |
 
 The solver builds parent links from the subtree boundaries. It links
-reads to earlier initializers in the same lexical scope and feeds the
-initializer evidence into direct calls. Writes, collisions and dynamic
-evaluation limit this inference. The expression report also follows
+reads to earlier initializers through up to 32 enclosing lexical scopes
+and feeds initializer evidence into direct calls. Shadowing, writes
+(including parenthesized targets in closures), collisions and dynamic
+evaluation limit this inference. A nested `var` declaration blocks lookup
+of an outer name throughout the containing function. The expression report also follows
 assignment values, property names, member accesses, parentheses and
 sequence results for up to 32 rounds. A callee must be callable on
 successful invocation. This gives no guarantee that invocation succeeds.
+
+The inventory also reads adjacent JSDoc comments. It recognizes a single
+`number`, `string` or `boolean` in `@param`, `@return` and `@type` on a
+direct assignment to `this.name` in an instance method. Optional parameter
+annotations require a default. A `Function` annotation can contribute an
+expression kind. Unions and array representations remain unresolved.
+The solver checks independent evidence first, including individual
+exact-arity calls to unambiguous top-level functions. Detected conflicts
+produce a warning and disable the disputed annotation. Arbitrary writes
+through aliases are outside this check. These annotations inform the
+inventory only and do not authorize code generation.
 
 The type of a function expression is distinct from its return type.
 A noncomputed property declaration name denotes the initialized value,
@@ -573,7 +586,10 @@ file. Every reference entry counts, including ranges with no matching
 node. Unmatched and ambiguous ranges are subsets of the unresolved
 positions. `unverified` counts inferred kinds without a reference kind.
 The comparison uses outer kinds for arrays, records and classes.
-A disagreement fails the test.
+A disagreement fails the test. The [expression report](docs/reports/expressions.txt)
+breaks down missing kinds by syntax and reference type for game and library
+modules separately. The optional browser test reports array annotations
+that also receive typed arrays. Observations never feed compiler inference.
 
 Set `GAME` to the game checkout with installed Three.js. Omit
 `--observe` for static analysis only. The optional browser pass uses

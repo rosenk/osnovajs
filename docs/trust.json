@@ -5,9 +5,9 @@
       {
         "title": "proved for every run",
         "lines": [
-          "others wait for at most 954239 calls",
+          "others wait for at most 954429 calls",
           "open at one time: at most 1 File",
-          "stack: at most 7840 bytes",
+          "stack: at most 7776 bytes",
           "asks the system only for: write, read, close, open"
         ]
       },
@@ -26,8 +26,11 @@
         "title": "memory per activation",
         "lines": [
           "target LinuxX86_64",
-          "stack: at most 7840 bytes (7.65625 KiB)",
-          "binding_edges: region here payload: at most 589832 bytes (576.0078125 KiB)",
+          "stack: at most 7776 bytes (7.59375 KiB)",
+          "resolve_binding: region here payload: at most 16 bytes (0.015625 KiB)",
+          "hoisted_barriers: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "hoisted_barriers: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "binding_edges: region here payload: at most 786440 bytes (768.0078125 KiB)",
           "binding_edges: region here payload: at most 8 bytes (0.0078125 KiB)",
           "callback_vector: region here payload: at most 24 bytes (0.0234375 KiB)",
           "callback_vector: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -42,6 +45,15 @@
           "solve_constraints: region here payload: at most 2555912 bytes (2496.0078125 KiB)",
           "field_token: region here payload: at most 8 bytes (0.0078125 KiB)",
           "exit_constraint: region here payload: at most 16 bytes (0.015625 KiB)",
+          "doc_start: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "contract: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "documented_parameters: region here payload: at most 0 bytes (0 KiB)",
+          "contract_warning: region here payload: at most 0 bytes (0 KiB)",
+          "validate_contracts: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "receiver_owner: region here payload: at most 16 bytes (0.015625 KiB)",
+          "member_contracts: region here payload: at most 1114120 bytes (1088.0078125 KiB)",
+          "check_documented_calls: region here payload: at most 524288 bytes (512 KiB)",
+          "check_documented_calls: region here payload: at most 24 bytes (0.0234375 KiB)",
           "comparison: region here payload: at most 8 bytes (0.0078125 KiB)",
           "truth_text: region here payload: at most 8 bytes (0.0078125 KiB)",
           "truth_start: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -74,6 +86,7 @@
           "local_body: region here payload: at most 8 bytes (0.0078125 KiB)",
           "decimal: region here payload: at most 8 bytes (0.0078125 KiB)",
           "error_number: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "diagnostic_site: region here payload: at most 16 bytes (0.015625 KiB)",
           "main: region here payload: at most 512 bytes (0.5 KiB)",
           "main: region here payload: at most 4104 bytes (4.0078125 KiB)",
           "main: region here payload: at most 4194312 bytes (4096.0078125 KiB)",
@@ -90,7 +103,7 @@
           "import_constraints: region here payload: at most 16 bytes (0.015625 KiB)",
           "export_constraints: region here payload: at most 1048600 bytes (1024.0234375 KiB)",
           "export_constraints: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "visit_module: region here payload: at most 4980736 bytes (4864 KiB)",
+          "visit_module: region here payload: at most 7077888 bytes (6912 KiB)",
           "append_module: region here payload: at most 8 bytes (0.0078125 KiB)",
           "project_types: region here payload: at most 23626784 bytes (23073.03125 KiB)",
           "parameters: region here payload: at most 8200 bytes (8.0078125 KiB)",
@@ -137,7 +150,6 @@
           "lex: region here payload: at most 8 bytes (0.0078125 KiB)",
           "outline: region here payload: at most 48 bytes (0.046875 KiB)",
           "arg: region here payload: at most 4896 bytes (4.78125 KiB)",
-          "reject: region here payload: at most 16 bytes (0.015625 KiB)",
           "nodes: region here payload: at most 517472 bytes (505.34375 KiB)",
           "nodes: region here payload: at most 8 bytes (0.0078125 KiB)",
           "nodes: region here payload: at most 48 bytes (0.046875 KiB)",
@@ -167,7 +179,7 @@
       {
         "title": "program",
         "lines": [
-          "version bb9918732bd4fd5d6cbae952ccc548e2",
+          "version 3690d4ccce6a15ba505a46f4b9e8cc66",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -182,16 +194,31 @@
         ]
       }
     ],
-    "version": "bb9918732bd4fd5d6cbae952ccc548e2",
+    "version": "3690d4ccce6a15ba505a46f4b9e8cc66",
     "target": "LinuxX86_64",
     "profile": "default",
-    "stack_bytes": 7840,
-    "pace_calls": 954239,
+    "stack_bytes": 7776,
+    "pace_calls": 954429,
     "regions": [
+      {
+        "function": "resolve_binding",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "hoisted_barriers",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "hoisted_barriers",
+        "region": "here",
+        "bytes": 24
+      },
       {
         "function": "binding_edges",
         "region": "here",
-        "bytes": 589832
+        "bytes": 786440
       },
       {
         "function": "binding_edges",
@@ -262,6 +289,51 @@
         "function": "exit_constraint",
         "region": "here",
         "bytes": 16
+      },
+      {
+        "function": "doc_start",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "contract",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "documented_parameters",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "contract_warning",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "validate_contracts",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "receiver_owner",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "member_contracts",
+        "region": "here",
+        "bytes": 1114120
+      },
+      {
+        "function": "check_documented_calls",
+        "region": "here",
+        "bytes": 524288
+      },
+      {
+        "function": "check_documented_calls",
+        "region": "here",
+        "bytes": 24
       },
       {
         "function": "comparison",
@@ -424,6 +496,11 @@
         "bytes": 24
       },
       {
+        "function": "diagnostic_site",
+        "region": "here",
+        "bytes": 16
+      },
+      {
         "function": "main",
         "region": "here",
         "bytes": 512
@@ -506,7 +583,7 @@
       {
         "function": "visit_module",
         "region": "here",
-        "bytes": 4980736
+        "bytes": 7077888
       },
       {
         "function": "append_module",
@@ -737,11 +814,6 @@
         "function": "arg",
         "region": "here",
         "bytes": 4896
-      },
-      {
-        "function": "reject",
-        "region": "here",
-        "bytes": 16
       },
       {
         "function": "nodes",

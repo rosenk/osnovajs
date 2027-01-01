@@ -87,6 +87,7 @@ where tree.len <= 4194304, source.len == 262144 {
     let mut parent = [262144]0;
     expression_parents(tree,mut parent);
     expression_edges(s,tree,mut seeds,parent,mut source);
+    documented_parameters(s,tree,parent,mut seeds,mut source);
     binding_edges(s,tree,mut parent,mut source)
 }
 

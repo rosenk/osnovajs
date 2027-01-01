@@ -160,7 +160,16 @@ where tree.len <= 4194304 {
     let mut edges = [262144]0;
     prepare_expressions(data,tree,mut seeds,mut edges);
     pause();
-    solve_constraints(data,tree,mut types,mut results,file,table,mut nominal,edges);
+    solve_constraints(data,tree,mut types,mut results,file,table,mut nominal,edges,"");
+    pause();
+    let mut parent = [262144]0;
+    expression_parents(tree,mut parent);
+    check_documented_calls(file,data,tree,types,parent,mut seeds,report);
+    let members = member_contracts(file,data,tree,parent,types,results,mut seeds,report);
+    if validate_contracts(file,data,tree,types,mut seeds,report) or members {
+        pause();
+        solve_constraints(data,tree,mut types,mut results,file,table,mut nominal,edges,seeds);
+    }
     if report {
         pause();
         if expressions { expression_report(data,tree,mut types,seeds,edges); }

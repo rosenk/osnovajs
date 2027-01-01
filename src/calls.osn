@@ -22,7 +22,7 @@ fn bucket(name: []u8) -> slot: u64 where name.len <= 64, slot < 65536 {
 
 // A pass uses the preceding argument index. Newly discovered returns
 // become available at call sites on the next pass, in either source order.
-fn classify_module(s: []u8, tree: []u8, mut types: []u8, roles: []u8, args: []u64, returns: []u8, constants: []u8, mut exits: []u8, mut results: []u8, edges: []u64) -> unit / {HostIO}
+fn classify_module(s: []u8, tree: []u8, mut types: []u8, roles: []u8, args: []u64, returns: []u8, constants: []u8, mut exits: []u8, mut results: []u8, edges: []u64, contracts: []u8) -> unit / {HostIO}
 where tree.len <= 4194304, args.len == 65536, returns.len == 65536, constants.len == 65536 {
     for block in 0..(tree.len + 511) / 512 {
         pause();
@@ -34,7 +34,9 @@ where tree.len <= 4194304, args.len == 65536, returns.len == 65536, constants.le
                     let t = classify(s,tree,types,i);
                     let role = roles[i];
                     types[i] = t;
-                    if roles[i] == 31u8 { types[i] = 31u8; }
+                    if (tree[at] == 8u8 or tree[at] == 22u8 or tree[at] == 21u8) and scalar(peek(contracts,i)) {
+                        types[i] = peek(contracts,i);
+                    } else if roles[i] == 31u8 { types[i] = 31u8; }
                     else if roles[i] == 30u8 { types[i] = 30u8; }
                     else if roles[i] == 32u8 { types[i] = 1u8; }
                     else if tree[at] == 17u8 and t == 7u8 {
@@ -81,7 +83,9 @@ where tree.len <= 4194304, args.len == 65536, returns.len == 65536, constants.le
                         let fact = exit_constraint(tree,types,exits,i);
                         exits[i] = fact;
                         if tree[at] == 33u8 or tree[at] == 37u8 {
-                            results[i] = result_constraint(s,tree,types,exits,i);
+                            let result = result_constraint(s,tree,types,exits,i);
+                            let documented = peek(contracts,i);
+                            results[i] = if scalar(documented) and not known_kind(result) and result != 19u8 { documented } else { result };
                         }
                     }
                 }
@@ -280,7 +284,7 @@ where tree.len <= 4194304, args.len == 65536, returns.len == 65536 {
 // Build the binding and call graph once. A round reads an immutable
 // snapshot of previous facts, then joins all incoming calls for each
 // binding before publishing any results. Unseeded cycles stay unknown.
-fn solve_constraints(s: []u8, tree: []u8, mut types: []u8, mut results: []u8, file: []u8, table: []u8, mut nominal: []u64, edges: []u64) -> unit / {HostIO}
+fn solve_constraints(s: []u8, tree: []u8, mut types: []u8, mut results: []u8, file: []u8, table: []u8, mut nominal: []u64, edges: []u64, contracts: []u8) -> unit / {HostIO}
 where tree.len <= 4194304 {
     let mut instances = [262144]0u8;
     let mut exits = [262144]0u8;
@@ -300,7 +304,7 @@ where tree.len <= 4194304 {
     for round in 0..129 {
         if active {
             pause();
-            classify_module(s,tree,mut types,roles,args,returns,constants,mut exits,mut results,edges);
+            classify_module(s,tree,mut types,roles,args,returns,constants,mut exits,mut results,edges,contracts);
             // Fresh receiver proofs depend only on the source. Keep them
             // across rounds and publish them before solving callers.
             if round == 0 { infer_instances(s,tree,mut types,mut instances,roles,blocked,mut nominal); }

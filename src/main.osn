@@ -26,6 +26,14 @@ fn error_number(n: u64) -> unit / {HostIO} {
 
 fn reject(file: []u8, src: []u8, at: u64, message: []u8) -> unit / {HostIO, Fail[CompileError]}
 where at <= src.len, src.len <= 2097152 {
+    print_error("error");
+    print_error(message);
+    diagnostic_site(file,src,at);
+    fail(CompileError::Rejected)
+}
+
+fn diagnostic_site(file: []u8, src: []u8, at: u64) -> unit / {HostIO}
+where at <= src.len, src.len <= 2097152 {
     let mut line = 1;
     let mut start = 0;
     for block in 0..(at + 1023) / 1024 {
@@ -36,8 +44,6 @@ where at <= src.len, src.len <= 2097152 {
         }
     }
     let base = if start <= at { start } else { at };
-    print_error("error");
-    print_error(message);
     print_error("\n --> ");
     print_error(file);
     print_error(":");
@@ -59,8 +65,7 @@ where at <= src.len, src.len <= 2097152 {
             }
         }
     }
-    print_error("^\n");
-    fail(CompileError::Rejected)
+    print_error("^\n")
 }
 
 fn blank(c: u8) -> bool { c == ' ' or c == '\n' or c == 13u8 or c == 9u8 }

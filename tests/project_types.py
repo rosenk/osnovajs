@@ -155,3 +155,30 @@ for body, expected in [
     rows = facts("function choose(x){return x;} function compute(){" + body + "}")
     assert rows[0][0] == expected, (body, rows)
 print("Local initializer edges into direct calls passed")
+
+for src, expected in [
+    ("/** @param {number} x */ function id(x){return x;}", "number"),
+    ("/** @param {number} other */ function id(x){return x;}", "unknown"),
+    ("/** @param {number|string} x */ function id(x){return x;}", "unknown"),
+    ("/** @param {number} x */ const n=1; function id(x){return x;}", "unknown"),
+    ("/** @return {number} */ function id(){return external();}", "number"),
+    ("class A {constructor(){/** @type {number} */ this.x=other;} get(){return this.x;}}", "number"),
+    ("class A {constructor(){/** @type {number} */ this.x=other;} set(){this.x='s';} get(){return this.x;}}", "unknown"),
+    ("class A {constructor(){/** @type {number} */ this.x=other;}} class B {get(){return this.x;}}", "unknown"),
+    ("const x=1; function f(flag){if(flag){var x='s';}return x;}", "unknown"),
+    ("const x=1; function f(flag){if(flag){let x='s';}return x;}", "number"),
+    ("let y=1; function mutate(){((y))='s';} function read(){return y;}", "unknown"),
+    ("function outer(){const n=4; function read(){return n;}}", "number"),
+]:
+    rows = facts(src)
+    row = rows[0] if src.startswith("function outer") else rows[-1]
+    assert row[0] == expected, (src, rows)
+
+with tempfile.TemporaryDirectory() as d:
+    p = Path(d) / "conflict.js"
+    p.write_text('/** @param {number} x */\nfunction id(x) { return x; }\nid(1);\nid("bad");')
+    test = subprocess.run(["target/osnovajs", "--project-types", p], capture_output=True,
+                          text=True, check=True)
+    assert "warning[contract]" in test.stderr and "unknown" in test.stdout
+    assert "conflict.js:4:4" in test.stderr and "conflict.js:2:13" in test.stderr
+print("Lexical captures and documented parameter, property and return contracts passed")

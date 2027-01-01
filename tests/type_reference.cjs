@@ -139,7 +139,14 @@ for (const file of files) {
       if (index < 0 || !type || inferred[index] !== "unknown") throw Error(row);
       inferred[index] = type;
     }
+    const documentedArrays = n.parameters.map((p) => {
+      const tag = ts.getJSDocParameterTags(p).find((t) =>
+        /^Array(?:<.*>)?$/.test(t.typeExpression?.type.getText(src) ?? ""),
+      );
+      return tag ? src.getLineAndCharacterOfPosition(tag.getStart(src)).line + 1 : 0;
+    });
     functions.push({
+      documentedArrays,
       inferred,
       detail,
       name,
@@ -361,6 +368,8 @@ function report(values) {
   for (const r of results) {
     r.inferred.forEach((type, j) => {
       const kinds = r.arguments[j].filter((x) => x !== "?").map(parameterKind);
+      if (r.documentedArrays[j] && kinds.some((x) => x !== "array"))
+        console.log("array contract", r.name, r.documentedArrays[j], r.params[j][0], kinds.join(","));
       if (type !== "unknown" && kinds.some((x) => x !== type))
         console.log("parameter conflict", r.name, r.a, r.params[j][0], type, kinds);
     });

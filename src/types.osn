@@ -10,6 +10,7 @@ fn type_name(t: u8) -> []u8 {
     if t == 3u8 { return "boolean"; }
     if t == 4u8 { return "null"; }
     if t == 5u8 { return "undefined"; }
+    if t == 25u8 { return "function"; }
     if t == 23u8 { return "array"; }
     if t == 24u8 { return "record"; }
     if t == 6u8 { return "unknown\tparameter types need direct call analysis"; }
@@ -243,9 +244,9 @@ fn report_parameters(s: []u8, tree: []u8, types: []u8, body: u64, nominal: []u64
             print_text("=class:");
             print_text(spelling(s,tree,nominal[j] -% 1));
         } else if j < types.len and peek(tree,j * 16) == 22u8 and known_kind(types[j]) and
-            subtree(tree,j) == j -% 1 and peek(tree,j * 16 -% 16) == 8u8 {
+            peek(tree,subtree(tree,j) *% 16) == 8u8 {
             print_text("\t");
-            report_number(node_start(tree,j -% 1));
+            report_number(node_start(tree,subtree(tree,j)));
             print_text("=");
             print_text(type_name(types[j]));
         }
@@ -268,7 +269,7 @@ where tree.len <= 4194304, edges.len == 262144 {
                     k == 21u8 or k >= 26u8 and k <= 31u8 or k == 55u8 or k == 57u8;
                 let seed = peek(seeds,i);
                 if seed == 255u8 { types[i] = 0u8; }
-                else if seed != 0u8 { types[i] = seed; }
+                else if seed != 0u8 and k != 22u8 and k != 33u8 { types[i] = seed; }
                 else if k == 33u8 or k == 37u8 { types[i] = 25u8; }
                 else if k == 8u8 and peek(tree,i * 16 + 16) == 22u8 and known_kind(peek(types,i + 1)) {
                     types[i] = peek(types,i + 1);

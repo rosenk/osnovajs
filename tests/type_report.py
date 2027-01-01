@@ -28,6 +28,14 @@ def compare_expressions(paths, directory):
     cursor = 0
     total = Counter()
     conflicts = []
+    missing = {"game": Counter(), "three": Counter()}
+    classes = {group: Counter() for group in missing}
+    categories = {
+        2: "reference", 8: "binding", 3: "property-name", 4: "this",
+        21: "field", 12: "call", 15: "new", 13: "index", 27: "assignment",
+        31: "conditional", 11: "parentheses", 0: "unmatched",
+        **dict.fromkeys((26, 28, 29, 30), "operator"),
+    }
     columns = ["positions", "inferred", "agree", "conflict", "unverified",
                "missing", "both-unknown", "unmatched", "ambiguous"]
     manifest = json.loads((directory / "sources.json").read_text())
@@ -38,7 +46,10 @@ def compare_expressions(paths, directory):
             raise ValueError(f"{path}: stale expression reference")
         nodes = subprocess.check_output(["target/osnovajs", "--nodes", path])
         spans = {}
-        for _, a, b, _ in struct.iter_unpack("<4I", nodes):
+        kinds = {}
+        group = "three" if path.name.startswith("three.") else "game"
+        for k, a, b, _ in struct.iter_unpack("<4I", nodes):
+            kinds.setdefault((a, b), k)
             actual = spans.setdefault((a, b), set())
             tag = tags[cursor]
             cursor += 1
@@ -55,6 +66,11 @@ def compare_expressions(paths, directory):
                 counts["ambiguous"] += 1
             if not facts or len(facts) != 1:
                 counts["both-unknown" if reference == "?" else "missing"] += 1
+                if reference != "?":
+                    category = categories.get(kinds.get((a, b), 0), "other")
+                    missing[group][category, reference.split(":")[0]] += 1
+                    if reference.startswith("class:"):
+                        classes[group][reference[6:]] += 1
                 continue
             ours, = facts
             counts["inferred"] += 1
@@ -71,6 +87,17 @@ def compare_expressions(paths, directory):
         total.update(counts)
     assert cursor == len(tags), (cursor, len(tags))
     print("total", *(total[k] for k in columns))
+    assert sum(c.total() for c in missing.values()) == total["missing"]
+    for group, matrix in missing.items():
+        labels = sorted({t for _, t in matrix})
+        print("missing", group, *labels, "total")
+        rows = Counter()
+        for (category, _), n in matrix.items():
+            rows[category] += n
+        for category, count in rows.most_common():
+            print(category, *(matrix[category, t] for t in labels), count)
+        print("subtotal", *(sum(matrix[c, t] for c in rows) for t in labels), rows.total())
+        print("class names", *(f"{name}={count}" for name, count in classes[group].most_common()))
     if conflicts:
         raise AssertionError(f"{len(conflicts)} expression conflicts: {conflicts[:10]}")
 

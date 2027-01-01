@@ -1,15 +1,75 @@
 use std/host { HostIO, pause }
 use std/text { equal }
 
-// Use lexical scope and spelling together. Colliding declarations
-// invalidate their slot. A write anywhere with the same spelling
-// conservatively disables propagation for mutable bindings.
+// A collision is a barrier. Never skip an unresolved inner declaration
+// to use a binding from an outer block.
+fn resolve_binding(s: []u8, tree: []u8, scopes: []u64, keys: []u64, i: u64, hash: u64) -> u64 {
+    let mut scope = if i < scopes.len { scopes[i] } else { 0 };
+    let mut result = 0;
+    for depth in 0..32 {
+        let p = scope;
+        if p > 0 and p < scopes.len {
+            let slot = (p *% 131 +% hash) % 65536;
+            let key = if slot < keys.len { keys[slot] } else { 0 };
+            if key == 0 { scope = scopes[p]; }
+            else {
+                let id = key - 1;
+                if id < scopes.len and scopes[id] == p and same_key(s,tree,id,i) { result = key; }
+                scope = 0;
+            }
+        }
+    }
+    result
+}
+
+// A block-local var initializer may never execute, but the name
+// shadows outer bindings throughout the containing function.
+fn hoisted_barriers(s: []u8, tree: []u8, parent: []u64, mut keys: []u64) -> bool / {HostIO}
+where tree.len <= 4194304, parent.len == 262144, keys.len == 65536 {
+    let n = tree.len / 16;
+    let mut safe = true;
+    for block in 0..(n + 15) / 16 {
+        pause();
+        for j in 0..16 {
+            let i = block *% 16 +% j;
+            if i < n and i < 262144 and peek(tree,i * 16) == 8u8 {
+                let mut p = parent[i];
+                let mut hoisted = false;
+                let mut nested = false;
+                for depth in 0..64 {
+                    if p > i and p < n and p < 262144 {
+                        let next = parent[p];
+                        let k = peek(tree,p * 16);
+                        if not hoisted {
+                            if k == 23u8 {
+                                let a = node_start(tree,p);
+                                hoisted = peek(s,a) == 'v' and peek(s,a +% 1) == 'a' and peek(s,a +% 2) == 'r';
+                                p = if hoisted { next } else { 0 };
+                            } else if k == 24u8 or k == 43u8 or k == 44u8 or k == 46u8 or k == 68u8 or k == 69u8 {
+                                p = next;
+                            } else { p = 0; }
+                        } else if k == 1u8 or k == 17u8 or k == 45u8 {
+                            if nested {
+                                let name = spelling(s,tree,i);
+                                if name.len > 0 and name.len <= 64 { keys[(p *% 131 +% bucket(name)) % 65536] = 262145; }
+                            }
+                            p = 0;
+                        } else { nested = true; p = next; }
+                    }
+                }
+                if p != 0 { safe = false; }
+            }
+        }
+    }
+    safe
+}
+
 fn binding_edges(s: []u8, tree: []u8, mut scopes: []u64, mut source: []u64) -> unit / {HostIO}
 where tree.len <= 4194304, scopes.len == 262144, source.len == 262144 {
     let n = tree.len / 16;
     let mut keys = [65536]0;
-    let mut written = [65536]false;
-    let mut safe = true;
+    let mut written = [262144]false;
+    let mut safe = hoisted_barriers(s,tree,scopes,mut keys);
     for block in 0..(n + 31) / 32 {
         pause();
         for j in 0..32 {
@@ -25,6 +85,13 @@ where tree.len <= 4194304, scopes.len == 262144, source.len == 262144 {
                     scope = scopes[p];
                 }
                 scopes[i] = scope;
+                if k == 2u8 or k == 11u8 {
+                    if owner == 11u8 and p < 262144 and written[p] or owner == 30u8 or
+                        owner == 27u8 and subtree(tree,p) == subtree(tree,i) or owner == 72u8 or
+                        owner == 73u8 or owner == 74u8 or owner == 49u8 or owner == 50u8 {
+                        written[i] = true;
+                    }
+                }
                 if k == 8u8 or k == 2u8 {
                     let label = spelling(s,tree,i);
                     if equal(label,"eval") { safe = false; }
@@ -32,11 +99,9 @@ where tree.len <= 4194304, scopes.len == 262144, source.len == 262144 {
                         let hash = bucket(label);
                         let slot = (scope *% 131 +% hash) % 65536;
                         if k == 8u8 {
-                            if owner == 24u8 and source[i] > 0 and keys[slot] == 0 { keys[slot] = i + 1; }
+                            if owner == 22u8 and p == i + 1 { source[i] = i + 1; }
+                            if keys[slot] == 0 { keys[slot] = i + 1; }
                             else { keys[slot] = 262145; }
-                        } else if owner == 30u8 or owner == 27u8 and subtree(tree,p) == i or
-                            owner == 72u8 or owner == 73u8 or owner == 74u8 or owner == 49u8 or owner == 50u8 {
-                            written[hash] = true;
                         }
                     }
                 }
@@ -44,18 +109,25 @@ where tree.len <= 4194304, scopes.len == 262144, source.len == 262144 {
         }
     }
     if not safe { return (); }
-    for block in 0..(n + 63) / 64 {
-        pause();
-        for j in 0..64 {
-            let i = block *% 64 +% j;
-            if i < n and i < 262144 and peek(tree,i * 16) == 2u8 {
-                let label = spelling(s,tree,i);
-                if label.len > 0 and label.len <= 64 {
-                    let hash = bucket(label);
-                    let slot = (scopes[i] *% 131 +% hash) % 65536;
-                    let id = keys[slot] -% 1;
-                    if id < i and scopes[id] == scopes[i] and source[id] < i and not written[hash] and same_key(s,tree,id,i) {
-                        source[i] = source[id];
+    // Resolve all writes before forwarding any reads, including writes
+    // in nested closures. The bit for a reference is separate from its
+    // declaration's bit because they occupy distinct postorder nodes.
+    for phase in 0..2 {
+        for block in 0..(n + 15) / 16 {
+            pause();
+            for j in 0..16 {
+                let i = block *% 16 +% j;
+                if i < n and i < 262144 and peek(tree,i * 16) == 2u8 and written[i] == (phase == 0) {
+                    let label = spelling(s,tree,i);
+                    if label.len > 0 and label.len <= 64 {
+                        let key = resolve_binding(s,tree,scopes,keys,i,bucket(label));
+                        let id = key -% 1;
+                        if id < 262144 {
+                            if phase == 0 { written[id] = true; }
+                            else if id < i and source[id] > 0 and source[id] <= i and not written[id] {
+                                source[i] = source[id];
+                            }
+                        }
                     }
                 }
             }
