@@ -43,7 +43,7 @@ where src.len <= 2097152, tokens.len <= 2097152, size <= out.len {
                         if pos <= out.len and 8 <= out.len - pos and begin <= a {
                             pos = span_pair(mut out, pos, begin, b);
                             fresh = true;
-                        } else { reject(file, src, a, "[A2]: statement capacity exceeded"); }
+                        } else { reject(file, src, a, "[capacity]: statement capacity exceeded"); }
                     }
                 }
             }

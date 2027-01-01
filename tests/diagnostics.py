@@ -1,0 +1,80 @@
+"""Verify the frontend/checker boundary with real, unmodified Core packages."""
+
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+
+if not __debug__:
+    raise RuntimeError("run without -O to validate results")
+
+cases = [
+    ("index", 8, "A4", ["pixels.length", "4"], "[4]", "[3]"),
+    ("budget", 10, "A4", ["tick", "2000000", "1000000"], "2000000", "8"),
+    ("missing", 8, "type", ["player", "null", "?."], "player.", "player?."),
+]
+
+
+def invoke(command, package, output, *options):
+    args = ["osnova", command, *options]
+    if command == "build":
+        args.extend(["-o", output])
+    return subprocess.run([*args, package], text=True, capture_output=True)
+
+
+with tempfile.TemporaryDirectory() as folder:
+    base = Path(folder)
+    for key, col, code, terms, before, after in cases:
+        source = Path("tests/diagnostics") / (key + ".js")
+        package = base / (key + ".osnc")
+        binary = base / key
+        subprocess.run(
+            ["target/osnovajs", source, package], check=True, env={"PATH": ""}
+        )
+        original = package.read_bytes()
+        assert original.startswith(b"OSNC") and b"std/" not in original
+        for command in ["check", "build", "trust"]:
+            report = command == "trust" and key == "budget"
+            human = invoke(command, package, binary, "--color=always")
+            assert (human.returncode == 0) == report, human
+            if report:
+                assert "2000000" in human.stdout
+            assert not binary.exists()
+            assert "\x1b[" in human.stderr and "-->" in human.stderr, human
+            assert f"{source}:2:{col}" in human.stderr, human
+            machine = invoke(command, package, binary, "--diagnostics-format=json")
+            assert (machine.returncode == 0) == report, machine
+            diag = json.loads(machine.stderr)
+            assert (diag["file"], diag["line"], diag["col"], diag["code"]) == (
+                str(source),
+                2,
+                col,
+                code,
+            ), diag
+            for term in terms:
+                assert term in diag["message"] and term in human.stderr, diag
+            for text in ["std/", "where", "one arm", "(start)", "arr.len"]:
+                assert text not in machine.stderr and text not in human.stderr
+            assert not binary.exists() and package.read_bytes() == original
+        safe = base / source.name
+        safe.write_text(source.read_text().replace(before, after))
+        subprocess.run(["target/osnovajs", safe, package], check=True)
+        for command in ["check", "trust", "build"]:
+            result = invoke(command, package, binary)
+            assert result.returncode == 0 and not result.stderr, result
+        subprocess.run([binary], check=True)
+        print(f"{key}: source locations, JSON, color and valid counterpart passed")
+    for expr, tag in [
+        ("console.log(9007199254740991 + 1)", "precision"),
+        ("console.log(4503599627370496 * 2)", "precision"),
+        (" " * 4097, "capacity"),
+    ]:
+        js = base / "frontend.js"
+        js.write_text(expr)
+        out = js.with_suffix(".osnc")
+        run = subprocess.run(
+            ["target/osnovajs", js, out], text=True, capture_output=True
+        )
+        assert (
+            run.returncode and not out.exists() and f"error[{tag}]" in run.stderr
+        ), run

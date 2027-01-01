@@ -85,7 +85,7 @@ where s.len <= 2097152, used <= out.len {
                         operand = false;
                     } else if quote == 96u8 and c == '$' and b == '{' {
                         if depth < stack.len { stack[depth] = 96u8; depth = depth + 1; }
-                        else { reject(file, s, i, "[A2]: nesting capacity exceeded"); }
+                        else { reject(file, s, i, "[capacity]: nesting capacity exceeded"); }
                         quote = 0u8;
                         end = i + 2;
                         operand = true;
@@ -119,7 +119,7 @@ where s.len <= 2097152, used <= out.len {
                                 statement_goal[slot] = c == '(' and starts_condition or c == '{' and starts_block;
                                 depth = slot + 1;
                             }
-                            else { reject(file, s, i, "[A2]: nesting capacity exceeded"); }
+                            else { reject(file, s, i, "[capacity]: nesting capacity exceeded"); }
                         } else if c == ')' or c == ']' or c == '}' {
                             if 0 < depth and depth <= stack.len {
                                 let slot = depth - 1;
@@ -167,7 +167,7 @@ where s.len <= 2097152, used <= out.len {
                     if pos <= out.len and 8 <= out.len - pos and from <= i and end <= s.len {
                         pos = span_pair(mut out, pos, from, end);
                         skip_to = end;
-                    } else { reject(file, s, i, "[A2]: token capacity exceeded"); }
+                    } else { reject(file, s, i, "[capacity]: token capacity exceeded"); }
                 }
             }
         }

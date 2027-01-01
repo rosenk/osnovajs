@@ -72,7 +72,7 @@ where a < b, b <= src.len, src.len <= 4096 {
     if not digit(src[a]) or src[a] == '0' and a + 1 < b {
         reject(file, src, a, "[syntax]: expected a decimal integer");
     }
-    if b - a > 16 { reject(file, src, a, "[A4]: integer exceeds the safe range"); }
+    if b - a > 16 { reject(file, src, a, "[precision]: integer exceeds the safe range"); }
     let mut value = 0;
     for j in 0..16 {
         let i = a + j;
@@ -81,7 +81,7 @@ where a < b, b <= src.len, src.len <= 4096 {
             if d > 9 { reject(file, src, i, "[syntax]: expected a decimal digit"); }
             else if value <= 900719925474099 and (value < 900719925474099 or d <= 1) {
                 value = value * 10 + d;
-            } else { reject(file, src, i, "[A4]: integer exceeds the safe range"); }
+            } else { reject(file, src, i, "[precision]: integer exceeds the safe range"); }
         }
     }
     value
@@ -94,6 +94,9 @@ where src.len <= 4096 {
     let table = tokens[0..size];
     let entries = size / 8;
     let n = if entries > 0 and matches(src,table,entries - 1,";") { entries - 1 } else { entries };
+    if n >= 6 and n <= 4096 and (matches(src,table,0,"const") or matches(src,table,0,"for")) {
+        return statement_package(file,src,table,n,output);
+    }
     if n < 6 or n > 4096 { return reject(file,src,0,"[syntax]: expected console.log(expression)"); }
     let function = matches(src,table,0,"function");
     let total = if function { closed_call(file,src,table,n) } else {
@@ -107,7 +110,7 @@ where src.len <= 4096 {
     let start = for i in 0..begin with p = 0 where p <= begin { if src[i] == '\n' { i + 1 } else { p } };
     let mut data = [1536]0u8;
     let size = package_bytes(mut data, file, total, line, begin - start + 1);
-    if size >= data.len { return reject(file, src, begin, "[A2]: packageBytes capacity exceeded"); }
+    if size >= data.len { return reject(file, src, begin, "[capacity]: packageBytes capacity exceeded"); }
     write_all(output, data[0..size])
 }
 
@@ -119,7 +122,7 @@ fn main() -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]} {
             if equal(file, "--tokens") or equal(file, "--outline") or equal(file, "--nodes") or equal(file, "--types") {
                 let mut input = [2097153]0u8;
                 let n = read_all(output, mut input);
-                if n > 2097152 { return reject(output, "", 0, "[A2]: sourceBytes capacity exceeded"); }
+                if n > 2097152 { return reject(output, "", 0, "[capacity]: sourceBytes capacity exceeded"); }
                 let mut spans = [2097152]0u8;
                 let size = lex(output, input[0..n], mut spans);
                 if equal(file, "--nodes") or equal(file, "--types") {
@@ -141,7 +144,7 @@ fn main() -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]} {
             }
             let mut input = [4097]0u8;
             let n = read_all(file, mut input);
-            if n > 4096 { return reject(file, "", 0, "[A2]: sourceBytes capacity exceeded (4096)"); }
+            if n > 4096 { return reject(file, "", 0, "[capacity]: sourceBytes capacity exceeded (4096)"); }
             return compile(file, input[0..n], output);
         }
     }

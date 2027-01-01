@@ -41,7 +41,7 @@ fn binding_name(t: []u8) -> bool {
 fn sum_checked(file: []u8, src: []u8, at: u64, x: u64, y: u64) -> u64 / {HostIO, Fail[CompileError]}
 where at <= src.len, src.len <= 4096 {
     if x <= 9007199254740991 and y <= 9007199254740991 - x { return x + y; }
-    reject(file,src,at,"[A4]: cannot prove exact integer sum");
+    reject(file,src,at,"[precision]: cannot prove exact integer sum");
     0
 }
 
@@ -49,7 +49,7 @@ fn product_checked(file: []u8, src: []u8, at: u64, x: u64, y: u64) -> u64 / {Hos
 where at <= src.len, src.len <= 4096 {
     if x == 0 { return 0; }
     if y <= 9007199254740991 / x { return x *% y; }
-    reject(file,src,at,"[A4]: cannot prove exact integer product");
+    reject(file,src,at,"[precision]: cannot prove exact integer product");
     0
 }
 
@@ -79,7 +79,7 @@ where src.len <= 4096, begin < end, end <= 4096, param.len <= 64 {
                                 totals[slot + 1] = 0;
                                 factors[slot + 1] = 1;
                                 depth = slot + 1;
-                            } else { reject(file,src,a,"[A2]: expressionDepth capacity exceeded"); }
+                            } else { reject(file,src,a,"[capacity]: expressionDepth capacity exceeded"); }
                         } else {
                             let value = if param.len > 0 and b - a <= 64 and equal(src[a..b],param) { arg }
                                 else { decimal_literal(file,src,a,b) };

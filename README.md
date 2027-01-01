@@ -1,7 +1,7 @@
 # osnovajs
 
 A static, strict-only JavaScript compiler targeting Osnova Core packages
-(`.osnc`). The compiler is written in Osnova. The current compilation subset
+(`.osnc`). The compiler is written in Osnova. The numeric subset
 accepts one `console.log(...)` containing a closed expression, or one
 function declaration followed by a direct call inside `console.log`.
 
@@ -21,6 +21,39 @@ The compiler writes a self-contained Core v1 program with a checked byte count
 and a direct write to standard output. The package uses no standard
 library functions or imports. The compiler itself uses the standard
 library for its own file and command-line operations.
+
+## Who checks a package?
+
+1. `osnovajs input.js output.osnc` infers types, refinements, bounds and
+   ownership facts where supported. It translates them into Core terms
+   and explicit claims with source locations. It may fold closed, pure,
+   terminating expressions with known inputs. Unsupported syntax, unknown
+   facts, loss of numeric precision and compiler storage limits are
+   frontend diagnostics.
+2. `osnova check output.osnc` checks the claims. Osnova owns the axiom
+   checks, including memory bounds, ownership, permissions and the
+   execution budget. The frontend has no second interval solver or budget
+   calculator. A well-formed package can fail verification. This is a
+   normal outcome. Run `osnova build` for the chosen target only after
+   checking the package. The commands remain separate.
+
+Three standalone statement forms exercise this boundary. Each program
+discards its result. A constant-sized `Uint8Array` requires a valid index
+in this strict subset. A synchronous empty counted loop has a literal
+upper bound. A property read from a binding initialized to `null` requires
+handling the absent case, for example with optional chaining. These are
+narrow translations, with no general object or loop support yet.
+
+```sh
+./target/osnovajs tests/diagnostics/index.js target/index.osnc
+osnova check target/index.osnc
+```
+
+The example intentionally fails in Osnova at `index.js:2:8`.
+`check` and `build` reject over-budget work. For a finite bound above
+the execution limit, `trust` reports the package diagnostic on stderr
+while still issuing the certificate on stdout. Source paths in Core
+are diagnostic labels and never grant permission to read source files.
 
 ## Build and run
 
@@ -141,6 +174,7 @@ osnova build --forbid-busy -o target/osnovajs src
 osnova test src
 python3 tests/edges.py
 python3 tests/folding.py
+python3 tests/diagnostics.py
 cargo build --locked --manifest-path tests/oxc/Cargo.toml --target-dir target
 python3 tests/compare.py --strict tests/operators.js tests/pattern.js tests/templates.js \
   tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js
@@ -168,7 +202,7 @@ operator values or JavaScript semantics.
 On three.core.js the current tree matches 142369 of 142369 records with
 0 extras. A Linux x86-64 run took 0.19 seconds with 8860 KiB peak RSS.
 The [compiler trust report](docs/trust.json) gives a stack bound of
-6496 bytes, zero Grow and Busy, and finite per-region bounds.
+6560 bytes, zero Grow and Busy, and finite per-region bounds.
 RSS is a measurement on this input, not a proven total bound.
 
 ## Scalar return inventory

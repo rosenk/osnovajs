@@ -142,12 +142,18 @@ fn package_bytes(mut buf: []u8, file: []u8, n: u64, line: u64, col: u64) -> u64 
     p = name(mut buf, p, "count");
     p = name(mut buf, p, "bytes");
     p = name(mut buf, p, "written");
-    p = word(mut buf, p, 0); // declaration spans
+    package_tail(mut buf, p, file, true)
+}
+
+fn package_tail(mut buf: []u8, at: u64, file: []u8, wrapper: bool) -> u64 {
+    let mut p = word(mut buf, at, 0); // declaration spans
     p = byte(mut buf, p, 1);
     p = word(mut buf, p, 0); // main = Some(0)
     p = fill_bytes(mut buf, p, 18, 0); // library bounds, host bindings, twins, around
-    p = byte(mut buf, p, 1);
-    p = word(mut buf, p, 1); // start = Some(1)
+    if wrapper {
+        p = byte(mut buf, p, 1);
+        p = word(mut buf, p, 1); // start = Some(1)
+    } else { p = byte(mut buf, p, 0); }
     p = fill_bytes(mut buf, p, 62, 0); // threads through interrupt
     p = for i in 0..3 with pos = p { fill_bytes(mut buf, pos, 48, 0) }; // answers through homes
     p = fill_bytes(mut buf, p, 28, 0); // numbers, public, passed, source paths

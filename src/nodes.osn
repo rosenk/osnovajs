@@ -159,7 +159,7 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                         if start < end and end <= a and first <= off {
                             if off <= out.len and 16 <= out.len - off {
                                 pos = node(mut out, off, if code == 200 { 47 } else { code }, start, end, first);
-                            } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                            } else { reject(file, s, a, "[capacity]: nodeCount capacity exceeded"); }
                         }
                         let size = frames;
                         if size > 0 and size <= 1024 and outer_level[size - 1] == current {
@@ -191,18 +191,18 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                                             node(mut out, off, 32, start, end, child);
                                             node(mut out, off + 16, 17, start, end, child);
                                             pos = node(mut out, off + 32, 37, left, end, first);
-                                        } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                                        } else { reject(file, s, a, "[capacity]: nodeCount capacity exceeded"); }
                                     }
                                 } else if op == 23 {
                                     if 32 <= out.len - off {
                                         node(mut out, off, 69, left, end, first);
                                         pos = node(mut out, off + 16, 70, left, end, first);
-                                    } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                                    } else { reject(file, s, a, "[capacity]: nodeCount capacity exceeded"); }
                                 } else { pos = node(mut out, off, operator_kind(op), left, end, first); }
                                 base = left;
                                 root = first;
                                 value = true;
-                            } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                            } else { reject(file, s, a, "[capacity]: nodeCount capacity exceeded"); }
                         }
                         count = n - 1;
                         pop = true;
@@ -220,14 +220,14 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                         if binding_at < end and binding_root <= off {
                             if off <= out.len and 16 <= out.len - off {
                                 pos = node(mut out, off, 24, binding_at, end, binding_root);
-                            } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                            } else { reject(file, s, a, "[capacity]: nodeCount capacity exceeded"); }
                         }
                     }
                     let off = pos;
                     if start < end and first <= off {
                         if off <= out.len and 16 <= out.len - off {
                             pos = node(mut out, off, st, start, end, first);
-                        } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                        } else { reject(file, s, a, "[capacity]: nodeCount capacity exceeded"); }
                     }
                     statements[current] = 0;
                     prev = 114;
@@ -245,7 +245,7 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                             op_root[n] = if defaulted { root } else { pos };
                             power[n] = if yielding { 21 } else if defaulted { 22 } else if scope == 19 { 23 } else { 19 };
                             count = n + 1;
-                        } else { reject(file, s, a, "[A2]: operatorDepth capacity exceeded"); }
+                        } else { reject(file, s, a, "[capacity]: operatorDepth capacity exceeded"); }
                     } else if lambda and not arrow and at + 16 <= tokens.len {
                         if n < 1024 {
                             op_level[n] = depth;
@@ -255,7 +255,7 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                             body_at[n] = little_u32(tokens, at + 8);
                             body_root[n] = pos;
                             count = n + 1;
-                        } else { reject(file, s, a, "[A2]: operatorDepth capacity exceeded"); }
+                        } else { reject(file, s, a, "[capacity]: operatorDepth capacity exceeded"); }
                     } else if prec >= 2 and prec <= 16 {
                         if n < 1024 {
                             op_level[n] = depth;
@@ -263,7 +263,7 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                             op_root[n] = if prec >= 15 { pos } else { root };
                             power[n] = if awaiting { 20 } else if prec == 3 { 1 } else { prec };
                             count = n + 1;
-                        } else { reject(file, s, a, "[A2]: operatorDepth capacity exceeded"); }
+                        } else { reject(file, s, a, "[capacity]: operatorDepth capacity exceeded"); }
                     }
                     let next = following(s, tokens, at + 8);
                     let single = b == a + 1;
@@ -292,7 +292,7 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                         let off = pos;
                         if start <= end and off <= out.len and 16 <= out.len - off {
                             pos = node(mut out, off, 56, start, end, off);
-                        } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                        } else { reject(file, s, a, "[capacity]: nodeCount capacity exceeded"); }
                         if head and not tail {
                             if level < 1024 {
                                 starts[level] = a;
@@ -301,7 +301,7 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                                 statements[level + 1] = 0;
                                 control[level + 1] = 0u8;
                                 depth = level + 1;
-                            } else { reject(file, s, a, "[A2]: nodeDepth capacity exceeded"); }
+                            } else { reject(file, s, a, "[capacity]: nodeDepth capacity exceeded"); }
                         }
                         if tail {
                             k = 57;
@@ -361,7 +361,7 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                                 else if prev == 101 { 0 } else if params != 0u8 { 19 } else { 11 };
                             statements[slot + 1] = 0;
                             depth = slot + 1;
-                        } else { reject(file, s, a, "[A2]: nodeDepth capacity exceeded"); }
+                        } else { reject(file, s, a, "[capacity]: nodeDepth capacity exceeded"); }
                         constructing = false;
                         value = false;
                         if c == '{' { tag = 104; boundary = true; } else if c == '(' { tag = 108; } else if c == '[' { tag = 120; }
@@ -466,7 +466,7 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                                 if start < end and end <= a {
                                     if 16 <= out.len - off {
                                         pos = node(mut out, off, 55, start, end, first);
-                                    } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                                    } else { reject(file, s, a, "[capacity]: nodeCount capacity exceeded"); }
                                 }
                             }
                         }
@@ -486,7 +486,7 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                                     if start < end and end <= a and first <= off {
                                         if off <= out.len and 16 <= out.len - off {
                                             pos = node(mut out, off, 59, start, end, first);
-                                        } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                                        } else { reject(file, s, a, "[capacity]: nodeCount capacity exceeded"); }
                                     }
                                 }
                                 cases[level] = label;
@@ -509,7 +509,7 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                                         outer_root[slot] = control_root[level];
                                         outer_level[slot] = level;
                                         frames = slot + 1;
-                                    } else { reject(file, s, a, "[A2]: statementDepth capacity exceeded"); }
+                                    } else { reject(file, s, a, "[capacity]: statementDepth capacity exceeded"); }
                                 }
                                 control[level] = code;
                                 control_at[level] = a;
@@ -603,9 +603,9 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                                         let second = node(mut out, off, if parent == 200 { 8 } else { 3 }, start, end, off);
                                         if 16 <= out.len - second {
                                             pos = node(mut out, second, spec, start, end, first);
-                                        } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                                        } else { reject(file, s, a, "[capacity]: nodeCount capacity exceeded"); }
                                     } else { pos = node(mut out, off, spec, start, end, first); }
-                                } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                                } else { reject(file, s, a, "[capacity]: nodeCount capacity exceeded"); }
                             }
                             statements[level] = 0;
                         }
@@ -617,7 +617,7 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                             if start < end and end <= a and first <= off {
                                 if off <= out.len and 16 <= out.len - off {
                                     pos = node(mut out, off, 24, start, end, first);
-                                } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                                } else { reject(file, s, a, "[capacity]: nodeCount capacity exceeded"); }
                             }
                         }
                         if c == ';' and (st == 23 or st == 25 or st == 32 or st == 39 or st == 40 or st == 52 or st == 53 or st == 54 or st == 71) or in_loop and st == 23 {
@@ -628,7 +628,7 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                             if start < end and end <= b and first <= off {
                                 if off <= out.len and 16 <= out.len - off {
                                     pos = node(mut out, off, st, start, end, first);
-                                } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                                } else { reject(file, s, a, "[capacity]: nodeCount capacity exceeded"); }
                             }
                             statements[level] = 0;
                         }
@@ -644,7 +644,7 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                         if off <= out.len and 16 <= out.len - off {
                             pos = node(mut out, off, 3, a, b, off);
                             root = pos;
-                        } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                        } else { reject(file, s, a, "[capacity]: nodeCount capacity exceeded"); }
                     }
                     let offset = pos;
                     let origin = root;
@@ -658,13 +658,13 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                                 if 32 <= out.len - after {
                                     node(mut out, after, 22, left, b, origin);
                                     pos = node(mut out, after + 16, 19, left, b, origin);
-                                } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                                } else { reject(file, s, a, "[capacity]: nodeCount capacity exceeded"); }
                             } else if link {
                                 if after <= out.len and 16 <= out.len - after {
                                     pos = node(mut out, after, 21, left, b, origin);
-                                } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                                } else { reject(file, s, a, "[capacity]: nodeCount capacity exceeded"); }
                             }
-                        } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                        } else { reject(file, s, a, "[capacity]: nodeCount capacity exceeded"); }
                     }
                     let chain_level = depth;
                     if chain_level <= 1024 {
@@ -691,7 +691,7 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                                 pos = node(mut out, off, wrapper, start, b, first);
                                 base = start;
                                 root = first;
-                            } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                            } else { reject(file, s, a, "[capacity]: nodeCount capacity exceeded"); }
                         }
                     }
                     if wrapper == 33 and depth == 0 and export_kind != 0 {
@@ -702,7 +702,7 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                         if start <= a and first <= off and kind <= 255 {
                             if off <= out.len and 16 <= out.len - off {
                                 pos = node(mut out, off, kind, start, b, first);
-                            } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                            } else { reject(file, s, a, "[capacity]: nodeCount capacity exceeded"); }
                         }
                         export_kind = 0;
                     }
@@ -714,7 +714,7 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                             if off <= out.len and 16 <= out.len - off {
                                 pos = node(mut out, off, 36, start, b, first);
                                 tag = 113;
-                            } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                            } else { reject(file, s, a, "[capacity]: nodeCount capacity exceeded"); }
                         }
                     }
                     if wrap == 37 { tag = 134; }
@@ -730,7 +730,7 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
     if offset <= out.len and 16 <= out.len - offset {
         node(mut out, offset, 1, 0, s.len, 0)
     } else {
-        reject(file, s, s.len, "[A2]: nodeCount capacity exceeded");
+        reject(file, s, s.len, "[capacity]: nodeCount capacity exceeded");
         0
     }
 }
