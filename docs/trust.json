@@ -59,6 +59,14 @@
           "package_tail: region here payload: at most 8 bytes (0.0078125 KiB)",
           "plain_method: region here payload: at most 0 bytes (0 KiB)",
           "wrapped_result: region here payload: at most 16 bytes (0.015625 KiB)",
+          "same_key: region here payload: at most 0 bytes (0 KiB)",
+          "record_field: region here payload: at most 16 bytes (0.015625 KiB)",
+          "closed_record: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "closed_record: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "record_result: region here payload: at most 2056 bytes (2.0078125 KiB)",
+          "same_record: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "dense_array: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "array_slot: region here payload: at most 0 bytes (0 KiB)",
           "integer_atom: region here payload: at most 8 bytes (0.0078125 KiB)",
           "loop_body: region here payload: at most 8 bytes (0.0078125 KiB)",
           "array_body: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -98,7 +106,7 @@
       {
         "title": "program",
         "lines": [
-          "version 0823447d471a87521f9abf14c51e9ae7",
+          "version 940dced96a3dd24b324c5484163bb14a",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -113,7 +121,7 @@
         ]
       }
     ],
-    "version": "0823447d471a87521f9abf14c51e9ae7",
+    "version": "940dced96a3dd24b324c5484163bb14a",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 7264,
@@ -278,6 +286,46 @@
         "function": "wrapped_result",
         "region": "here",
         "bytes": 16
+      },
+      {
+        "function": "same_key",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "record_field",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "closed_record",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "closed_record",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "record_result",
+        "region": "here",
+        "bytes": 2056
+      },
+      {
+        "function": "same_record",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "dense_array",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "array_slot",
+        "region": "here",
+        "bytes": 0
       },
       {
         "function": "integer_atom",

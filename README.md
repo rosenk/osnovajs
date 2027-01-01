@@ -161,6 +161,7 @@ first descendant index. Stop at the parent's subtree boundary.
 | 39 | ImportDeclaration | 78 | LabeledStatement |
 | | | 79 | ExportDefaultDeclaration |
 | | | 80 | BigIntLiteral |
+| | | 81 | Elision |
 
 The node buffer holds 262144 records including the root. The nesting and
 operator stacks each hold 1024 entries. Input above 2097152 bytes fails
@@ -181,7 +182,7 @@ python3 tests/folding.py
 python3 tests/diagnostics.py
 cargo build --locked --manifest-path tests/oxc/Cargo.toml --target-dir target
 python3 tests/compare.py --strict tests/operators.js tests/pattern.js tests/templates.js \
-  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js tests/locals.js tests/flow.js tests/results.js tests/parameters.js tests/weighted.js tests/arrows.js tests/independent.js
+  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js tests/locals.js tests/flow.js tests/results.js tests/parameters.js tests/weighted.js tests/arrows.js tests/independent.js tests/record_shapes.js
 ```
 
 For a larger comparison supply local ES modules with distinct basenames.
@@ -219,7 +220,7 @@ python3 tests/type_report.py
 Each tab-separated row gives the source path, start and exclusive end
 byte offsets, return type and classification. An unknown result has a
 diagnostic in the last column. A known result is marked `fully-typed`
-only when the parameters, local bindings and body operands have scalar
+only when the parameters, local bindings and body operands have type
 evidence. The conservative scan can leave nested scopes, calls and control
 flow in `result-only` even when their return types are known. The summary
 counts both groups separately and includes the total across all functions.
@@ -254,7 +255,19 @@ iterations. Nested control flow, `break` and `continue` remain unresolved.
 The inventory reports incompatible scalar results separately from an
 unknown binding, including in conditional and logical expressions.
 
-For direct argument inference, every use of a name must be a direct call
+A function can read a fresh record or array literal passed as its only
+argument, or bound in a single declaration before its return. Every
+direct call must agree on ordered field names, nested shapes, primitive
+types and array lengths. For example, `p => p.pos.x + p.pos.y` can infer
+a Number from `{pos:{x:1,y:2}}`. Each record supports up to 32 unique
+identifier keys. Nonempty dense arrays support one primitive type,
+constant decimal indices within bounds and `.length`. The literal and
+return expression each have a 256-node limit. The record analysis rejects
+calls, writes, computed field names, duplicate keys, `__proto__` and
+returning the aggregate. Exports and escaping functions cannot use this
+argument evidence. See `tests/record_shapes.js` for examples.
+
+For direct scalar argument inference, every use of a name must be a direct call
 with the same arity and the same scalar type at each position. The
 inventory propagates local arguments and return types through calls in
 either declaration order. It stops when the index and known results stop
@@ -306,6 +319,10 @@ python3 tests/blockers.py "$GAME"/src/*.js \
   "$GAME"/node_modules/three/build/three.core.js \
   "$GAME"/node_modules/three/build/three.module.js
 ```
+
+Run `python3 tests/argument_sites.py "$GAME"/src/*.js` to count bare calls
+and inspect single-argument syntax. An identifier can hold any value.
+These counts do not establish binding identity or the type of the argument.
 
 Add `--reasons` to group by the actual reason reported by the compiler
 instead of the syntax categories below. This groups receiver field names

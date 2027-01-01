@@ -62,6 +62,12 @@ where tree.len <= 4194304, args.len == 65536, returns.len == 65536 {
 fn argument_types(tree: []u8, types: []u8, first: u64, call: u64) -> u64 {
     if first >= call or call >= 262144 { return 6; }
     if first + 1 == call { return 8; } // Empty argument list.
+    // Sixteen octal digits fit below bit 48. Reserve that bit for a
+    // single fresh record literal, identified by its postorder index.
+    let last = peek(tree,(call - 1) * 16);
+    if (last == 16u8 or last == 14u8) and subtree(tree,call - 1) == first + 1 {
+        return 281474976710656 + call - 1;
+    }
     let mut cursor = call;
     let mut packed = 0;
     let mut valid = true;
@@ -80,7 +86,7 @@ fn argument_types(tree: []u8, types: []u8, first: u64, call: u64) -> u64 {
 
 // The reverse walk reaches a call before its callee. A member call or
 // a parenthesized callee has a subtree, so it cannot pass as a bare use.
-fn record_call(s: []u8, tree: []u8, types: []u8, mut roles: []u8, mut args: []u64, i: u64) -> unit
+fn record_call(s: []u8, tree: []u8, types: []u8, mut roles: []u8, mut args: []u64, i: u64) -> unit / {HostIO}
 where args.len == 65536 {
     let first = subtree(tree,i);
     if first < i and first < roles.len and first < 262144 and peek(tree,first * 16) == 2u8 {
@@ -93,7 +99,10 @@ where args.len == 65536 {
             let prev = args[h];
             if prev == 7 { return (); }
             if vector == 6 or prev == 6 { args[h] = 6; }
-            else if prev != 0 and prev != vector { args[h] = 7; }
+            else if prev != 0 and prev != vector {
+                if prev < 281474976710656 or vector < 281474976710656 or
+                    not same_record(s,tree,prev - 281474976710656,vector - 281474976710656) { args[h] = 7; }
+            }
             else { args[h] = vector; }
             roles[first] = 1u8;
         }
@@ -182,6 +191,10 @@ where tree.len <= 4194304, i < 262144, args.len == 65536 {
     let arg = args[bucket(name)];
     if arg == 7 { return 13u8; }
     if arg == 0 or arg == 6 or arg == 8 { return 6u8; }
+    if arg >= 281474976710656 {
+        if body != f + 4 or tree[p + 16] != 8u8 or tree[p + 32] != 22u8 or subtree(tree,i - 2) != body { return 26u8; }
+        return record_result(s,tree,mut types,i - 1,f + 1,arg - 281474976710656);
+    }
     local_body(s,tree,mut types,i - 1,f + 1,arg)
 }
 

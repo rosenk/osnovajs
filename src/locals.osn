@@ -148,6 +148,24 @@ where tree.len <= 4194304 {
         tree[at - 16] == 32u8 and subtree(tree,body - 1) == first {
         return local_expression(s,tree,mut types,keys,values,first,body - 1,true);
     }
+    // A single literal binding followed by a return cannot have escaped
+    // before its use. The record reader also rejects calls and writes.
+    if arg == 0 and body >= 2 and peek(tree,(body - 1) * 16) == 25u8 {
+        let start = subtree(tree,body - 1);
+        if start >= 3 and start < body and first < start and subtree(tree,start - 1) == first and
+            peek(tree,(start - 1) * 16) == 23u8 and peek(tree,(start - 2) * 16) == 24u8 and
+            (peek(tree,(start - 3) * 16) == 16u8 or peek(tree,(start - 3) * 16) == 14u8) and subtree(tree,start - 3) == first + 1 and
+            peek(tree,first * 16) == 8u8 {
+            let result = record_result(s,tree,mut types,body,first,start - 3);
+            if scalar(result) {
+                for j in first..start {
+                    pause();
+                    if j < types.len and not scalar(types[j]) { types[j] = 30u8; }
+                }
+            }
+            return result;
+        }
+    }
     let mut order = [1024]0;
     let mut cursor = body;
     let mut count = 0;

@@ -119,6 +119,19 @@ with tempfile.TemporaryDirectory() as directory:
                 r[3] == ("number" if count == 3 else "unknown") for r in rows
             ), rows
 print("Argument order, arity, escapes and call chain checks passed")
+records = read(Path("tests/record_shapes.js"))
+assert [r[3] for r in records] == [
+    "number", "string", *["unknown"] * 7, "boolean", *["unknown"] * 5,
+    "string", "number", "number", *["unknown"] * 4,
+], records
+assert all(r[4] == "fully-typed" for r in records if r[3] != "unknown")
+assert records[2][4] == "cannot infer missing record field"
+for i in [3, 4, 14]:
+    assert records[i][4] == "cannot infer closed record literal"
+for i in [5, 6, 11, 12]:
+    assert records[i][4].startswith("cannot infer record with mutation")
+assert records[20][4] == "cannot infer array access within known length"
+print("Nested records, repeated calls, mutation and escape checks passed")
 arrows = read(Path("tests/arrows.js"))
 assert [r[3] for r in arrows] == [
     *["number"] * 4,

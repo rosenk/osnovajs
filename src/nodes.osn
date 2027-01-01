@@ -461,6 +461,7 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                         if tag == 102 { constructing = true; new_at = a; }
                         else if k == 0 and tag != 107 { constructing = false; }
                         if tag != 107 { value = k > 0; }
+                        if parent == 14 and c == ',' and (prev == 120 or prev == 109) { k = 81; }
                         if not link and tag != 107 { base = a; root = pos; }
                     }
                     // Declarations are suspended while parsing nested expressions.
