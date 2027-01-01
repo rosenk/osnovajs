@@ -65,7 +65,7 @@ library for its own file and command-line operations.
    checking the package. The commands remain separate.
 
 Three standalone statement forms exercise this boundary. Each program
-discards its result. A constant-sized `Uint8Array` requires a valid index
+discards its result. A constant-sized `Uint8Array`, `Uint16Array` or `Float32Array` requires a valid index
 in this strict subset. A synchronous empty counted loop has a literal
 upper bound. A property read from a binding initialized to `null` requires
 handling the absent case, for example with optional chaining. These are

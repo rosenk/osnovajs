@@ -1,7 +1,6 @@
 use std/fail { Fail }
 use std/fs { write_all }
 use std/host { DiskError, HostIO, HostWait }
-use std/text { equal }
 
 // These statements produce unit. The Core checker owns all obligations
 // on the index, execution budget and completeness of the nullable read.
@@ -33,14 +32,18 @@ fn loop_body(mut buf: []u8, at: u64, limit: u64, line: u64, col: u64) -> u64 {
     location(mut buf,p,line,col)
 }
 
-fn array_body(mut buf: []u8, at: u64, size: u64, index: u64, line: u64, col: u64) -> u64 {
+fn array_body(mut buf: []u8, at: u64, size: u64, index: u64, width: u8, line: u64, col: u64) -> u64 {
     let mut p = binding(mut buf,at,9,1); // local region
     p = byte(mut buf,p,0);
     p = binding(mut buf,p,1,0); // array binding
     p = byte(mut buf,p,13);
     p = binding(mut buf,p,0,1);
     p = integer_atom(mut buf,p,size,64);
-    p = integer_atom(mut buf,p,0,8);
+    if width == 32u8 {
+        p = byte(mut buf,p,3); // Atom::Float
+        p = word(mut buf,p,0); // positive zero
+        p = byte(mut buf,p,0); // F32
+    } else { p = integer_atom(mut buf,p,0,width); }
     p = location(mut buf,p,line,col);
     p = binding(mut buf,p,1,2);
     p = binding(mut buf,p,16,0);
@@ -100,6 +103,7 @@ where src.len <= 4096, n <= 4096 {
     let mut size = 0;
     let mut index = 0;
     let mut optional = false;
+    let mut width = 8u8;
     if looped {
         if n != 16 { return reject(file,src,0,"[syntax]: expected a counted loop with an empty body"); }
         expect_token(file,src,tokens,1,"(");
@@ -119,8 +123,15 @@ where src.len <= 4096, n <= 4096 {
     } else {
         expect_token(file,src,tokens,2,"=");
         if array {
-            if n != 13 or equal(label,"Uint8Array") { return reject(file,src,a,"[syntax]: expected a Uint8Array declaration and one index read"); }
-            expect_token(file,src,tokens,4,"Uint8Array");
+            if n != 13 or matches(src,tokens,4,label) {
+                return reject(file,src,a,"[syntax]: expected a typed array declaration and one index read");
+            }
+            if matches(src,tokens,4,"Uint16Array") { width = 16u8; }
+            else if matches(src,tokens,4,"Float32Array") { width = 32u8; }
+            else if not matches(src,tokens,4,"Uint8Array") {
+                let at = offset(tokens,4);
+                return reject(file,src,if at <= src.len { at } else { src.len },"[binding]: expected Uint8Array, Uint16Array or Float32Array");
+            }
             expect_token(file,src,tokens,5,"(");
             size = statement_number(file,src,tokens,6);
             expect_token(file,src,tokens,7,")");
@@ -161,7 +172,7 @@ where src.len <= 4096, n <= 4096 {
     p = signature(mut buf,p,label,true);
     p = fill_bytes(mut buf,p,10,0);
     if looped { p = loop_body(mut buf,p,size,line,col); }
-    else if array { p = array_body(mut buf,p,size,index,line,col); }
+    else if array { p = array_body(mut buf,p,size,index,width,line,col); }
     else { p = read_body(mut buf,p,optional,line,col); }
     p = location(mut buf,p,line,col);
     p = word(mut buf,p,3);

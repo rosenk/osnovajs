@@ -100,7 +100,7 @@
           "nodes: region here payload: at most 8 bytes (0.0078125 KiB)",
           "nodes: region here payload: at most 48 bytes (0.046875 KiB)",
           "compile: region here payload: at most 34304 bytes (33.5 KiB)",
-          "statement_package: region here payload: at most 2080 bytes (2.03125 KiB)",
+          "statement_package: region here payload: at most 2088 bytes (2.0390625 KiB)",
           "closed_call: region here payload: at most 2216 bytes (2.1640625 KiB)",
           "closed_expression: region here payload: at most 8 bytes (0.0078125 KiB)",
           "std/host::open: region here payload: at most 4096 bytes (4 KiB)",
@@ -122,7 +122,7 @@
       {
         "title": "program",
         "lines": [
-          "version aea13ea958f51fc65fbcb7b010692756",
+          "version bd78f12c8d177e532e50b3991495e1ac",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -137,7 +137,7 @@
         ]
       }
     ],
-    "version": "aea13ea958f51fc65fbcb7b010692756",
+    "version": "bd78f12c8d177e532e50b3991495e1ac",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 7808,
@@ -511,7 +511,7 @@
       {
         "function": "statement_package",
         "region": "here",
-        "bytes": 2080
+        "bytes": 2088
       },
       {
         "function": "closed_call",

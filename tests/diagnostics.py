@@ -10,6 +10,8 @@ if not __debug__:
 
 cases = [
     ("index", 8, "A4", ["pixels.length", "4"], "[4]", "[3]"),
+    ("float_index", 8, "A4", ["pixels.length", "4"], "[4]", "[3]"),
+    ("word_index", 8, "A4", ["pixels.length", "4"], "[4]", "[3]"),
     ("budget", 10, "A4", ["tick", "2000000", "1000000"], "2000000", "8"),
     ("missing", 8, "type", ["player", "null", "?."], "player.", "player?."),
 ]
@@ -62,6 +64,10 @@ with tempfile.TemporaryDirectory() as folder:
         for command in ["check", "trust", "build"]:
             result = invoke(command, package, binary)
             assert result.returncode == 0 and not result.stderr, result
+        zero = {"index": "0u8", "float_index": "0.0f32", "word_index": "0u16"}.get(key)
+        if zero:
+            printed = invoke("print", package, binary)
+            assert printed.returncode == 0 and f".array(4, {zero})" in printed.stdout, printed
         subprocess.run([binary], check=True)
         print(f"{key}: source locations, JSON, color and valid counterpart passed")
     for expr, tag in [
