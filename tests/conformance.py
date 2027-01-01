@@ -13,11 +13,15 @@ def invoke(*args):
     return subprocess.run(args, capture_output=True, timeout=30)
 
 
+def takes_args(lines):
+    return any("args" in line[7:].split() for line in lines if line.startswith("// env:"))
+
+
 def check(path, work, lines, expectation):
     package, program = work / "case.osnc", work / "case"
     kind, *reject = expectation.split()
     source_path = path
-    if path.parent.name == "16-input" and kind == "run":
+    if takes_args(lines):
         # Neither the argument values nor the oracle belong in compiler input.
         source_path = work / path.name
         source_path.write_text("\n".join("" if line.startswith(("// args:", "// stdout:")) else line
@@ -93,7 +97,7 @@ def main():
                 except subprocess.TimeoutExpired:
                     status, reason = "failed", "timeout"
             counts[status] += 1
-            if expect == "accept" or folder.name == "16-input":
+            if expect == "accept" or takes_args(lines):
                 runtime[status] += 1
             if status == "failed":
                 category = reason.partition(":")[0].partition(" (")[0]
