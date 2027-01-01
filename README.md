@@ -131,7 +131,7 @@ Ordering and strict comparisons between arguments use UTF-16 order.
 An array literal of argument values can be printed with `.join(",")`
 or `.sort().join(",")`. Missing arguments sort last and join as empty fields.
 Argument strings support `indexOf`, `includes`, `startsWith` and `endsWith`
-with a single text operand. Direct output also supports Unicode 17
+with a single constant text operand. Direct output also supports Unicode 17
 `toUpperCase()`, two-index `slice` and `split(nonemptyLiteral).join(separator)`.
 Slicing through a surrogate pair prints the replacement character.
 A literal string's `repeat(n).length` uses checked length arithmetic.
