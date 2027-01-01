@@ -1249,9 +1249,15 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                             if valid { table[3] = decl +% 1; }
                             return 0;
                         }
-                        // Point to the call when its function is unknown or recursive.
-                        let call = if planned and valid { exit_parent(tree,i) } else { 4096 };
-                        if call < 4096 and peek(tree,call * 16) == 12u8 { table[3] = call + 1; }
+                        // Keep the failing constructor's location. A bare name
+                        // has no diagnostic label and would trigger a file-wide guess.
+                        let call = if valid { exit_parent(tree,i) } else { 4096 };
+                        if call < 4096 {
+                            let kind = peek(tree,call * 16);
+                            if planned and kind == 12u8 or kind == 15u8 and subtree(tree,call) == i {
+                                table[3] = call + 1;
+                            }
+                        }
                         valid = false;
                     }
                 }

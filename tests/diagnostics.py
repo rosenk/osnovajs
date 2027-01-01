@@ -91,3 +91,17 @@ with tempfile.TemporaryDirectory(dir="target") as folder:
         run = subprocess.run(["target/osnovajs", js, out], text=True, capture_output=True, env={"PATH": ""})
         assert run.returncode and not out.exists(), run
         assert "error[unsupported]: delete" in run.stderr and "property.mjs:2:3" in run.stderr, run
+
+# A supported method in the guard must not steal an unknown constructor's site.
+with tempfile.TemporaryDirectory(dir="target") as folder:
+    js = Path(folder) / "constructor.mjs"
+    out = js.with_suffix(".osnc")
+    js.write_text("""let n = Number(process.argv[2]);
+if (!(Number.isInteger(n) && n >= 1 && n <= 8)) n = 8;
+const cells = new MissingArray(n * n);
+console.log(cells.length);
+""")
+    run = subprocess.run(["target/osnovajs", js, out], text=True, capture_output=True, env={"PATH": ""})
+    assert run.returncode and not out.exists(), run
+    assert "error[unsupported]: constructor call" in run.stderr, run
+    assert "constructor.mjs:3:15" in run.stderr and "new MissingArray" in run.stderr, run
