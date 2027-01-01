@@ -154,7 +154,8 @@ where tree.len <= 4194304 {
         let start = subtree(tree,body - 1);
         if start >= 3 and start < body and first < start and subtree(tree,start - 1) == first and
             peek(tree,(start - 1) * 16) == 23u8 and peek(tree,(start - 2) * 16) == 24u8 and
-            (peek(tree,(start - 3) * 16) == 16u8 or peek(tree,(start - 3) * 16) == 14u8) and subtree(tree,start - 3) == first + 1 and
+            (peek(tree,(start - 3) * 16) == 16u8 or peek(tree,(start - 3) * 16) == 14u8 or
+                peek(types,start - 3) == 31u8) and subtree(tree,start - 3) == first + 1 and
             peek(tree,first * 16) == 8u8 {
             let result = if body >= 4 and body < types.len and scalar(types[body - 2]) and forwarded_record(s,tree,body - 2) {
                 types[body - 4] = 30u8;

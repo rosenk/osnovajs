@@ -119,6 +119,22 @@ with tempfile.TemporaryDirectory() as directory:
                 r[3] == ("number" if count == 3 else "unknown") for r in rows
             ), rows
 print("Argument order, arity, escapes and call chain checks passed")
+arrays = read(Path("tests/typed_arrays.js"))
+assert [r[3] for r in arrays] == [*["number"] * 3, *["unknown"] * 6], arrays
+assert all(r[4] == "fully-typed" for r in arrays[:3])
+assert read(Path("tests/typed_score.js"))[0][3:] == ["number", "fully-typed"]
+with tempfile.TemporaryDirectory() as directory:
+    case = Path(directory) / "shadow.js"
+    for prefix in [
+        "function Uint16Array(n) { return {}; }",
+        "const Uint16Array = custom;",
+        "globalThis.Uint16Array = custom;",
+        "eval(code);",
+        "import { Uint16Array } from './other.js';",
+    ]:
+        case.write_text(prefix + " function get(a) { return a[0]; } get(new Uint16Array(2));")
+        assert read(case)[-1][3] == "unknown", (prefix, read(case))
+print("Typed array lengths, bounds and constructor shadowing passed")
 score = read(Path("tests/score.js"))
 assert score[0][3:] == ["number", "fully-typed"], score
 mixed = read(Path("tests/mixed.js"))

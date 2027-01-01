@@ -30,8 +30,15 @@ fields and nonnumeric leaves. Up to 256 total fields and 32 nesting levels
 are supported. The compiler resolves each dot access during folding.
 Only the resulting output and the Core program survive in the package.
 
-The return expression
-can refer to any parameter multiple times. All arguments are evaluated
+Array arguments may be dense nonnegative decimal integer literals,
+`new Uint16Array(...)` or `new Float32Array(...)`. A typed constructor
+takes either a literal array or a zero-filled length up to 4095.
+The closed grammar assumes standard constructors, rejects shadowing,
+reduces unsigned 16-bit values modulo 65536 and limits float input to
+integers up to 16777216 inclusive. Reads require a constant in-range
+index or `.length`. See `tests/typed_score.js`.
+
+The return expression can refer to any parameter multiple times. All arguments are evaluated
 in source order, including unused ones. Every intermediate result must
 be an exact JavaScript safe integer.
 Compilation accepts 4096 source bytes and paths up to 256
@@ -198,7 +205,7 @@ python3 tests/folding.py
 python3 tests/diagnostics.py
 cargo build --locked --manifest-path tests/oxc/Cargo.toml --target-dir target
 python3 tests/compare.py --strict tests/operators.js tests/pattern.js tests/templates.js \
-  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js tests/locals.js tests/flow.js tests/results.js tests/parameters.js tests/weighted.js tests/score.js tests/arrows.js tests/independent.js tests/record_shapes.js tests/record_bindings.js tests/numeric_results.js tests/fields.js tests/mixed.js
+  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js tests/locals.js tests/flow.js tests/results.js tests/parameters.js tests/weighted.js tests/score.js tests/typed_score.js tests/typed_arrays.js tests/arrows.js tests/independent.js tests/record_shapes.js tests/record_bindings.js tests/numeric_results.js tests/fields.js tests/mixed.js
 ```
 
 For a larger comparison supply local ES modules with distinct basenames.
@@ -270,6 +277,12 @@ of the outer bindings at the back edge. This accounts for zero
 iterations. Nested control flow, `break` and `continue` remain unresolved.
 The inventory reports incompatible scalar results separately from an
 unknown binding, including in conditional and logical expressions.
+
+For standard `Float32Array` and `Uint16Array` constructors, the inventory
+tracks lengths from small decimal literals or dense numeric arrays.
+Imports, assignments, updates, shadowing, direct global access and
+`eval` disable this inference for the module. This conservative subset
+assumes unmodified standard globals. See `tests/typed_arrays.js`.
 
 A function can receive up to 16 fresh record, array and scalar literals
 in any order. It can also read a record or array bound in a single

@@ -108,13 +108,12 @@ where src.len <= 4096, begin < end, end <= 4096, args.len <= 16, fields.len <= 2
     let mut depth = 0;
     let mut need = true;
     let mut record = 0;
-    let mut skip = false;
+    let mut resume = 0;
     for block in 0..(end - begin + 31) / 32 {
         pause();
         for j in 0..32 {
             let i = begin +% block *% 32 +% j;
-            if skip { skip = false; }
-            else if i < end {
+            if i >= resume and i < end {
                 let a = offset(tokens,i);
                 let b = token_end(tokens,i);
                 let slot = depth;
@@ -122,12 +121,19 @@ where src.len <= 4096, begin < end, end <= 4096, args.len <= 16, fields.len <= 2
                     let one = b == a + 1;
                     let c = src[a];
                     if need {
-                        if record >= 9007199254740992 {
+                        let array_ref = record;
+                        if array_ref >= 9007199254745088 {
+                            let selected = read_array(file,src,tokens,array_ref,i,end);
+                            resume = if c == '.' { i + 2 } else { i + 3 };
+                            record = 0;
+                            factors[slot] = product_checked(file,src,a,factors[slot],selected);
+                            need = false;
+                        } else if array_ref >= 9007199254740992 {
                             if not one or c != '.' or i + 1 >= end {
                                 reject(file,src,a,"[binding]: expected a record field access");
                             }
                             let selected = read_constant_field(file,src,tokens,fields,record,i + 1);
-                            skip = true;
+                            resume = i + 2;
                             if selected >= 9007199254740992 { record = selected; }
                             else {
                                 record = 0;
@@ -173,7 +179,7 @@ where src.len <= 4096, begin < end, end <= 4096, args.len <= 16, fields.len <= 2
     }
     let at = token_end(tokens,end - 1);
     let stop = if at <= src.len { at } else { src.len };
-    if record != 0 { reject(file,src,stop,"[binding]: expected a numeric field, got a record"); }
+    if record != 0 { reject(file,src,stop,"[binding]: expected a numeric field, got a record or array"); }
     if need or depth != 0 { reject(file,src,stop,"[syntax]: incomplete expression"); }
     sum_checked(file,src,stop,totals[0],factors[0])
 }
@@ -257,8 +263,8 @@ where src.len <= 4096, n <= 4096 {
         for j in 0..64 {
             let i = block *% 64 +% j;
             if start <= i and i < stop {
-                if matches(src,tokens,i,"{") { braces = braces +% 1; }
-                else if matches(src,tokens,i,"}") and braces > 0 { braces = braces -% 1; }
+                if matches(src,tokens,i,"{") or matches(src,tokens,i,"[") { braces = braces +% 1; }
+                else if (matches(src,tokens,i,"}") or matches(src,tokens,i,"]")) and braces > 0 { braces = braces -% 1; }
             }
             if start <= i and i <= stop and (i == stop or braces == 0 and matches(src,tokens,i,",")) {
                 let first_arg = next;
@@ -267,7 +273,9 @@ where src.len <= 4096, n <= 4096 {
                 let here = if at <= src.len { at } else { src.len };
                 if first_arg < i and i <= 4096 and slot < arity and slot < 16 {
                     let prior = field_count;
-                    if matches(src,tokens,first_arg,"{") and prior <= 256 {
+                    if matches(src,tokens,first_arg,"[") or matches(src,tokens,first_arg,"new") {
+                        arguments[slot] = array_argument(file,src,tokens,first_arg,i,name);
+                    } else if matches(src,tokens,first_arg,"{") and prior <= 256 {
                         field_count = record_argument(file,src,tokens,first_arg,i,mut fields,prior);
                         arguments[slot] = 9007199254740992 + first_arg;
                     } else { arguments[slot] = closed_expression(file,src,tokens,first_arg,i); }

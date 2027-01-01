@@ -84,6 +84,8 @@
           "array_body: region here payload: at most 8 bytes (0.0078125 KiB)",
           "nullable: region here payload: at most 8 bytes (0.0078125 KiB)",
           "read_body: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "array_decimal: region here payload: at most 0 bytes (0 KiB)",
+          "mark_arrays: region here payload: at most 8 bytes (0.0078125 KiB)",
           "report_number: region here payload: at most 24 bytes (0.0234375 KiB)",
           "type_report: region here payload: at most 262176 bytes (256.03125 KiB)",
           "complain_number: region here payload: at most 24 bytes (0.0234375 KiB)",
@@ -105,6 +107,7 @@
           "fold: region here payload: at most 16432 bytes (16.046875 KiB)",
           "decimal_literal: region here payload: at most 8 bytes (0.0078125 KiB)",
           "parameter_count: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "array_argument: region here payload: at most 8 bytes (0.0078125 KiB)",
           "record_argument: region here payload: at most 280 bytes (0.2734375 KiB)"
         ]
       },
@@ -119,7 +122,7 @@
       {
         "title": "program",
         "lines": [
-          "version a2066c3ef9de85444712e00b513f52df",
+          "version aea13ea958f51fc65fbcb7b010692756",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -134,7 +137,7 @@
         ]
       }
     ],
-    "version": "a2066c3ef9de85444712e00b513f52df",
+    "version": "aea13ea958f51fc65fbcb7b010692756",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 7808,
@@ -426,6 +429,16 @@
         "bytes": 8
       },
       {
+        "function": "array_decimal",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "mark_arrays",
+        "region": "here",
+        "bytes": 8
+      },
+      {
         "function": "report_number",
         "region": "here",
         "bytes": 24
@@ -527,6 +540,11 @@
       },
       {
         "function": "parameter_count",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "array_argument",
         "region": "here",
         "bytes": 8
       },

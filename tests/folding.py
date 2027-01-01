@@ -15,6 +15,13 @@ with tempfile.TemporaryDirectory() as directory:
     fields = ",".join(f"k{i}:{i}" for i in range(256))
     deep = "{p:" * 32 + "42" + "}" * 32
     exact = [
+        (Path("tests/typed_score.js").read_text(), 42),
+        ("function f(a){return a[1]+a.length} console.log(f([1,40,]))", 42),
+        ("function f(a){return a.length} console.log(f([]))", 0),
+        ("function f(a){return a[0]} console.log(f(new Float32Array([16777216])))", 16777216),
+        ("function f(a){return a[0]} console.log(f(new Uint16Array([9007199254740991])))", 65535),
+        ("function f(a){return a[4094]+a.length} console.log(f(new Uint16Array(4095)))", 4095),
+        ("function f(a,b){return a.x*b[0]} console.log(f({x:7},[6]))", 42),
         (Path("tests/score.js").read_text(), 42),
         ("function f(a,b){return a.x*b.x} console.log(f({x:7},{x:6}))", 42),
         ("function f(a){return a.p.x+a.x} console.log(f({x:2,p:{x:40}}))", 42),
@@ -49,6 +56,18 @@ with tempfile.TemporaryDirectory() as directory:
         assert b"std/" not in out.read_bytes()
         out.unlink()
     rejected = [
+        ("function f(a){return a[1]} console.log(f([2]))", "[bounds]"),
+        ("function f(a){return a[0]} console.log(f(new Uint16Array(0)))", "[bounds]"),
+        ("function f(a){return a.length} console.log(f(new Uint16Array(4096)))", "[capacity]"),
+        ("function f(a){return a[0]} console.log(f(new Float32Array([16777217])))", "[precision]"),
+        ("function f(a){return 1} console.log(f(new Float32Array([1,16777217])))", "[precision]"),
+        ("function f(a){return a[0]} console.log(f([1,,2]))", "[syntax]"),
+        ("function f(a){return a[0]} console.log(f([1,side()]))", "[syntax]"),
+        ("function f(a){return a[0]} console.log(f(new Custom([1])))", "[binding]"),
+        ("function Uint16Array(a){return a[0]} console.log(Uint16Array(new Uint16Array([1])))", "[binding]"),
+        ("function f(a){return a[1+1]} console.log(f([0,1,2]))", "[syntax]"),
+        ("function f(a){return a.length} console.log(f([1] + [2]))", "[syntax]"),
+        ("function f(a){return a} console.log(f([1]))", "[binding]"),
         ("function f(o){return o.y} console.log(f({x:1}))", "this field"),
         ("function f(o){return o.x} console.log(f({x:1,x:2}))", "duplicate record"),
         ("function f(o){return o.x} console.log(f({x:1,y:9007199254740992}))", "[precision]"),
