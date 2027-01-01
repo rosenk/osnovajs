@@ -1,0 +1,119 @@
+use diagnostics { CompileError, first_row, linked, marker_path, module_marker, next_row, reject, row_line }
+use numbers { peek, raw }
+use osnc { exception_package, text_package }
+use syntax { node_start, spelling }
+use std/fail { Fail }
+use std/host { HostIO, pause }
+
+fn message(reason: u64) -> []u8 {
+    if reason == ENDLESS { return "[A4]: this loop does not finish within the limit of compile-time evaluation"; }
+    if reason == DEEP { return "[A4]: the calls nest deeper than the limit of compile-time evaluation"; }
+    if reason == MISSING { return "[unsupported]: no such field in the closed record"; }
+    if reason == CONTRADICTED { return "[infer]: the argument contradicts the documented type of the parameter"; }
+    "[infer]: arithmetic on a value that is undefined or null"
+}
+
+fn exception_class(g: []u64) -> u64 {
+    let v = at(g,VALUE);
+    if sort_of(v) == OBJECT { at(g,payload(v)) } else { 0 }
+}
+
+fn failed(mut buf: []u8, file: []u8, class: u64, line: u64, column: u64) -> u64
+{
+    exception_package(mut buf,file,if class == ERRORS { "Error" } else if class == ERRORS + 1 { "TypeError" }
+        else if class == ERRORS + 2 { "RangeError" } else if class == ERRORS + 3 { "SyntaxError" }
+        else if class == ERRORS + 4 { "ReferenceError" } else { "Exception" },line,column)
+}
+
+// A predicate over one record stays a function in the package, so that
+// Osnova checks its comparison or its two branches.
+fn record_predicate(tree: []u8, g: []u64) -> bool {
+    let constant = first(g,tree.len / 16 -% 1);
+    let call = first(g,next(g,constant));
+    let f = next(g,first(g,first(g,constant)));
+    if kind(tree,constant) != 23u8 or kind(tree,f) != 37u8 or next(g,next(g,constant)) < NONE { return false; }
+    let passed = next(g,first(g,next(g,first(g,call))));
+    if kind(tree,call) != 12u8 or passed < NONE and kind(tree,passed) != 16u8 or next(g,passed) < NONE { return false; }
+    let e = first(g,first(g,next(g,first(g,f))));
+    let a = first(g,e);
+    let b = next(g,a);
+    let k = kind(tree,e);
+    let op = fact(g,e);
+    if k == 5u8 or k == 29u8 and op == 33 and (kind(tree,a) == 5u8 or kind(tree,a) == 9u8) { return true; }
+    let strict = op == 4013373 or op == 60 or op == 62 or op == 15421 or op == 15933;
+    kind(tree,a) == 21u8 and passed < NONE and (k == 28u8 and op != 16191 and kind(tree,b) == 21u8 or k == 26u8 and strict and kind(tree,b) == 9u8)
+}
+
+fn prepare(s: []u8, tree: []u8, mut t: []u8, mut g: []u64) -> unit / {HostIO} where s.len <= 4096 {
+    put(mut g,POOL,raw(mut t,0,s));
+    put(mut g,HEAP,BLOCKS);
+    put(mut g,CELLS,CELL);
+    put(mut g,SP,STACK);
+    put(mut g,FRAMES,FRAME);
+    put(mut g,THIS,ABSENT);
+    put(mut g,SOURCE,s.len);
+    outline(tree,mut t,mut g);
+}
+
+// Evaluate a program without input and write its package. The result is
+// zero when the program needs a feature that the evaluator does not have.
+// A failure on every run becomes a package with the failing operation,
+// so Osnova reports the axiom at the location in JavaScript.
+pub fn closed_program(mut buf: []u8, file: []u8, s: []u8, tree: []u8) -> u64 / {HostIO, Fail[CompileError]}
+where s.len <= 4096, tree.len <= 65536 {
+    let n = tree.len / 16;
+    if n < 2 or n > NONE { return 0; }
+    let mut t = [TEXT]0u8;
+    pause();
+    let mut g = [WORDS]0;
+    pause();
+    prepare(s,tree,mut t,mut g);
+    pause();
+    if not well_formed(t,tree,g) or record_predicate(tree,g) { return 0; }
+    check_scopes(t,tree,mut g);
+    pause();
+    put(mut g,CLOSURES,0);
+    if not stopped(g) { let none = run(tree,mut t,mut g,NODE,n - 1,4096); }
+    pause();
+    let signal = at(g,SIGNAL);
+    let reason = if signal == THROW { UNCAUGHT } else if signal == STOPPED { at(g,FAULT) } else if signal != 0 { UNSUPPORTED } else { 0 };
+    let size = at(g,WRITTEN);
+    if reason == UNSUPPORTED or reason == 0 and size == 0 { return 0; }
+    let mut node = if reason == UNCAUGHT { at(g,THROWN) } else if reason == 0 { first(g,n - 1) } else { at(g,FAULT_AT) };
+    if reason == BOUNDS and kind(tree,node) == 13u8 { node = next(g,first(g,node)); }
+    let start = node_start(tree,node);
+    let site = if start <= s.len { start } else { 0 };
+    // A counted loop can be finite. Then its work belongs in the program.
+    if reason == ENDLESS and kind(tree,node) == 48u8 or reason == CAPACITY { return 0; }
+    if reason >= ENDLESS { reject(file,s,site,message(reason)); return 0; }
+    let mut row = first_row(s);
+    let mut base = 0;
+    for i in 0..site { pause(); if i < s.len and s[i] == 10u8 { row = next_row(s,i,row); base = i + 1; } }
+    let line = row_line(row);
+    let column = site -% base +% 1;
+    let mut path = [256]0u8;
+    let length = if linked(s) { marker_path(mut path,s,module_marker(s,site)) } else { raw(mut path,0,file) };
+    if length == 0 or length >= path.len { return 0; }
+    let name = path[0..length];
+    pause();
+    if reason != 0 {
+        let mut packet = [2048]0u8;
+        let object = if reason == BOUNDS and kind(tree,at(g,FAULT_AT)) == 13u8 { first(g,at(g,FAULT_AT)) } else { NONE };
+        let class = if reason == REFERENCE { ERRORS + 4 } else if reason == TYPE { ERRORS + 1 } else { exception_class(g) };
+        let list = if kind(tree,object) == 2u8 { spelling(s,tree,object) } else { "list" };
+        let used = if reason != BOUNDS { failed(mut packet,name,class,line,column) }
+            else { bounds_package(mut packet,name,list,at(g,DETAIL),at(g,LENGTH),line,column) };
+        return if used < packet.len { copied(mut buf,packet[0..used]) } else { 0 };
+    }
+    let mut packet = [20480]0u8;
+    let mut text = [16384]0u8;
+    for i in 0..size { pause(); if i < text.len { text[i] = peek(t,OUTPUT +% i); } }
+    pause();
+    let used = if size <= text.len { text_package(mut packet,name,text[0..size],line,column) } else { 0 };
+    if used < packet.len { copied(mut buf,packet[0..used]) } else { 0 }
+}
+
+fn copied(mut buf: []u8, packet: []u8) -> u64 / {HostIO} {
+    for i in 0..packet.len { pause(); if i < buf.len { buf[i] = packet[i]; } }
+    packet.len
+}

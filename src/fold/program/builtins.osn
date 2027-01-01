@@ -1,0 +1,397 @@
+use numbers { peek }
+use std/host { HostIO, pause }
+
+const PUSH:u64 = 1;
+const POP:u64 = 2;
+const SHIFT:u64 = 3;
+const UNSHIFT:u64 = 4;
+const SLICE:u64 = 5;
+const CONCAT:u64 = 6;
+const REVERSE:u64 = 7;
+const JOIN:u64 = 8;
+const FILL:u64 = 9;
+const INDEX_OF:u64 = 10;
+const INCLUDES:u64 = 11;
+const SUBARRAY:u64 = 12;
+const SET:u64 = 13;
+const CALLBACKS:u64 = 20;
+const MAP:u64 = 20;
+const FILTER:u64 = 21;
+const FOR_EACH:u64 = 22;
+const SOME:u64 = 23;
+const EVERY:u64 = 24;
+const FIND:u64 = 25;
+const FIND_INDEX:u64 = 26;
+const REDUCE:u64 = 27;
+const SORT:u64 = 30;
+const LOG:u64 = 40;
+const IS_INTEGER:u64 = 41;
+const IS_FINITE:u64 = 42;
+const IS_NAN:u64 = 43;
+const IS_ARRAY:u64 = 44;
+const REPEAT:u64 = 50;
+const STARTS_WITH:u64 = 51;
+const ENDS_WITH:u64 = 52;
+const CHAR_CODE_AT:u64 = 53;
+
+fn method_code(s: []u8) -> u64 {
+    let c = peek(s,0);
+    if c == 'p' { return if same(s,"push") { PUSH } else if same(s,"pop") { POP } else { 0 }; }
+    if c == 's' {
+        return if same(s,"shift") { SHIFT } else if same(s,"slice") { SLICE } else if same(s,"set") { SET }
+            else if same(s,"subarray") { SUBARRAY } else if same(s,"some") { SOME } else if same(s,"sort") { SORT }
+            else if same(s,"sin") { SIN } else if same(s,"sqrt") { SQRT } else if same(s,"sign") { SIGN }
+            else if same(s,"startsWith") { STARTS_WITH } else { 0 };
+    }
+    if c == 'f' {
+        return if same(s,"fill") { FILL } else if same(s,"filter") { FILTER } else if same(s,"find") { FIND }
+            else if same(s,"findIndex") { FIND_INDEX } else if same(s,"forEach") { FOR_EACH }
+            else if same(s,"floor") { FLOOR } else if same(s,"fround") { FROUND } else { 0 };
+    }
+    if c == 'i' {
+        return if same(s,"indexOf") { INDEX_OF } else if same(s,"includes") { INCLUDES } else if same(s,"isInteger") { IS_INTEGER }
+            else if same(s,"isFinite") { IS_FINITE } else if same(s,"isNaN") { IS_NAN } else if same(s,"isArray") { IS_ARRAY }
+            else if same(s,"imul") { IMUL } else { 0 };
+    }
+    if c == 'c' {
+        return if same(s,"concat") { CONCAT } else if same(s,"cos") { COS } else if same(s,"ceil") { CEIL }
+            else if same(s,"charCodeAt") { CHAR_CODE_AT } else { 0 };
+    }
+    if c == 'r' {
+        return if same(s,"reverse") { REVERSE } else if same(s,"reduce") { REDUCE } else if same(s,"round") { ROUND }
+            else if same(s,"repeat") { REPEAT } else { 0 };
+    }
+    if c == 'm' { return if same(s,"map") { MAP } else if same(s,"min") { MIN } else if same(s,"max") { MAX } else { 0 }; }
+    if same(s,"unshift") { UNSHIFT } else if same(s,"join") { JOIN } else if same(s,"every") { EVERY }
+        else if same(s,"log") { LOG } else if same(s,"trunc") { TRUNC } else if same(s,"abs") { ABS }
+        else if same(s,"PI") { PI } else if same(s,"endsWith") { ENDS_WITH } else { 0 }
+}
+
+fn truthy(v: u64) -> bool {
+    if is_number(v) { let x = float(v); return x == x and x != 0.0; }
+    if sort_of(v) == STRING { return size_of(v) > 0; }
+    v != UNDEFINED and v != NULL and v != FALSE
+}
+
+fn same_value(t: []u8, a: u64, b: u64) -> bool / {HostIO} {
+    if is_number(a) and is_number(b) { return float(a) == float(b); }
+    if sort_of(a) == STRING and sort_of(b) == STRING { return same_text(t,a,b); }
+    a == b
+}
+
+// Positions follow the rules of `slice`: round toward zero, count
+// negative values from the end and stay inside the list.
+fn position(mut g: []u64, v: u64, size: u64, missing: u64, node: u64) -> u64 {
+    if v == UNDEFINED { return missing; }
+    if not is_number(v) { let none = stop(mut g,UNSUPPORTED,node); return 0; }
+    let x = truncated(float(v));
+    if x != x { return 0; }
+    if x >= f64(size) { return size; }
+    if x >= 0.0 { return u64(x); }
+    if x <= -f64(size) { 0 } else { size -% u64(-x) }
+}
+
+fn argument(g: []u64, base: u64, count: u64, j: u64) -> u64 { if j < count { at(g,base +% j) } else { UNDEFINED } }
+
+fn range(mut g: []u64, v: u64, from: u64, to: u64, node: u64) -> u64 / {HostIO} {
+    let size = if from < to { to -% from } else { 0 };
+    let copy = new_list(mut g,at(g,payload(v)),size,node);
+    if not stopped(g) { for j in 0..size { pause(); let x = item(g,v,from +% j); place(mut g,copy,j,x); } }
+    copy
+}
+
+fn joined_list(mut t: []u8, mut g: []u64, v: u64, separator: u64, node: u64) -> u64 / {HostIO} {
+    let start = at(g,POOL);
+    for j in 0..count_of(g,v) {
+        pause();
+        if j > 0 { append_part(mut t,mut g,separator,node); }
+        let x = item(g,v,j);
+        let old = at(g,POOL);
+        let s = to_text(mut t,mut g,x,false,node);
+        if stopped(g) { return UNDEFINED; }
+        if start_of(s) != old or size_of(s) == 0 { append_part(mut t,mut g,s,node); }
+    }
+    since(g,start)
+}
+
+// The default order compares the text of the elements.
+fn sorted_as_text(mut t: []u8, mut g: []u64, v: u64, node: u64) -> u64 / {HostIO} {
+    let n = count_of(g,v);
+    for i in 0..n {
+        pause();
+        let top = at(g,POOL);
+        let x = item(g,v,i);
+        let text = to_text(mut t,mut g,x,false,node);
+        if stopped(g) or not ascii(t,text) { return stop(mut g,UNSUPPORTED,node); }
+        let mut hole = i;
+        for j in 0..i {
+            pause();
+            let other = i -% 1 -% j;
+            if hole == other +% 1 {
+                let y = item(g,v,other);
+                let previous = to_text(mut t,mut g,y,false,node);
+                if stopped(g) { return UNDEFINED; }
+                if text_before(t,text,previous) { place(mut g,v,hole,y); hole = other; }
+            }
+        }
+        place(mut g,v,hole,x);
+        put(mut g,POOL,top);
+    }
+    v
+}
+
+fn list_method(mut t: []u8, mut g: []u64, v: u64, code: u64, base: u64, count: u64, node: u64) -> u64 / {HostIO} {
+    let n = count_of(g,v);
+    let width = at(g,payload(v));
+    let a = argument(g,base,count,0);
+    let b = argument(g,base,count,1);
+    if code == PUSH and width == 0 {
+        for j in 0..count { pause(); let x = at(g,base +% j); add_item(mut g,v,x,node); }
+        return number(f64(count_of(g,v)));
+    }
+    if code == POP or code == SHIFT {
+        if width != 0 or count != 0 { return stop(mut g,UNSUPPORTED,node); }
+        if n == 0 { return UNDEFINED; }
+        let x = item(g,v,if code == POP { n -% 1 } else { 0 });
+        put(mut g,payload(v) +% 1,n -% 1);
+        if code == SHIFT { let start = at(g,payload(v) +% 3); put(mut g,payload(v) +% 3,start +% 1); put(mut g,payload(v) +% 2,at(g,payload(v) +% 2) -% 1); }
+        return x;
+    }
+    if code == UNSHIFT and width == 0 {
+        for j in 0..count { pause(); add_item(mut g,v,UNDEFINED,node); }
+        if stopped(g) { return UNDEFINED; }
+        for j in 0..n { pause(); let x = item(g,v,n -% 1 -% j); place(mut g,v,n -% 1 -% j +% count,x); }
+        for j in 0..count { pause(); let x = at(g,base +% j); place(mut g,v,j,x); }
+        return number(f64(n +% count));
+    }
+    if code == SLICE { let from = position(mut g,a,n,0,node); let to = position(mut g,b,n,n,node); return range(mut g,v,from,to,node); }
+    if code == CONCAT and width == 0 {
+        let copy = range(mut g,v,0,n,node);
+        for j in 0..count {
+            pause();
+            let x = at(g,base +% j);
+            if sort_of(x) == ARRAY {
+                if at(g,payload(x)) != 0 { return stop(mut g,UNSUPPORTED,node); }
+                for i in 0..count_of(g,x) { pause(); let y = item(g,x,i); add_item(mut g,copy,y,node); }
+            } else { add_item(mut g,copy,x,node); }
+        }
+        return copy;
+    }
+    if code == REVERSE {
+        for j in 0..n / 2 { pause(); let x = item(g,v,j); let y = item(g,v,n -% 1 -% j); place(mut g,v,j,y); place(mut g,v,n -% 1 -% j,x); }
+        return v;
+    }
+    if code == JOIN and (a == UNDEFINED or sort_of(a) == STRING) {
+        let comma = if a == UNDEFINED { word_text(mut t,mut g,",",node) } else { a };
+        return joined_list(mut t,mut g,v,comma,node);
+    }
+    if code == SORT and count == 0 and width == 0 { return sorted_as_text(mut t,mut g,v,node); }
+    if code == FILL and count > 0 and (width == 0 or is_number(a)) {
+        let from = position(mut g,b,n,0,node);
+        let to = position(mut g,argument(g,base,count,2),n,n,node);
+        for j in from..to { pause(); place(mut g,v,j,a); }
+        return v;
+    }
+    if (code == INDEX_OF or code == INCLUDES) and count == 1 {
+        for j in 0..n {
+            pause();
+            let x = item(g,v,j);
+            let equal = same_value(t,x,a) or code == INCLUDES and x == NOT_A_NUMBER and a == NOT_A_NUMBER;
+            if equal { return if code == INCLUDES { TRUE } else { number(f64(j)) }; }
+        }
+        return if code == INCLUDES { FALSE } else { number(-1.0) };
+    }
+    if code == SUBARRAY and width != 0 {
+        let from = position(mut g,a,n,0,node);
+        let to = position(mut g,b,n,n,node);
+        let view = new_list(mut g,width,0,node);
+        put(mut g,payload(view) +% 1,if from < to { to -% from } else { 0 });
+        put(mut g,payload(view) +% 3,at(g,payload(v) +% 3) +% from);
+        return view;
+    }
+    if code == SET and width != 0 and sort_of(a) == ARRAY {
+        let start = if b == UNDEFINED { 0 } else if within(b,n +% 1) { u64(float(b)) } else { n +% 1 };
+        let size = count_of(g,a);
+        if start > n or size > n -% start { return stop(mut g,UNSUPPORTED,node); }
+        // Read all elements first, because the source can share memory.
+        let copy = range(mut g,a,0,size,node);
+        for j in 0..size {
+            pause();
+            let x = item(g,copy,j);
+            if not is_number(x) { return stop(mut g,UNSUPPORTED,node); }
+            place(mut g,v,start +% j,x);
+        }
+        return UNDEFINED;
+    }
+    stop(mut g,UNSUPPORTED,node)
+}
+
+// Positions in strings match positions in bytes only for ASCII.
+fn string_method(mut t: []u8, mut g: []u64, v: u64, code: u64, base: u64, count: u64, node: u64) -> u64 / {HostIO} {
+    let a = argument(g,base,count,0);
+    let b = argument(g,base,count,1);
+    let n = size_of(v);
+    let other = sort_of(a) == STRING;
+    if not ascii(t,v) or other and not ascii(t,a) { return stop(mut g,UNSUPPORTED,node); }
+    if code == SLICE {
+        let from = position(mut g,a,n,0,node);
+        let to = position(mut g,b,n,n,node);
+        return part(start_of(v) +% from,if from < to { to -% from } else { 0 });
+    }
+    if code == CHAR_CODE_AT and is_number(a) {
+        if not within(a,n) { return stop(mut g,UNSUPPORTED,node); }
+        return number(f64(u64(peek_part(t,v,u64(float(a))))));
+    }
+    if code == REPEAT and within(a,65536) {
+        let start = at(g,POOL);
+        for j in 0..u64(float(a)) { pause(); append_part(mut t,mut g,v,node); }
+        return since(g,start);
+    }
+    if other and count == 1 {
+        let m = size_of(a);
+        if code == STARTS_WITH { return boolean(m <= n and same_text(t,part(start_of(v),m),a)); }
+        if code == ENDS_WITH { return boolean(m <= n and same_text(t,part(start_of(v) +% n -% m,m),a)); }
+        if code == INDEX_OF or code == INCLUDES {
+            if m <= n {
+                for j in 0..n -% m +% 1 {
+                    pause();
+                    if same_text(t,part(start_of(v) +% j,m),a) { return if code == INCLUDES { TRUE } else { number(f64(j)) }; }
+                }
+            }
+            return if code == INCLUDES { FALSE } else { number(-1.0) };
+        }
+    }
+    stop(mut g,UNSUPPORTED,node)
+}
+
+fn namespace_method(mut t: []u8, mut g: []u64, space: u64, code: u64, base: u64, count: u64, node: u64) -> u64 / {HostIO} {
+    let a = argument(g,base,count,0);
+    if space == CONSOLE and code == LOG { return log_line(mut t,mut g,base,count,node); }
+    if space == NUMBER and count == 1 {
+        if code == IS_INTEGER { return boolean(is_number(a) and integral(float(a))); }
+        if code == IS_FINITE { return boolean(is_number(a) and finite(float(a))); }
+        if code == IS_NAN { return boolean(a == NOT_A_NUMBER); }
+    }
+    if space == LISTS and code == IS_ARRAY and count == 1 { return boolean(sort_of(a) == ARRAY and at(g,payload(a)) == 0); }
+    if space != MATH { return stop(mut g,UNSUPPORTED,node); }
+    for j in 0..count { pause(); if not is_number(at(g,base +% j)) { return stop(mut g,UNSUPPORTED,node); } }
+    if code == MIN or code == MAX {
+        let mut best = if code == MIN { 9218868437227405312 } else { 18442240474082181120 };
+        for j in 0..count { pause(); best = extreme(best,at(g,base +% j),code == MAX); }
+        return best;
+    }
+    if code == IMUL and count == 2 { return number(signed(to_uint(float(a)) *% to_uint(float(at(g,base +% 1))),32)); }
+    let v = if count == 1 { math_function(code,float(a)) } else { ABSENT };
+    if v == ABSENT { stop(mut g,UNSUPPORTED,node) } else { v }
+}
+
+fn apply_method(mut t: []u8, mut g: []u64, v: u64, code: u64, base: u64, node: u64) -> u64 / {HostIO} {
+    let count = at(g,SP) -% base;
+    let sort = sort_of(v);
+    if sort == ARRAY { return list_method(mut t,mut g,v,code,base,count,node); }
+    if sort == STRING { return string_method(mut t,mut g,v,code,base,count,node); }
+    if sort == BUILTIN { return namespace_method(mut t,mut g,payload(v),code,base,count,node); }
+    stop(mut g,UNSUPPORTED,node)
+}
+
+fn convert(mut t: []u8, mut g: []u64, target: u64, base: u64, count: u64, node: u64) -> u64 / {HostIO} {
+    let a = argument(g,base,count,0);
+    if target == BOOLEAN { return boolean(truthy(a)); }
+    if target == TEXTS and count == 1 { return to_text(mut t,mut g,a,false,node); }
+    if target == NUMBER and count == 1 {
+        if is_number(a) { return a; }
+        if a == TRUE { return number(1.0); }
+        if a == FALSE or a == NULL { return number(0.0); }
+    }
+    stop(mut g,UNSUPPORTED,node)
+}
+
+fn construct(mut t: []u8, mut g: []u64, target: u64, base: u64, node: u64) -> u64 / {HostIO} {
+    let count = at(g,SP) -% base;
+    let code = payload(target);
+    let a = argument(g,base,count,0);
+    if sort_of(target) != BUILTIN or count > 1 { return stop(mut g,UNSUPPORTED,node); }
+    if code >= TYPED {
+        let width = code -% TYPED;
+        if count == 0 { return new_list(mut g,width,0,node); }
+        if within(a,65537) { return new_list(mut g,width,u64(float(a)),node); }
+        if sort_of(a) == ARRAY {
+            let size = count_of(g,a);
+            let copy = new_list(mut g,width,size,node);
+            if stopped(g) { return UNDEFINED; }
+            for j in 0..size {
+                pause();
+                let x = item(g,a,j);
+                if not is_number(x) { return stop(mut g,UNSUPPORTED,node); }
+                place(mut g,copy,j,x);
+            }
+            return copy;
+        }
+    } else if code >= ERRORS and (count == 0 or sort_of(a) == STRING) {
+        let error = new_record(mut g,code,node);
+        let message = word_text(mut t,mut g,"message",node);
+        set_field(t,mut g,error,message,if count == 0 { part(0,0) } else { a },node);
+        return error;
+    }
+    stop(mut g,UNSUPPORTED,node)
+}
+
+fn binary(mut t: []u8, mut g: []u64, op: u64, a: u64, b: u64, node: u64) -> u64 / {HostIO} {
+    if op == 4013373 { return boolean(same_value(t,a,b)); }
+    if op == 2178365 { return boolean(not same_value(t,a,b)); }
+    if op == 15677 or op == 8509 {
+        let loose = is_nullish(a) or is_nullish(b) or sort_of(a) == sort_of(b) and sort_of(a) >= STRING or is_number(a) and is_number(b);
+        if not loose { return stop(mut g,UNSUPPORTED,node); }
+        let equal = if is_nullish(a) or is_nullish(b) { is_nullish(a) and is_nullish(b) } else { same_value(t,a,b) };
+        return boolean(equal == (op == 15677));
+    }
+    if is_nullish(a) or is_nullish(b) { return stop(mut g,UNDEFINED_USED,node); }
+    let strings = sort_of(a) == STRING and sort_of(b) == STRING;
+    if op == 43 and (sort_of(a) == STRING or sort_of(b) == STRING) { return concatenated(mut t,mut g,a,b,node); }
+    let order = op == 60 or op == 62 or op == 15421 or op == 15933;
+    if order and strings {
+        if not ascii(t,a) or not ascii(t,b) { return stop(mut g,UNSUPPORTED,node); }
+        let less = text_before(t,a,b);
+        let more = text_before(t,b,a);
+        return boolean(if op == 60 { less } else if op == 62 { more } else if op == 15421 { not more } else { not less });
+    }
+    if not is_number(a) or not is_number(b) { return stop(mut g,UNSUPPORTED,node); }
+    let x = float(a);
+    let y = float(b);
+    if op == 43 { return number(x + y); }
+    if op == 45 { return number(x - y); }
+    if op == 42 { return number(x * y); }
+    if op == 47 { return number(x / y); }
+    if op == 37 { return number(remainder(x,y)); }
+    if op == 60 { return boolean(x < y); }
+    if op == 62 { return boolean(x > y); }
+    if op == 15421 { return boolean(x <= y); }
+    if op == 15933 { return boolean(x >= y); }
+    let m = to_uint(x);
+    let n = to_uint(y);
+    if op == 124 { return number(signed(m | n,32)); }
+    if op == 38 { return number(signed(m & n,32)); }
+    if op == 94 { return number(signed(m ^ n,32)); }
+    if op == 15420 { return number(signed(m << n % 32,32)); }
+    if op == 4079166 { return number(f64(m >> n % 32)); }
+    if op == 15934 { return number(floor(signed(m,32) / f64(1 << n % 32))); }
+    let v = if op == 10794 { power(x,y) } else { ABSENT };
+    if v == ABSENT { stop(mut g,UNSUPPORTED,node) } else { v }
+}
+
+fn unary(mut t: []u8, mut g: []u64, op: u64, a: u64, node: u64) -> u64 / {HostIO} {
+    if op == 33 { return boolean(not truthy(a)); }
+    if op == 116 {
+        let sort = sort_of(a);
+        if sort == BUILTIN { return stop(mut g,UNSUPPORTED,node); }
+        return word_text(mut t,mut g,if is_number(a) { "number" } else if sort == STRING { "string" } else if sort == FUNCTION { "function" }
+            else if a == UNDEFINED { "undefined" } else if a == TRUE or a == FALSE { "boolean" } else { "object" },node);
+    }
+    if op == 118 { return UNDEFINED; }
+    if is_nullish(a) { return stop(mut g,UNDEFINED_USED,node); }
+    if not is_number(a) { return stop(mut g,UNSUPPORTED,node); }
+    if op == 45 { return if a == NOT_A_NUMBER { a } else { a ^ 9223372036854775808 }; }
+    if op == 43 { return a; }
+    if op == 126 { return number(signed(to_uint(float(a)) ^ 4294967295,32)); }
+    stop(mut g,UNSUPPORTED,node)
+}

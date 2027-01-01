@@ -1,0 +1,35 @@
+use numbers { byte, raw }
+use osnc { binding, fill_bytes, integer_atom, location, name, package_tail, signature, word }
+
+// The program reads an element that does not exist. Keep the length and
+// the index, so that Osnova checks the same access: allocate the list in
+// a region of `main`, read the element and discard it.
+fn bounds_package(mut buf: []u8, file: []u8, list: []u8, index: u64, size: u64, line: u64, col: u64) -> u64 {
+    let mut p = raw(mut buf,0,"OSNC\x01\0\0\0DATA");
+    p = fill_bytes(mut buf,p,24,0);
+    p = word(mut buf,p,1);
+    p = signature(mut buf,p,"main",true);
+    p = fill_bytes(mut buf,p,10,0);
+    p = binding(mut buf,p,9,0);
+    p = byte(mut buf,p,0);
+    p = binding(mut buf,p,1,1);
+    p = byte(mut buf,p,13);
+    p = binding(mut buf,p,0,0);
+    p = integer_atom(mut buf,p,size,64);
+    p = byte(mut buf,p,3);
+    p = word(mut buf,p,0);
+    p = byte(mut buf,p,1);
+    p = location(mut buf,p,line,col);
+    p = binding(mut buf,p,1,2);
+    p = binding(mut buf,p,16,1);
+    p = integer_atom(mut buf,p,index,64);
+    p = location(mut buf,p,line,col);
+    p = byte(mut buf,p,0);
+    p = byte(mut buf,p,5);
+    for j in 0..5 { p = location(mut buf,p,line,col); }
+    p = word(mut buf,p,3);
+    p = name(mut buf,p,"region");
+    p = name(mut buf,p,list);
+    p = name(mut buf,p,"element");
+    package_tail(mut buf,p,file,false)
+}

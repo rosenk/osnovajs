@@ -64,6 +64,9 @@ with tempfile.TemporaryDirectory(dir="target") as folder:
         ("console.log(9007199254740993);console.log(9007199254740995)",
          "9007199254740992\n9007199254740996\n"),
         ("console.log(Math.round(-0.5));console.log(Math.trunc(-0.9));console.log(-6%2)", "-0\n-0\n-0\n"),
+        ("console.log([1].map((x)=>x++).length);", "1\n"),
+        ("const a={v:1};a.v+=3;console.log(a.v);", "4\n"),
+        ("console.log([1,2].map((x)=>x*2).reverse().join());", "4,2\n"),
         ('const a=0.1; {let a="x";console.log(a+2);}console.log(a+0.2);', "x2\n0.30000000000000004\n"),
     ]:
         source.write_text(src)
@@ -77,7 +80,6 @@ with tempfile.TemporaryDirectory(dir="target") as folder:
                 "const a=new Uint8Array(2);a.set([2,3],1);console.log(a.join());",
                 "const Uint8Array=2;console.log(new Uint8Array(1).length);",
                 "console.log([1].map(async (x)=>x).length);",
-                "console.log([1].map((x)=>x++).length);",
                 "console.log([1].map((x)=>{x+1;}).join());",
                 "console.log([1,2].sort((a,b)=>a+b).join());",
                 "class C{f(){return this.f();}}console.log(new C().f());",
@@ -86,10 +88,9 @@ with tempfile.TemporaryDirectory(dir="target") as folder:
                 "class C{constructor(x){this.x=x;}}console.log(new C().x);",
                 "class C extends Missing{}console.log(1);",
                 "const a={__proto__:{v:1}};console.log(a.v);",
-                "const a={v:1};a.v+=3;console.log(a.v);",
                 "const a={get v(){return 1;}};console.log(a.v);",
-                "if(true)throw 1;console.log(2)", "if(true)while(true){}console.log(2)",
-                "for(let i=0;i<5;i++)throw i;console.log(2)","console.log([1,,2].length)", "console.log([1,2][1.5])",
+                "if(true)while(true){}console.log(2)",
+                "console.log([1,,2].length)",
                 "let s=0;for(let i=0;i<5;i++){i=0;s+=1;}console.log(s);",
                 "if(external)console.log(2);console.log(1);", "console.log(-2**2)", "console.log(1.2**11)", "let n=1;let n=2;console.log(2)",
                 "console.log(1);foo()"]:
@@ -97,8 +98,7 @@ with tempfile.TemporaryDirectory(dir="target") as folder:
         result = subprocess.run(["target/osnovajs", source, packet], capture_output=True)
         if not result.returncode or packet.exists() or b"error[" not in result.stderr:
             raise AssertionError(src)
-    for expr, key in [("[1,2].sort((a,b)=>a+b).join()", "sort"),
-                      ("[1,2].map((x)=>x*2).reverse().join()", "reverse")]:
+    for expr, key in [("[1,2].sort((a,b)=>a+b).join()", "sort")]:
         src = f"console.log({expr});"
         source.write_text(src)
         result = subprocess.run(["target/osnovajs", source, packet], text=True, capture_output=True)
@@ -110,11 +110,14 @@ print("Closed scalars and lexical blocks passed")
 with tempfile.TemporaryDirectory(dir="target") as folder:
     base = Path(folder)
     source, packet = base / "scope.js", base / "scope.osnc"
-    for src, effect, site in [
-        ("class C{f(){\nreturn this.x;}}const f=new C().f;console.log(f());", "TypeError", "2:8"),
-        ("const x=1; {console.log(x);let x=2;}", "ReferenceError", "1:25"),
-        ("const rate=1;\n{ rate=3; }", "TypeError", "2:3"),
-        ("{let rate=1;}\nconsole.log(rate);\nconst rate=2;", "ReferenceError", "2:13"),
+    for src, effect, site, code in [
+        ("class C{f(){\nreturn this.x;}}const f=new C().f;console.log(f());", "TypeError", "2:8", "A3"),
+        ("const x=1; {console.log(x);let x=2;}", "ReferenceError", "1:25", "A3"),
+        ("const rate=1;\n{ rate=3; }", "TypeError", "2:3", "A3"),
+        ("{let rate=1;}\nconsole.log(rate);\nconst rate=2;", "ReferenceError", "2:13", "A3"),
+        ("if(true)throw 1;console.log(2)", "Exception", "1:9", "A3"),
+        ("for(let i=0;i<5;i++)throw i;console.log(2)", "Exception", "1:21", "A3"),
+        ("console.log([1,2][1.5])", "outside the array", "1:19", "A4"),
     ]:
         source.write_text(src)
         subprocess.run(["target/osnovajs", source, packet], check=True)
@@ -123,7 +126,7 @@ with tempfile.TemporaryDirectory(dir="target") as folder:
             if command == "build":
                 args.extend(["-o", base / "rejected"])
             result = subprocess.run(args, text=True, capture_output=True)
-            if (not result.returncode or "error[A3]" not in result.stderr or effect not in result.stderr
+            if (not result.returncode or f"error[{code}]" not in result.stderr or effect not in result.stderr
                     or f"scope.js:{site}" not in result.stderr or (base / "rejected").exists()):
                 raise AssertionError((src, result.stderr))
         packet.unlink()

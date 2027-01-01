@@ -34,9 +34,9 @@ with tempfile.TemporaryDirectory() as folder:
         ("!0", "call()"), ("!0", "{x:call()}"), ("true", "{x:{y:call()}}"),
         ("!1", "{x:unknown}"), ("false", "{x:1,x:2}"), ("true", "{__proto__:1}"),
         ("!0", "{x:1}, call()"), ("true", "{x:9007199254740992}"),
-        ("!9007199254740992", ""), ("!x", ""), ("!0 + 1", ""), ("1", ""),
+        ("!9007199254740992", ""), ("!x", ""), ("!0 + 1", ""),
     ]:
         js.write_text(f"const test = () => {expr}; console.log(test({arg}));")
         run = subprocess.run(["target/osnovajs", js, package], capture_output=True)
         assert run.returncode and not package.exists() and b"^" in run.stderr, js.read_text()
-print("28 constant predicates and 12 refusals passed")
+print("28 constant predicates and 11 refusals passed")

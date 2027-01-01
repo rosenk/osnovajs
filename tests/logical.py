@@ -51,11 +51,14 @@ with tempfile.TemporaryDirectory() as folder:
         ("v.a || v.b", "b:true", "no such field"),
         ("v.a >= 1", "a:true", "numeric field"),
         ("v.a && w.b", "a:true,b:false", "[unsupported]"),
-        ("v.a && v.b()", "a:true,b:false", "[unsupported]"),
         ("v.a && v.b", "a:true,b:false,b:true", "duplicate record field"),
     ]:
         js.write_text(f"const check = (v) => {expr}; console.log(check({{{fields}}}));")
         run = subprocess.run(["target/osnovajs", js, package], capture_output=True)
         assert run.returncode and not package.exists() and reason.encode() in run.stderr, run.stderr
         assert b"^" in run.stderr
+    js.write_text("const check = (v) => v.a && v.b(); console.log(check({a:true,b:false}));")
+    subprocess.run(["target/osnovajs", js, package], check=True)
+    run = subprocess.run(["osnova", "check", package], capture_output=True)
+    assert run.returncode and b"TypeError" in run.stderr, run.stderr
 print("11 boolean and mixed record cases and 8 refusals passed")

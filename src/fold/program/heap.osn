@@ -1,0 +1,158 @@
+use syntax { node_end, node_start }
+use std/host { HostIO, pause }
+
+// Records hold their class, the number of fields, the capacity and the
+// address of pairs. Lists start with the width of their elements. A view
+// of a typed array has its own header and shares the address range.
+fn new_record(mut g: []u64, class: u64, node: u64) -> u64 {
+    let h = reserve(mut g,4,node);
+    let p = reserve(mut g,8,node);
+    put(mut g,h,class);
+    put(mut g,h +% 1,0);
+    put(mut g,h +% 2,4);
+    put(mut g,h +% 3,p);
+    tagged(OBJECT,h)
+}
+
+fn new_list(mut g: []u64, width: u64, size: u64, node: u64) -> u64 / {HostIO} {
+    let h = reserve(mut g,4,node);
+    let room = if size < 4 { 4 } else { size };
+    let p = reserve(mut g,room,node);
+    put(mut g,h,width);
+    put(mut g,h +% 1,size);
+    put(mut g,h +% 2,room);
+    put(mut g,h +% 3,p);
+    if size <= 131072 and not stopped(g) { for j in 0..size { pause(); put(mut g,p +% j,0); } }
+    tagged(ARRAY,h)
+}
+
+fn count_of(g: []u64, v: u64) -> u64 { at(g,payload(v) +% 1) }
+
+fn item(g: []u64, v: u64, i: u64) -> u64 { at(g,at(g,payload(v) +% 3) +% i) }
+
+fn place(mut g: []u64, v: u64, i: u64, x: u64) -> unit {
+    let h = payload(v);
+    let width = at(g,h);
+    put(mut g,at(g,h +% 3) +% i,stored(width,x));
+}
+
+// Move the contents to a larger block. Other values keep the header.
+fn widen(mut g: []u64, h: u64, step: u64, node: u64) -> unit / {HostIO} {
+    let n = at(g,h +% 2);
+    if at(g,h +% 1) < n { return; }
+    let size = if n < 2 { 4 } else { n *% 2 };
+    let p = reserve(mut g,size *% step,node);
+    if stopped(g) { return; }
+    let old = at(g,h +% 3);
+    for j in 0..n *% step { pause(); let x = at(g,old +% j); put(mut g,p +% j,x); }
+    put(mut g,h +% 2,size);
+    put(mut g,h +% 3,p);
+}
+
+fn add_item(mut g: []u64, v: u64, x: u64, node: u64) -> unit / {HostIO} {
+    let h = payload(v);
+    if at(g,h) != 0 { let none = stop(mut g,UNSUPPORTED,node); return; }
+    widen(mut g,h,1,node);
+    if stopped(g) { return; }
+    let n = at(g,h +% 1);
+    put(mut g,h +% 1,n +% 1);
+    put(mut g,at(g,h +% 3) +% n,x);
+}
+
+fn field_at(t: []u8, g: []u64, v: u64, key: u64) -> u64 / {HostIO} {
+    let h = payload(v);
+    for j in 0..at(g,h +% 1) {
+        pause();
+        let p = at(g,h +% 3) +% j *% 2;
+        if same_text(t,at(g,p),key) { return p +% 1; }
+    }
+    0
+}
+
+fn set_field(t: []u8, mut g: []u64, v: u64, key: u64, x: u64, node: u64) -> unit / {HostIO} {
+    let p = field_at(t,g,v,key);
+    if p != 0 { put(mut g,p,x); return; }
+    let h = payload(v);
+    widen(mut g,h,2,node);
+    if stopped(g) { return; }
+    let n = at(g,h +% 1);
+    let q = at(g,h +% 3) +% n *% 2;
+    put(mut g,h +% 1,n +% 1);
+    put(mut g,q,key);
+    put(mut g,q +% 1,x);
+}
+
+fn source_part(tree: []u8, i: u64) -> u64 { part(node_start(tree,i),node_end(tree,i) -% node_start(tree,i)) }
+
+// A key that is an index moves to the front of an ordinary record. Names
+// with a special meaning never reach the fields.
+fn ordinary_key(t: []u8, key: u64) -> bool / {HostIO} {
+    let n = size_of(key);
+    let c = peek_part(t,key,0);
+    if n == 0 or '0' <= c and c <= '9' { return false; }
+    not (c == '_' and peek_part(t,key,1) == '_' or n == 11 and c == 'c' and peek_part(t,key,3) == 's' or n == 8 and c == 't' and peek_part(t,key,2) == 'S')
+}
+
+fn peek_part(t: []u8, v: u64, j: u64) -> u8 { if j < size_of(v) { let p = start_of(v) +% j; if p < t.len { t[p] } else { 0u8 } } else { 0u8 } }
+
+fn outside(mut g: []u64, key: u64, size: u64, node: u64) -> u64 {
+    let x = float(key);
+    let index = if integral(x) and x >= 0.0 and x < 9007199254740992.0 { u64(x) }
+        else if integral(x) and x < 0.0 and x > -9007199254740992.0 { 0 -% u64(-x) } else { 18446744073709551615 };
+    put(mut g,DETAIL,index);
+    put(mut g,LENGTH,size);
+    stop(mut g,BOUNDS,node)
+}
+
+fn within(key: u64, size: u64) -> bool {
+    let x = float(key);
+    is_number(key) and integral(x) and x >= 0.0 and x < f64(size)
+}
+
+fn read_member(tree: []u8, mut t: []u8, mut g: []u64, v: u64, key: u64, node: u64) -> u64 / {HostIO} {
+    let sort = sort_of(v);
+    if is_nullish(v) { return stop(mut g,TYPE,node); }
+    if sort == OBJECT {
+        let name = to_text(mut t,mut g,key,false,node);
+        if stopped(g) { return UNDEFINED; }
+        let p = field_at(t,g,v,name);
+        if p != 0 { return at(g,p); }
+        return stop(mut g,if ordinary_key(t,name) { MISSING } else { UNSUPPORTED },node);
+    }
+    let size = if sort == ARRAY { count_of(g,v) } else if sort == STRING { text_length(t,v) } else { 0 };
+    if sort == ARRAY or sort == STRING {
+        if sort_of(key) == STRING {
+            if size_of(key) == 6 and peek_part(t,key,0) == 'l' and peek_part(t,key,5) == 'h' { return number(f64(size)); }
+            return stop(mut g,UNSUPPORTED,node);
+        }
+        if not is_number(key) { return stop(mut g,UNSUPPORTED,node); }
+        if not within(key,size) { return outside(mut g,key,size,node); }
+        let i = u64(float(key));
+        if sort == ARRAY { return item(g,v,i); }
+        if size != size_of(v) { return stop(mut g,UNSUPPORTED,node); }
+        return part(start_of(v) +% i,1);
+    }
+    if v == tagged(BUILTIN,MATH) and fact(g,node) == PI { return 4614256656552045848; }
+    stop(mut g,UNSUPPORTED,node)
+}
+
+fn write_member(tree: []u8, mut t: []u8, mut g: []u64, v: u64, key: u64, x: u64, node: u64) -> unit / {HostIO} {
+    let sort = sort_of(v);
+    if is_nullish(v) { let none = stop(mut g,TYPE,node); return; }
+    if sort == OBJECT and at(g,payload(v)) == 0 {
+        let name = to_text(mut t,mut g,key,false,node);
+        if stopped(g) { return; }
+        if ordinary_key(t,name) { set_field(t,mut g,v,name,x,node); return; }
+    } else if sort == ARRAY and is_number(key) {
+        if not within(key,count_of(g,v)) { let none = outside(mut g,key,count_of(g,v),node); return; }
+        if at(g,payload(v)) == 0 or is_number(x) { place(mut g,v,u64(float(key)),x); return; }
+    } else if sort == ARRAY and size_of(key) == 6 and peek_part(t,key,0) == 'l' and peek_part(t,key,5) == 'h' {
+        // A list can only become shorter. More elements have no value.
+        let n = count_of(g,v);
+        if at(g,payload(v)) == 0 and is_number(x) and (within(x,n) or float(x) == f64(n)) {
+            put(mut g,payload(v) +% 1,u64(float(x)));
+            return;
+        }
+    }
+    let none = stop(mut g,UNSUPPORTED,node);
+}

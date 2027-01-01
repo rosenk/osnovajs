@@ -1,0 +1,296 @@
+use diagnostics { CompileError, linked, reject }
+use analysis { doc_start }
+use numbers { raw }
+use syntax { node_start, spelling }
+use std/fail { Fail }
+use std/host { HostIO, pause }
+
+fn documented_owner(tree: []u8, g: []u64, f: u64) -> u64 { let p = parent(g,f); if kind(tree,p) == 40u8 { p } else { f } }
+
+fn parameter_type(t: []u8, tree: []u8, g: []u64, name: u64) -> u64 / {HostIO} {
+    let documented_type = at(g,CONTRACT +% name);
+    if name >= NONE { return NOTHING; }
+    if documented_type == 1 { return REAL; }
+    if documented_type == 3 { return TRUTH; }
+    let f = parent(g,parent(g,parent(g,name)));
+    let end = node_start(tree,documented_owner(tree,g,f));
+    let start = doc_start(t,end);
+    if documented_type != 0 or start == 0 { NOTHING } else { list_contract(t,start,end,spelling(t,tree,name)) }
+}
+
+fn write_list_type(mut buf: []u8, mut g: []u64, t: u64, place: u64) -> unit {
+    write(mut buf,mut g,7u8);
+    write(mut buf,mut g,3u8);
+    write(mut buf,mut g,3u8);
+    write_word(mut buf,mut g,place);
+    write_array_type(mut buf,mut g,t,place +% 1);
+}
+
+fn write_array_type(mut buf: []u8, mut g: []u64, t: u64, place: u64) -> unit {
+    write(mut buf,mut g,7u8);
+    write(mut buf,mut g,2u8);
+    write(mut buf,mut g,3u8);
+    write_word(mut buf,mut g,place);
+    write(mut buf,mut g,3u8);
+    write(mut buf,mut g,if t == SINGLES { 0u8 } else { 1u8 });
+}
+
+fn write_enum(mut buf: []u8, mut g: []u64, site: u64) -> unit {
+    write(mut buf,mut g,0u8);
+    write_name(mut buf,mut g,"Option");
+    write_word(mut buf,mut g,1);
+    write_name(mut buf,mut g,"a");
+    write_zeros(mut buf,mut g,5);
+    write_word(mut buf,mut g,2);
+    write_name(mut buf,mut g,"None");
+    write_word(mut buf,mut g,0);
+    write_name(mut buf,mut g,"Some");
+    write_word(mut buf,mut g,1);
+    write(mut buf,mut g,12u8);
+    write_word(mut buf,mut g,0);
+    write_zeros(mut buf,mut g,16);
+    write_place(mut buf,mut g,site);
+}
+
+// One function with its parameters, its result and its body.
+fn write_function(t: []u8, tree: []u8, mut buf: []u8, mut g: []u64, j: u64) -> unit / {HostIO} {
+    let f = function_word(g,j,0);
+    let results = function_word(g,j,1);
+    let list = parameters(tree,g,f);
+    let body = next(g,list);
+    let site = node_start(tree,f);
+    let creates = results == 8;
+    put(mut g,CURRENT,j);
+    put(mut g,RESULTS,0);
+    put(mut g,ENDLESS_LOOPS,0);
+    put(mut g,CLOSERS,0);
+    put(mut g,SLOT_COUNT,0);
+    put(mut g,SAVED_TOP,SAVED);
+    put(mut g,PUSHED,NONE);
+    put(mut g,REST,0);
+    write_word(mut buf,mut g,0);
+    write_name(mut buf,mut g,spelling(t,tree,first(g,f)));
+    let mut count = 0;
+    let mut regions = 0;
+    let mut p = first(g,list);
+    for i in 0..16 {
+        pause();
+        if p < NONE {
+            let type_of = parameter_type(t,tree,g,first(g,p));
+            if type_of == REALS or type_of == SINGLES { regions = regions +% 2; }
+            if type_of == NOTHING or kind(tree,p) != 22u8 or next(g,first(g,p)) < NONE { let none = fail(mut g); }
+            count = count +% 1;
+            p = next(g,p);
+        }
+    }
+    if p < NONE { let none = fail(mut g); }
+    let area = regions;
+    if creates { regions = regions +% 1; count = count +% 1; }
+    write_word(mut buf,mut g,regions);
+    for i in 0..33 { pause(); if i < regions { write_name(mut buf,mut g,"r"); write(mut buf,mut g,1u8); } }
+    write_word(mut buf,mut g,count);
+    let mut place = 0;
+    p = first(g,list);
+    for i in 0..16 {
+        pause();
+        if p < NONE and at(g,FAILED) == 0 {
+            let name = first(g,p);
+            let type_of = parameter_type(t,tree,g,name);
+            let v = fresh(mut g,name);
+            write_int(mut buf,mut g,v);
+            if type_of == REAL { write(mut buf,mut g,3u8); write(mut buf,mut g,1u8); }
+            else if type_of == TRUTH { write(mut buf,mut g,1u8); }
+            else { write_list_type(mut buf,mut g,type_of,place); place = place +% 2; }
+            let s = new_slot(mut g,name,type_of,v,false);
+            if type_of == REALS or type_of == SINGLES { change(mut g,s,CELLED,2); }
+            p = next(g,p);
+        }
+    }
+    if creates {
+        let v = fresh(mut g,NONE);
+        put(mut g,AREA,v);
+        write_int(mut buf,mut g,v);
+        write(mut buf,mut g,6u8);
+        write(mut buf,mut g,3u8);
+        write_word(mut buf,mut g,area);
+        write_array_type(mut buf,mut g,REALS,area);
+    } else if results & 4 != 0 and results != 4 {
+        write(mut buf,mut g,8u8);
+        write_word(mut buf,mut g,0);
+        write_word(mut buf,mut g,1);
+        write(mut buf,mut g,0u8);
+        write_result_type(mut buf,mut g,results & 3);
+    } else { write_result_type(mut buf,mut g,results); }
+    // An open loop can run forever and occupy its thread.
+    let forever = u8(function_word(g,j,2) & 1);
+    write_zeros(mut buf,mut g,40);
+    write(mut buf,mut g,forever);
+    write(mut buf,mut g,0u8);
+    write(mut buf,mut g,forever);
+    write_zeros(mut buf,mut g,32);
+    let home = fresh(mut g,NONE);
+    put(mut g,HOME,home);
+    write(mut buf,mut g,9u8);
+    write_int(mut buf,mut g,home);
+    write(mut buf,mut g,0u8);
+    close_later(mut g,site);
+    // A parameter that the body assigns moves to its own cell.
+    for i in 0..at(g,SLOT_COUNT) {
+        pause();
+        let name = slot(g,i,0);
+        let type_of = slot(g,i,TYPE_OF);
+        if is_assigned(tree,g,name,body) {
+            if type_of != REAL and type_of != TRUTH { let none = fail(mut g); return; }
+            let x = operand(mut g,type_of,false,slot(g,i,PLACE));
+            let cell = new_cell_of(mut buf,mut g,name,x,site);
+            change(mut g,i,PLACE,cell);
+            change(mut g,i,CELLED,1);
+        }
+    }
+    let ended = if first(g,body) < NONE { translate(t,tree,mut buf,mut g,AS_LIST,first(g,body),4096) } else { 0 };
+    pause();
+    if at(g,FAILED) != 0 { return; }
+    if ended == 0 { let none = operand(mut g,NOTHING,true,0); start_result(mut buf,mut g,none,site); }
+    close_to(mut buf,mut g,0);
+    write_place(mut buf,mut g,site);
+    let bits = at(g,RESULTS);
+    let known = bits == 1 or bits == 2 or bits == 4 or bits == 5 or bits == 6 or bits == 8;
+    if not known { let none = fail(mut g); return; }
+    let record = at(g,FUNCTIONS) +% j *% 4;
+    put(mut g,record +% 1,bits);
+    put(mut g,record +% 2,at(g,ENDLESS_LOOPS));
+}
+
+fn locate(s: []u8, mut g: []u64) -> unit / {HostIO} {
+    let rows = reserve(mut g,s.len *% 2 +% 2,0);
+    put(mut g,ROWS,rows);
+    let mut row = 1;
+    let mut column = 1;
+    for i in 0..s.len {
+        pause();
+        put(mut g,rows +% i *% 2,row);
+        put(mut g,rows +% i *% 2 +% 1,column);
+        column = column +% 1;
+        if s[i] == 10u8 { row = row +% 1; column = 1; }
+    }
+}
+
+// The exported functions of a module, or zero when the module has an
+// exported variable or statements that do more than compute constants.
+fn collect_functions(tree: []u8, mut g: []u64) -> u64 / {HostIO} {
+    let mut c = first(g,tree.len / 16 -% 1);
+    let mut count = 0;
+    let table = reserve(mut g,128,0);
+    put(mut g,FUNCTIONS,table);
+    for j in 0..NONE {
+        pause();
+        if c >= NONE { put(mut g,COUNT,count); return count; }
+        if kind(tree,c) == 40u8 {
+            let f = first(g,c);
+            if kind(tree,f) != 33u8 or count >= 32 { return 0; }
+            put(mut g,table +% count *% 4,f);
+            put(mut g,table +% count *% 4 +% 1,1);
+            put(mut g,table +% count *% 4 +% 2,0);
+            count = count +% 1;
+        }
+        c = next(g,c);
+    }
+    0
+}
+
+// Nobody in the module calls the function, and no comment describes the
+// parameter. Then its type has no source.
+fn undocumented(t: []u8, tree: []u8, g: []u64) -> u64 / {HostIO} {
+    for j in 0..at(g,COUNT) {
+        pause();
+        let f = function_word(g,j,0);
+        let mut p = first(g,parameters(tree,g,f));
+        let mut unknown = false;
+        for i in 0..64 {
+            pause();
+            if p < NONE { if kind(tree,p) == 22u8 and kind(tree,first(g,p)) == 8u8 and next(g,first(g,p)) >= NONE and not mentioned(t,tree,g,first(g,p)) { unknown = true; } p = next(g,p); }
+        }
+        for i in 0..tree.len / 16 { pause(); if kind(tree,i) == 2u8 and at(g,NAME +% i) == at(g,NAME +% first(g,f)) { unknown = false; } }
+        if unknown { return f; }
+    }
+    NONE
+}
+
+fn mentioned(t: []u8, tree: []u8, g: []u64, name: u64) -> bool / {HostIO} {
+    let f = parent(g,parent(g,parent(g,name)));
+    doc_start(t,node_start(tree,documented_owner(tree,g,f))) != 0
+}
+
+// Translate the exported functions of a module. Statements outside them
+// run now, and the functions read the results as constants. The result
+// is the size of the package, or zero for an unsupported module.
+pub fn exported_program(mut buf: []u8, file: []u8, s: []u8, tree: []u8) -> u64 / {HostIO, Fail[CompileError]}
+where s.len <= 4096, tree.len <= 65536 {
+    let n = tree.len / 16;
+    if n < 2 or n > NONE or linked(s) or not contains(tree,n - 1,40u8,40u8) { return 0; }
+    let mut t = [TEXT]0u8;
+    pause();
+    let mut g = [WORDS]0;
+    pause();
+    prepare(s,tree,mut t,mut g);
+    pause();
+    if not well_formed(t,tree,g) { return 0; }
+    check_scopes(t,tree,mut g);
+    pause();
+    put(mut g,CLOSURES,0);
+    if stopped(g) or collect_functions(tree,mut g) == 0 { return 0; }
+    pause();
+    let list = first(g,n - 1);
+    hoist(t,tree,mut g,list,0);
+    let none = run(tree,mut t,mut g,LIST,list,4096);
+    pause();
+    if stopped(g) or at(g,WRITTEN) != 0 { return 0; }
+    let unknown = undocumented(t,tree,g);
+    if unknown < NONE {
+        let start = node_start(tree,unknown);
+        reject(file,s,if start <= s.len { start } else { 0 },"[infer]: document the types of the parameters, because no call in this module shows them");
+        return 0;
+    }
+    locate(s,mut g);
+    let table = reserve(mut g,NONE,0);
+    put(mut g,EXITS,table);
+    exits(tree,mut g);
+    let count = at(g,COUNT);
+    let heap = at(g,HEAP);
+    let mut optional = false;
+    // The first two passes find the types of the results.
+    for pass in 0..3 {
+        pause();
+        if at(g,FAILED) == 0 {
+            put(mut g,HEAP,heap);
+            put(mut g,PASS,pass);
+            put(mut g,VARS,1);
+            put(mut g,VARIABLE,NONE);
+            put(mut g,POSITION,raw(mut buf,0,"OSNC\x01\0\0\0DATA"));
+            write_word(mut buf,mut g,0);
+            write_word(mut buf,mut g,if optional { 1 } else { 0 });
+            if optional { write_enum(mut buf,mut g,node_start(tree,function_word(g,0,0))); }
+            write_word(mut buf,mut g,0);
+            write_word(mut buf,mut g,count);
+            for j in 0..count { pause(); if at(g,FAILED) == 0 { write_function(t,tree,mut buf,mut g,j); } }
+            optional = false;
+            for j in 0..count { pause(); let bits = function_word(g,j,1); if bits == 5 or bits == 6 { optional = true; } }
+        }
+    }
+    if at(g,FAILED) != 0 or stopped(g) { return 0; }
+    write_word(mut buf,mut g,at(g,VARS));
+    for v in 0..at(g,VARS) {
+        pause();
+        let name = at(g,VARIABLE +% v);
+        if name < NONE { write_name(mut buf,mut g,spelling(t,tree,name)); } else { write_name(mut buf,mut g,"value"); }
+    }
+    // No entry point and no handlers.
+    write_zeros(mut buf,mut g,238);
+    write_word(mut buf,mut g,count);
+    for j in 0..count { pause(); write_word(mut buf,mut g,j); }
+    write_zeros(mut buf,mut g,16);
+    write_word(mut buf,mut g,1);
+    write_name(mut buf,mut g,file);
+    write_zeros(mut buf,mut g,16);
+    at(g,POSITION)
+}

@@ -1,0 +1,265 @@
+use numbers { peek }
+use syntax { node_end, node_start, same_key, spelling, subtree }
+use std/host { HostIO, pause }
+
+// A slot describes one name of an exported function. Its facts hold at
+// the current statement, and an assignment removes them.
+const TYPE_OF:u64 = 1;
+const PLACE:u64 = 2;
+const CELLED:u64 = 3;
+const FLAGS:u64 = 4;
+const UPPER:u64 = 5;
+const BELOW:u64 = 6;
+const SAME:u64 = 7;
+const SLOT_LIMIT:u64 = 64;
+
+// INTEGER means a number without a fraction, NaN or an infinity.
+const INTEGER:u64 = 1;
+const NOT_NEGATIVE:u64 = 2;
+const ORDERED:u64 = 4;
+const BOUNDED:u64 = 8;
+
+fn slot(g: []u64, j: u64, field: u64) -> u64 { if j < SLOT_LIMIT { at(g,SLOTS +% j *% 8 +% field) } else { 0 } }
+
+fn change(mut g: []u64, j: u64, field: u64, x: u64) -> unit { if j < SLOT_LIMIT { put(mut g,SLOTS +% j *% 8 +% field,x); } }
+
+fn slot_of(g: []u64, i: u64) -> u64 / {HostIO} {
+    let name = at(g,NAME +% i);
+    for j in 0..SLOT_LIMIT { pause(); if j < at(g,SLOT_COUNT) and slot(g,j,0) == name { return j; } }
+    NONE
+}
+
+fn new_slot(mut g: []u64, i: u64, t: u64, place: u64, cell: bool) -> u64 / {HostIO} {
+    let j = at(g,SLOT_COUNT);
+    if j >= SLOT_LIMIT or slot_of(g,i) < NONE { let none = fail(mut g); return 0; }
+    for field in 0..8 { change(mut g,j,field,0); }
+    let name = at(g,NAME +% i);
+    change(mut g,j,0,name);
+    change(mut g,j,TYPE_OF,t);
+    change(mut g,j,PLACE,place);
+    change(mut g,j,CELLED,if cell { 1 } else { 0 });
+    put(mut g,SLOT_COUNT,j +% 1);
+    j
+}
+
+fn has(g: []u64, j: u64, flags: u64) -> bool { slot(g,j,FLAGS) & flags == flags }
+
+fn assume(mut g: []u64, j: u64, flags: u64) -> unit {
+    let old = slot(g,j,FLAGS);
+    change(mut g,j,FLAGS,old | flags);
+}
+
+fn at_most(mut g: []u64, j: u64, x: f64) -> unit {
+    if x != x { return; }
+    let old = float(slot(g,j,UPPER));
+    if not has(g,j,BOUNDED) or x < old { change(mut g,j,UPPER,x.bits()); }
+    assume(mut g,j,BOUNDED | ORDERED);
+}
+
+fn forget(mut g: []u64, j: u64) -> unit {
+    change(mut g,j,FLAGS,0);
+    change(mut g,j,BELOW,0);
+}
+
+// The names that a part of the program assigns have no facts in it.
+fn forget_assigned(tree: []u8, mut g: []u64, part_of: u64) -> unit / {HostIO} {
+    for i in subtree(tree,part_of)..part_of +% 1 {
+        pause();
+        let k = kind(tree,i);
+        let target = first(g,i);
+        if (k == 27u8 or k == 30u8) and kind(tree,target) == 2u8 { let j = slot_of(g,target); if j < NONE { forget_change(tree,mut g,j,i); } }
+    }
+}
+
+// A counter that only grows stays an integer from zero on.
+fn forget_change(tree: []u8, mut g: []u64, j: u64, change_node: u64) -> unit / {HostIO} {
+    let step = literal_number(tree,g,next(g,first(g,change_node)));
+    let op = fact(g,change_node);
+    let grows = kind(tree,change_node) == 30u8 and op == 43 or op == 11069 and integral(step) and step >= 0.0;
+    let kept = if grows { slot(g,j,FLAGS) & (INTEGER | NOT_NEGATIVE | ORDERED) } else { 0 };
+    forget(mut g,j);
+    change(mut g,j,FLAGS,kept);
+}
+
+fn is_assigned(tree: []u8, g: []u64, name: u64, part_of: u64) -> bool / {HostIO} {
+    for i in subtree(tree,part_of)..part_of +% 1 {
+        pause();
+        let k = kind(tree,i);
+        let target = first(g,i);
+        if (k == 27u8 or k == 30u8) and kind(tree,target) == 2u8 and at(g,NAME +% target) == at(g,NAME +% name) { return true; }
+    }
+    false
+}
+
+fn save_facts(mut g: []u64) -> u64 / {HostIO} {
+    let p = at(g,SAVED_TOP);
+    if p +% 512 > SAVED_END { let none = fail(mut g); return p; }
+    for j in 0..512 { pause(); let x = at(g,SLOTS +% j); put(mut g,p +% j,x); }
+    put(mut g,SAVED_TOP,p +% 512);
+    p
+}
+
+fn restore_facts(mut g: []u64, p: u64) -> unit / {HostIO} {
+    for j in 0..512 { pause(); let x = at(g,p +% j); put(mut g,SLOTS +% j,x); }
+    put(mut g,SAVED_TOP,p);
+}
+
+// After two branches, keep only what both of them know.
+fn join_facts(mut g: []u64, p: u64) -> unit / {HostIO} {
+    for j in 0..SLOT_LIMIT {
+        pause();
+        let other = p +% j *% 8;
+        let flags = slot(g,j,FLAGS) & at(g,other +% FLAGS);
+        change(mut g,j,FLAGS,flags);
+        let a = slot(g,j,UPPER);
+        let b = at(g,other +% UPPER);
+        if float(b) > float(a) { change(mut g,j,UPPER,b); }
+        if slot(g,j,BELOW) != at(g,other +% BELOW) { change(mut g,j,BELOW,0); }
+    }
+    put(mut g,SAVED_TOP,p);
+}
+
+fn without_parentheses(tree: []u8, g: []u64, i: u64) -> u64 / {HostIO} {
+    let mut e = i;
+    for j in 0..64 { pause(); if kind(tree,e) == 11u8 { e = first(g,e); } }
+    e
+}
+
+// The value of a literal number, or NaN.
+fn literal_number(tree: []u8, g: []u64, i: u64) -> f64 / {HostIO} {
+    let e = without_parentheses(tree,g,i);
+    let inner = first(g,e);
+    if kind(tree,e) == 9u8 and is_number(fact(g,e)) { return float(fact(g,e)); }
+    if kind(tree,e) == 29u8 and fact(g,e) == 45 and kind(tree,inner) == 9u8 and is_number(fact(g,inner)) { return float(fact(g,inner)) * -1.0; }
+    f64::from_bits(NOT_A_NUMBER)
+}
+
+// A literal, a constant of the module or the length of a constant list.
+fn known_number(t: []u8, tree: []u8, g: []u64, i: u64) -> f64 / {HostIO} {
+    let e = without_parentheses(tree,g,i);
+    let member = kind(tree,e) == 21u8 and named(t,tree,next(g,first(g,e)),"length");
+    let name = if member { first(g,e) } else { e };
+    if kind(tree,name) == 2u8 and slot_of(g,name) >= NONE {
+        let c = lookup(g,at(g,NAME +% name));
+        let v = if c == 0 { ABSENT } else { at(g,c +% 1) };
+        if member and sort_of(v) == ARRAY { return f64(count_of(g,v)); }
+        if not member and is_number(v) { return float(v); }
+    }
+    literal_number(tree,g,i)
+}
+
+// The slot of the list in `list.length`, or NONE.
+fn list_length(t: []u8, tree: []u8, g: []u64, i: u64) -> u64 / {HostIO} {
+    let e = without_parentheses(tree,g,i);
+    let object = first(g,e);
+    if kind(tree,e) != 21u8 or kind(tree,object) != 2u8 or not named(t,tree,next(g,object),"length") { return NONE; }
+    let j = slot_of(g,object);
+    if j < NONE and (slot(g,j,TYPE_OF) == REALS or slot(g,j,TYPE_OF) == SINGLES) { j } else { NONE }
+}
+
+// Comparison operators: 60 <, 62 >, 15421 <=, 15933 >=.
+fn mirrored(op: u64) -> u64 { if op == 60 { 62 } else if op == 62 { 60 } else if op == 15421 { 15933 } else if op == 15933 { 15421 } else { op } }
+
+fn opposite(op: u64) -> u64 {
+    if op == 60 { 15933 } else if op == 62 { 15421 } else if op == 15421 { 62 } else if op == 15933 { 60 }
+        else if op == 4013373 { 2178365 } else if op == 2178365 { 4013373 } else { 0 }
+}
+
+// A comparison with NaN is false. The opposite comparison is then false
+// too, unless the variable is known to be ordered.
+fn learn_comparison(t: []u8, tree: []u8, mut g: []u64, x: u64, y: u64, operation: u64, truth_of: bool) -> unit / {HostIO} {
+    let name = without_parentheses(tree,g,x);
+    if kind(tree,name) != 2u8 { return; }
+    let j = slot_of(g,name);
+    if j >= NONE or slot(g,j,TYPE_OF) != REAL { return; }
+    let equality = operation == 4013373 or operation == 2178365;
+    if not truth_of and not equality and not has(g,j,ORDERED) { return; }
+    let op = if truth_of { operation } else { opposite(operation) };
+    let c = known_number(t,tree,g,y);
+    let list = list_length(t,tree,g,y);
+    if op == 60 and list < NONE { change(mut g,j,BELOW,list +% 1); assume(mut g,j,ORDERED); return; }
+    if c != c { return; }
+    if op == 60 and has(g,j,INTEGER) and integral(c) { at_most(mut g,j,c - 1.0); }
+    else if op == 60 or op == 15421 { at_most(mut g,j,c); }
+    if op == 15933 and c >= 0.0 or op == 62 and c >= 0.0 { assume(mut g,j,NOT_NEGATIVE | ORDERED); }
+    if op == 4013373 {
+        at_most(mut g,j,c);
+        if c >= 0.0 { assume(mut g,j,NOT_NEGATIVE); }
+        if integral(c) { assume(mut g,j,INTEGER); }
+    }
+}
+
+// Collect the facts of a condition that is true or false.
+fn learn(t: []u8, tree: []u8, mut g: []u64, node: u64, truth_of: bool, fuel: u64) -> unit / {HostIO}
+where fuel <= 64 decreases fuel {
+    pause();
+    if fuel == 0 { return; }
+    let e = without_parentheses(tree,g,node);
+    let a = first(g,e);
+    let b = next(g,a);
+    let k = kind(tree,e);
+    let op = fact(g,e);
+    if k == 29u8 and op == 33 { learn(t,tree,mut g,a,not truth_of,fuel - 1); pause(); return; }
+    if k == 28u8 and op == if truth_of { 9766 } else { 31868 } {
+        learn(t,tree,mut g,a,truth_of,fuel - 1);
+        pause();
+        learn(t,tree,mut g,b,truth_of,fuel - 1);
+        pause();
+        return;
+    }
+    if k == 26u8 {
+        learn_comparison(t,tree,mut g,a,b,op,truth_of);
+        learn_comparison(t,tree,mut g,b,a,mirrored(op),truth_of);
+        return;
+    }
+    if k == 12u8 and truth_of and integer_test(tree,g,e) and kind(tree,b) == 2u8 {
+        let j = slot_of(g,b);
+        if j < NONE { assume(mut g,j,INTEGER | ORDERED); }
+    }
+}
+
+// Is the call `Number.isInteger(x)` with the built-in `Number`?
+fn integer_test(tree: []u8, g: []u64, call: u64) -> bool / {HostIO} {
+    let callee = first(g,call);
+    let object = first(g,callee);
+    let key = next(g,object);
+    kind(tree,callee) == 21u8 and global(tree,g,object) == tagged(BUILTIN,NUMBER) and fact(g,key) == IS_INTEGER and next(g,next(g,callee)) >= NONE
+}
+
+// The built-in value of a name that no declaration hides.
+fn global(tree: []u8, g: []u64, i: u64) -> u64 / {HostIO} {
+    if kind(tree,i) != 2u8 or slot_of(g,i) < NONE or lookup(g,at(g,NAME +% i)) != 0 { return ABSENT; }
+    fact(g,i)
+}
+
+// A type in a comment with `@param {TYPE} name`. An array of numbers and
+// a Float32Array are lists with different elements.
+fn list_contract(t: []u8, start: u64, at_end: u64, name: []u8) -> u64 / {HostIO} {
+    let mut answer = NOTHING;
+    for p in start..at_end {
+        pause();
+        if peek(t,p) == '@' and answer == NOTHING {
+            if contract_line(t,p,"@param{number[]}",name) { answer = REALS; }
+            if contract_line(t,p,"@param{Float32Array}",name) { answer = SINGLES; }
+        }
+    }
+    answer
+}
+
+// Compare the words of one line and ignore its blanks.
+fn contract_line(t: []u8, start: u64, head: []u8, name: []u8) -> bool / {HostIO} {
+    let size = head.len +% name.len;
+    let mut n = 0;
+    if name.len > 64 or head.len > 64 { return false; }
+    for j in 0..160 {
+        pause();
+        let c = peek(t,start +% j);
+        if n == size { return not part_of_word(c); }
+        if c != ' ' {
+            let want = if n < head.len { peek(head,n) } else { peek(name,n -% head.len) };
+            if c != want { return false; }
+            n = n +% 1;
+        } else if n > head.len { return false; }
+    }
+    false
+}

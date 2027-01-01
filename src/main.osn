@@ -1,6 +1,7 @@
 use analysis { project_types, type_report }
 use diagnostics { CompileError, first_row, linked, marker_path, module_marker, next_row, reject, reject_method, row_line }
 use fold { closed_call, closed_callee, declaration_first, matches, offset, scalar_logs }
+use fold/program { closed_program, exported_program }
 use lexer { equal, lex, outline }
 use modules { link_modules }
 use lower { emit_record, export_package, lower_package, missing_rule, runtime_route, statement_package, unsupported_node }
@@ -36,6 +37,9 @@ where src.len <= 4096 {
     if count_out > 0 and count_out < program.len { return write_all(output,program[0..count_out]); }
     // The older forms have a single source file in their packages.
     let route = if linked(src) { 0 } else { runtime_route(src,tree) };
+    let evaluated = if route == 3 { 0 } else { closed_program(mut program,file,src,tree) };
+    pause();
+    if evaluated > 0 and evaluated < program.len { return write_all(output,program[0..evaluated]); }
     let mut ordered = [32768]0u8;
     let moved = if route == 1 { declaration_first(src,tokens[0..size],mut ordered) } else { 0 };
     let length = if moved > 0 and moved <= size { raw(mut tokens,0,ordered[0..moved]) } else { size };
@@ -54,6 +58,9 @@ where src.len <= 4096 {
         let bytes_out = if linked(src) { 0 } else { export_package(mut library,file,src,tree) };
         pause();
         if bytes_out > 0 and bytes_out < library.len { return write_all(output,library[0..bytes_out]); }
+        let exported = exported_program(mut program,file,src,tree);
+        pause();
+        if exported > 0 and exported < program.len { return write_all(output,program[0..exported]); }
         let mut text = [4096]0u8;
         pause();
         let mut fault = [2]0;

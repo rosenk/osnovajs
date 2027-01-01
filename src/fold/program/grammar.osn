@@ -1,0 +1,389 @@
+use numbers { peek }
+use syntax { node_end, node_start, spelling }
+use std/host { HostIO, pause }
+
+// The parser accepts some texts that are not JavaScript. Before the
+// evaluation, compare the characters between the nodes with the grammar.
+// A difference leaves the program to the older forms.
+fn gap(t: []u8, a: u64, b: u64, want: []u8) -> bool / {HostIO} {
+    let mut n = 0;
+    let mut comment = 0u8;
+    if b > t.len or a > b { return false; }
+    for p in a..b {
+        pause();
+        let c = t[p];
+        let d = peek(t,p +% 1);
+        if comment == 1u8 { if c == 10u8 { comment = 0u8; } }
+        else if comment == 2u8 { if c == '*' and d == '/' { comment = 3u8; } }
+        else if comment == 3u8 { comment = 0u8; }
+        else if c == '/' and d == '/' { comment = 1u8; }
+        else if c == '/' and d == '*' { comment = 2u8; }
+        else if c > 32u8 { if peek(want,n) != c { return false; } n = n +% 1; }
+    }
+    n == want.len
+}
+
+fn has_line(t: []u8, a: u64, b: u64) -> bool / {HostIO} {
+    if b > t.len or a > b { return false; }
+    for p in a..b { pause(); if t[p] == 10u8 { return true; } }
+    false
+}
+
+// Children stand between an opening and a closing text. The separator
+// can also follow the last child when TRAILING is true.
+fn listed(t: []u8, tree: []u8, g: []u64, c0: u64, from: u64, end: u64, open: []u8, separator: []u8, close: []u8, trailing: bool) -> bool / {HostIO} {
+    let mut c = c0;
+    let mut a = from;
+    for j in 0..NONE {
+        pause();
+        if c >= NONE {
+            if j == 0 { return gap_pair(t,a,end,open,close); }
+            return gap(t,a,end,close) or trailing and gap_pair(t,a,end,separator,close);
+        }
+        let b = node_start(tree,c);
+        let fits = if j == 0 { gap(t,a,b,open) } else { gap(t,a,b,separator) };
+        if not fits { return false; }
+        a = node_end(tree,c);
+        c = next(g,c);
+    }
+    false
+}
+
+fn gap_pair(t: []u8, a: u64, b: u64, x: []u8, y: []u8) -> bool / {HostIO} {
+    let mut both = [16]0u8;
+    let n = x.len +% y.len;
+    if x.len > 8 or y.len > 8 { return false; }
+    for j in 0..x.len { if j < both.len { both[j] = x[j]; } }
+    for j in 0..y.len { let p = x.len +% j; if p < both.len { both[p] = y[j]; } }
+    n <= both.len and gap(t,a,b,both[0..n])
+}
+
+fn finished(t: []u8, a: u64, b: u64) -> bool / {HostIO} { gap(t,a,b,"") or gap(t,a,b,";") }
+
+fn is_expression(k: u8) -> bool {
+    k == 2u8 or k >= 4u8 and k <= 6u8 or k >= 9u8 and k <= 16u8 or k == 21u8 or k >= 26u8 and k <= 31u8 or k == 33u8 or k == 37u8 or k == 55u8 or k == 57u8 or k == 65u8
+}
+
+// An operand binds more tightly than an assignment or an arrow.
+fn is_operand(k: u8) -> bool { is_expression(k) and k != 27u8 and k != 31u8 and k != 37u8 and k != 55u8 }
+
+fn is_statement(k: u8) -> bool { k == 18u8 or k == 23u8 or k == 25u8 or k == 32u8 or k == 33u8 or k >= 47u8 and k <= 54u8 or k == 58u8 or k == 60u8 or k == 62u8 }
+
+fn is_arm(k: u8) -> bool { is_statement(k) and k != 23u8 and k != 33u8 }
+
+// A statement without a semicolon ends at a line or before a brace.
+fn statements(t: []u8, tree: []u8, g: []u64, list: u64, from: u64, end: u64, top: bool) -> bool / {HostIO} {
+    let mut c = list;
+    let mut a = from;
+    let mut closed = true;
+    for j in 0..NONE {
+        pause();
+        let b = if c < NONE { node_start(tree,c) } else { end };
+        if not semicolons(t,a,b) { return false; }
+        if c >= NONE { return true; }
+        if not closed and gap(t,a,b,"") and not has_line(t,a,b) { return false; }
+        let k = kind(tree,c);
+        // The parser does not wrap an expression that starts with a literal.
+        let bare = is_expression(k) and k != 33u8 and k != 16u8;
+        if not is_statement(k) and not bare and not (top and k == 40u8) { return false; }
+        a = node_end(tree,c);
+        let inner = if k == 40u8 { first(g,c) } else { c };
+        let simple = bare or kind(tree,inner) == 23u8 or k == 25u8 or k == 32u8 or k >= 52u8 and k <= 54u8;
+        closed = not simple or peek(t,a -% 1) == ';';
+        if k == 33u8 and kind(tree,first(g,c)) != 8u8 { return false; }
+        c = next(g,c);
+    }
+    false
+}
+
+fn semicolons(t: []u8, a: u64, b: u64) -> bool / {HostIO} {
+    gap(t,a,b,"") or gap(t,a,b,";") or gap(t,a,b,";;")
+}
+
+// Both arms of `if`, and the body of `do`, end before a keyword.
+fn closed_arm(t: []u8, tree: []u8, c: u64) -> bool / {HostIO} {
+    let k = kind(tree,c);
+    let b = node_end(tree,c);
+    let simple = k == 25u8 or k == 32u8 or k >= 52u8 and k <= 54u8;
+    not simple or peek(t,b -% 1) == ';' or has_line(t,b,next_word(t,b))
+}
+
+fn next_word(t: []u8, a: u64) -> u64 / {HostIO} {
+    if a > t.len { return a; }
+    for p in a..t.len { pause(); if t[p] > 32u8 { return p; } }
+    a
+}
+
+fn reserved(s: []u8) -> bool {
+    same(s,"arguments") or same(s,"eval") or same(s,"let") or same(s,"static") or same(s,"yield") or same(s,"await") or same(s,"async")
+        or same(s,"implements") or same(s,"interface") or same(s,"package") or same(s,"private") or same(s,"protected") or same(s,"public") or keyword(s)
+}
+
+fn keyword(s: []u8) -> bool {
+    same(s,"break") or same(s,"case") or same(s,"catch") or same(s,"class") or same(s,"const") or same(s,"continue") or same(s,"debugger")
+        or same(s,"default") or same(s,"delete") or same(s,"do") or same(s,"else") or same(s,"enum") or same(s,"export") or same(s,"extends") or same(s,"false")
+        or same(s,"finally") or same(s,"for") or same(s,"function") or same(s,"if") or same(s,"import") or same(s,"in") or same(s,"instanceof")
+        or same(s,"new") or same(s,"null") or same(s,"return") or same(s,"super") or same(s,"switch") or same(s,"this") or same(s,"throw") or same(s,"true")
+        or same(s,"try") or same(s,"typeof") or same(s,"var") or same(s,"void") or same(s,"while") or same(s,"with")
+}
+
+fn is_target(k: u8) -> bool { k == 8u8 or k == 43u8 or k == 46u8 }
+
+// Is the node inside a function, or inside a loop or a switch?
+fn surrounded(tree: []u8, g: []u64, i: u64, function: bool, turns: bool) -> bool / {HostIO} {
+    let mut p = parent(g,i);
+    for j in 0..NONE {
+        pause();
+        if p >= NONE { return false; }
+        let k = kind(tree,p);
+        if k == 17u8 { return function; }
+        if not function and (k >= 48u8 and k <= 51u8 or k == 62u8 or not turns and k == 58u8) { return true; }
+        p = parent(g,p);
+    }
+    false
+}
+
+fn operator_known(k: u8, op: u64) -> bool {
+    if k == 28u8 { return is_logical(op); }
+    if k == 27u8 { return op == 61 or is_compound(op) and (arithmetic(base_operator(op)) or is_logical(base_operator(op))); }
+    arithmetic(op)
+}
+
+fn arithmetic(op: u64) -> bool {
+    op == 43 or op == 45 or op == 42 or op == 47 or op == 37 or op == 10794 or op == 4013373 or op == 2178365 or op == 15677 or op == 8509
+        or op == 60 or op == 62 or op == 15421 or op == 15933 or op == 124 or op == 38 or op == 94 or op == 15420 or op == 15934 or op == 4079166
+}
+
+fn part_of_word(c: u8) -> bool { 'a' <= c and c <= 'z' or 'A' <= c and c <= 'Z' or '0' <= c and c <= '9' or c == '_' or c == '$' or c == 92u8 or c >= 128u8 }
+
+fn nullish(op: u64) -> bool { op == 16191 }
+
+// The text and the children of one node form one rule of the grammar.
+fn rule(t: []u8, tree: []u8, g: []u64, i: u64) -> bool / {HostIO} {
+    let k = kind(tree,i);
+    let s = node_start(tree,i);
+    let e = node_end(tree,i);
+    let a = first(g,i);
+    let b = next(g,a);
+    let c = next(g,b);
+    let d = next(g,c);
+    let ka = kind(tree,a);
+    let kb = kind(tree,b);
+    let kc = kind(tree,c);
+    let as = node_start(tree,a);
+    let ae = node_end(tree,a);
+    let bs = node_start(tree,b);
+    let be = node_end(tree,b);
+    let cs = node_start(tree,c);
+    let ce = node_end(tree,c);
+    if k == 2u8 { return a >= NONE and not keyword(spelling(t,tree,i)); }
+    if k == 8u8 { return a >= NONE and not reserved(spelling(t,tree,i)); }
+    if k == 9u8 { return a >= NONE and is_number(fact(g,i)) and not part_of_word(peek(t,e)); }
+    if k >= 3u8 and k <= 10u8 or k == 56u8 { return a >= NONE and k != 7u8; }
+    if k == 11u8 { return b >= NONE and is_expression(ka) and gap(t,s,as,"(") and gap(t,ae,e,")"); }
+    if k == 12u8 {
+        if not is_operand(ka) { return false; }
+        return s == as and (listed(t,tree,g,b,ae,e,"(",",",")",b < NONE) or listed(t,tree,g,b,ae,e,"?.(",",",")",b < NONE)) and values(tree,g,b);
+    }
+    if k == 13u8 { return is_operand(ka) and is_expression(kb) and c >= NONE and s == as and (gap(t,ae,bs,"[") or gap(t,ae,bs,"?.[")) and gap(t,be,e,"]"); }
+    if k == 21u8 { return is_operand(ka) and kb == 3u8 and c >= NONE and s == as and (gap(t,ae,bs,".") or gap(t,ae,bs,"?.")) and be == e; }
+    if k == 14u8 { return listed(t,tree,g,a,s,e,"[",",","]",a < NONE) and values(tree,g,a); }
+    if k == 15u8 { return is_operand(ka) and gap(t,s,as,"new") and listed(t,tree,g,b,ae,e,"(",",",")",b < NONE) and values(tree,g,b); }
+    if k == 16u8 { return listed(t,tree,g,a,s,e,"{",",","}",a < NONE) and only(tree,g,a,38u8,63u8); }
+    if k == 19u8 {
+        if s == as and b >= NONE { return e == ae and ka == 22u8 and kind(tree,first(g,a)) == 8u8 and next(g,first(g,a)) >= NONE; }
+        return listed(t,tree,g,a,s,e,"(",",",")",a < NONE and last_kind(tree,g,a) == 22u8) and parameter_list(tree,g,a);
+    }
+    if k == 22u8 or k == 24u8 or k == 68u8 {
+        let owner = kind(tree,parent(g,i));
+        let header = kind(tree,parent(g,parent(g,i)));
+        if k == 24u8 and b >= NONE and header != 49u8 and header != 50u8 and (ka != 8u8 or leading(t,tree,parent(g,i)) == 'c') { return false; }
+        if k == 68u8 and owner != 44u8 and owner != 46u8 { return false; }
+        return is_target(ka) and s == as and c >= NONE and (b >= NONE and e == ae and k != 68u8 or is_expression(kb) and gap(t,ae,bs,"=") and e == be);
+    }
+    if k == 23u8 {
+        let word = if leading(t,tree,i) == 'l' { "let" } else if leading(t,tree,i) == 'c' { "const" } else { "var" };
+        return a < NONE and only(tree,g,a,24u8,24u8) and (listed(t,tree,g,a,s,e,word,",","",false) or listed(t,tree,g,a,s,e,word,",",";",false));
+    }
+    if k == 25u8 or k == 54u8 {
+        let word = if k == 25u8 { "return" } else { "throw" };
+        if k == 25u8 and not surrounded(tree,g,i,true,false) { return false; }
+        if a >= NONE { return k == 25u8 and (gap(t,s,e,"return") or gap(t,s,e,"return;")); }
+        return b >= NONE and is_expression(ka) and gap(t,s,as,word) and not has_line(t,s,as) and finished(t,ae,e);
+    }
+    if k == 26u8 or k == 27u8 or k == 28u8 {
+        let op = fact(g,i);
+        if k == 27u8 { return (ka == 2u8 or ka == 21u8 or ka == 13u8) and is_expression(kb) and kb != 55u8 and s == as and e == be and operator_known(k,op); }
+        // ?? cannot stand next to && or || without parentheses.
+        let other = if ka == 28u8 { fact(g,a) } else { op };
+        let more = if kb == 28u8 { fact(g,b) } else { op };
+        if k == 28u8 and (nullish(other) != nullish(op) or nullish(more) != nullish(op)) { return false; }
+        if op == 10794 and ka == 29u8 { return false; }
+        return is_operand(ka) and is_operand(kb) and s == as and e == be and operator_known(k,op);
+    }
+    if k == 29u8 {
+        if not is_operand(ka) or b < NONE or e != ae { return false; }
+        return gap(t,s,as,"!") or gap(t,s,as,"-") or gap(t,s,as,"+") or gap(t,s,as,"~") or gap(t,s,as,"typeof") or gap(t,s,as,"void");
+    }
+    if k == 30u8 {
+        if ka != 2u8 and ka != 21u8 and ka != 13u8 or b < NONE { return false; }
+        if s == as { return not has_line(t,ae,e) and (gap(t,ae,e,"++") or gap(t,ae,e,"--")); }
+        return e == ae and (gap(t,s,as,"++") or gap(t,s,as,"--"));
+    }
+    if k == 31u8 { return is_operand(ka) and is_expression(kb) and is_expression(kc) and d >= NONE and s == as and gap(t,ae,bs,"?") and gap(t,be,cs,":") and e == ce; }
+    if k == 32u8 { return b >= NONE and is_expression(ka) and ka != 33u8 and ka != 16u8 and s == as and finished(t,ae,e); }
+    if k == 33u8 {
+        let named = ka == 8u8;
+        let list = if named { b } else { a };
+        let body = next(g,list);
+        if kind(tree,list) != 19u8 or kind(tree,body) != 17u8 or next(g,body) < NONE or not gap(t,node_end(tree,list),node_start(tree,body),"") { return false; }
+        if leading(t,tree,body) != '{' or node_end(tree,body) != e { return false; }
+        if kind(tree,parent(g,i)) == 38u8 and s == node_start(tree,list) and not named { return true; }
+        return if named { gap(t,s,as,"function") and gap(t,ae,node_start(tree,list),"") } else { gap(t,s,as,"function") };
+    }
+    if k == 37u8 { return ka == 19u8 and kb == 17u8 and c >= NONE and s == as and gap(t,ae,bs,"=>") and not has_line(t,ae,bs) and e == be; }
+    if k == 17u8 or k == 18u8 {
+        if k == 17u8 and leading(t,tree,i) != '{' { return b >= NONE and ka == 32u8 and s == as and e == ae; }
+        return peek(t,e -% 1) == '}' and leading(t,tree,i) == '{' and statements(t,tree,g,a,s +% 1,e -% 1,false);
+    }
+    if k == 1u8 { return statements(t,tree,g,a,0,e,true) and gap(t,e,at(g,SOURCE),""); }
+    if k == 38u8 {
+        if b >= NONE { return ka == 2u8 and s == as and e == ae; }
+        if not is_expression(kb) { return false; }
+        if c < NONE { return false; }
+        if leading(t,tree,i) == '[' { return is_expression(ka) and gap(t,s,as,"[") and gap(t,ae,bs,"]:") and e == be; }
+        return (ka == 3u8 or ka == 10u8 or ka == 9u8) and s == as and e == be and (gap(t,ae,bs,":") or kb == 33u8 and gap(t,ae,bs,"") and leading(t,tree,b) == '(');
+    }
+    if k == 63u8 or k == 69u8 { return b >= NONE and gap(t,s,as,"...") and e == ae and (k == 63u8 and is_expression(ka) or is_target(ka)); }
+    if k == 64u8 or k == 65u8 or k == 70u8 { return b >= NONE and s == as and e == ae and (k != 64u8 or is_target(ka)) and (k != 70u8 or ka == 69u8); }
+    if k == 40u8 { return b >= NONE and (ka == 23u8 or ka == 33u8 and kind(tree,first(g,a)) == 8u8) and gap(t,s,as,"export") and e == ae; }
+    if k == 43u8 { return listed(t,tree,g,a,s,e,"{",",","}",a < NONE) and only(tree,g,a,44u8,44u8); }
+    if k == 44u8 {
+        // A short form has the key and the target at one place.
+        if c < NONE or s != as { return false; }
+        if as == bs { return (ka == 8u8 and kb == 3u8 and e == ae or ka == 3u8 and kb == 68u8 and kind(tree,first(g,b)) == 8u8) and (e == be or e == ae); }
+        return c >= NONE and ka == 3u8 and (is_target(kb) or kb == 68u8) and s == as and gap(t,ae,bs,":") and e == be;
+    }
+    if k == 46u8 { return listed(t,tree,g,a,s,e,"[",",","]",a < NONE) and targets(tree,g,a); }
+    if k == 47u8 {
+        if not is_expression(ka) or not is_arm(kb) or not gap(t,s,as,"if(") or not gap(t,ae,bs,")") { return false; }
+        if c >= NONE { return e == be; }
+        return d >= NONE and is_arm(kc) and closed_arm(t,tree,b) and gap(t,be,cs,"else") and e == ce;
+    }
+    if k == 48u8 {
+        return d < NONE and next(g,d) >= NONE and (ka == 23u8 or is_expression(ka)) and is_expression(kb) and is_expression(kc) and is_arm(kind(tree,d))
+            and gap(t,s,as,"for(") and gap(t,ae,bs,";") and gap(t,be,cs,";") and gap(t,ce,node_start(tree,d),")") and e == node_end(tree,d);
+    }
+    if k == 49u8 or k == 50u8 {
+        let declarator = first(g,a);
+        return d >= NONE and ka == 23u8 and next(g,declarator) >= NONE and next(g,first(g,declarator)) >= NONE and is_expression(kb) and is_arm(kc)
+            and gap(t,s,as,"for(") and gap(t,ae,bs,if k == 49u8 { "in" } else { "of" }) and gap(t,be,cs,")") and e == ce;
+    }
+    if k == 51u8 { return c >= NONE and is_expression(ka) and is_arm(kb) and gap(t,s,as,"while(") and gap(t,ae,bs,")") and e == be; }
+    if k == 62u8 { return c >= NONE and is_arm(ka) and is_expression(kb) and closed_arm(t,tree,a) and gap(t,s,as,"do") and gap(t,ae,bs,"while(") and (gap(t,be,e,")") or gap(t,be,e,");")); }
+    if k == 52u8 or k == 53u8 {
+        let word = if k == 52u8 { "break" } else { "continue" };
+        return a >= NONE and surrounded(tree,g,i,false,k == 53u8) and (gap(t,s,e,word) or gap_pair(t,s,e,word,";"));
+    }
+    if k == 55u8 { return b < NONE and s == as and listed(t,tree,g,a,s,e,"",",","",false) and values(tree,g,a) and only_not(tree,g,a,63u8); }
+    if k == 57u8 { return template(t,tree,g,a,s,e); }
+    if k == 58u8 { return is_expression(ka) and gap(t,s,as,"switch(") and (b >= NONE and gap(t,ae,e,"){}") or listed(t,tree,g,b,ae,e,"){","","}",false)) and cases(t,tree,g,b); }
+    if k == 59u8 {
+        if is_default(t,tree,i) {
+            let begin = if a < NONE { as } else { e };
+            let colon = colon_after(t,s,e);
+            return gap(t,s,colon,"default") and begin >= colon and statements(t,tree,g,a,colon +% 1,e,false);
+        }
+        let colon = colon_after(t,ae,e);
+        return is_expression(ka) and gap(t,s,as,"case") and gap(t,ae,colon,"") and statements(t,tree,g,b,colon +% 1,e,false);
+    }
+    if k == 60u8 {
+        if ka != 18u8 or not gap(t,s,as,"try") { return false; }
+        if kb == 61u8 { return gap(t,ae,bs,"") and (c >= NONE and e == be or kc == 18u8 and d >= NONE and gap(t,be,cs,"finally") and e == ce); }
+        return kb == 18u8 and c >= NONE and gap(t,ae,bs,"finally") and e == be;
+    }
+    if k == 61u8 {
+        if b >= NONE { return ka == 18u8 and gap(t,s,as,"catch") and e == ae; }
+        return c >= NONE and ka == 64u8 and kb == 18u8 and gap(t,s,as,"catch(") and gap(t,ae,bs,")") and e == be;
+    }
+    false
+}
+
+fn colon_after(t: []u8, a: u64, b: u64) -> u64 / {HostIO} {
+    if a > b or b > t.len { return b; }
+    for p in a..b { pause(); if t[p] == ':' { return p; } }
+    b
+}
+
+// Arguments and elements are expressions or `...` with an expression.
+fn values(tree: []u8, g: []u64, list: u64) -> bool / {HostIO} {
+    let mut c = list;
+    for j in 0..NONE { pause(); if c >= NONE { return true; } let k = kind(tree,c); if k == 55u8 or k != 63u8 and not is_expression(k) { return false; } c = next(g,c); }
+    false
+}
+
+fn only_not(tree: []u8, g: []u64, list: u64, x: u8) -> bool / {HostIO} {
+    let mut c = list;
+    for j in 0..NONE { pause(); if c >= NONE { return true; } if kind(tree,c) == x { return false; } c = next(g,c); }
+    false
+}
+
+fn only(tree: []u8, g: []u64, list: u64, x: u8, y: u8) -> bool / {HostIO} {
+    let mut c = list;
+    for j in 0..NONE { pause(); if c >= NONE { return true; } let k = kind(tree,c); if k != x and k != y { return false; } c = next(g,c); }
+    false
+}
+
+fn targets(tree: []u8, g: []u64, list: u64) -> bool / {HostIO} {
+    let mut c = list;
+    for j in 0..NONE { pause(); if c >= NONE { return true; } let k = kind(tree,c); if not is_target(k) and k != 68u8 { return false; } c = next(g,c); }
+    false
+}
+
+fn last_kind(tree: []u8, g: []u64, list: u64) -> u8 / {HostIO} {
+    let mut c = list;
+    let mut k = 0u8;
+    for j in 0..NONE { pause(); if c >= NONE { return k; } k = kind(tree,c); c = next(g,c); }
+    k
+}
+
+// Only the last parameter can collect the remaining arguments.
+fn parameter_list(tree: []u8, g: []u64, list: u64) -> bool / {HostIO} {
+    let mut c = list;
+    for j in 0..NONE { pause(); if c >= NONE { return true; } let k = kind(tree,c); if k != 22u8 and (k != 70u8 or next(g,c) < NONE) { return false; } c = next(g,c); }
+    false
+}
+
+fn cases(t: []u8, tree: []u8, g: []u64, list: u64) -> bool / {HostIO} {
+    let mut c = list;
+    let mut others = 0;
+    for j in 0..NONE {
+        pause();
+        if c >= NONE { return others < 2; }
+        if kind(tree,c) != 59u8 { return false; }
+        if is_default(t,tree,c) { others = others +% 1; }
+        c = next(g,c);
+    }
+    false
+}
+
+fn template(t: []u8, tree: []u8, g: []u64, list: u64, s: u64, e: u64) -> bool / {HostIO} {
+    let mut c = list;
+    let mut a = s;
+    for j in 0..NONE {
+        pause();
+        if c >= NONE { return j % 2 == 1 and gap(t,a,e,"`"); }
+        let text = kind(tree,c) == 56u8;
+        let even = j % 2 == 0;
+        if text != even or not text and not is_expression(kind(tree,c)) { return false; }
+        if not gap(t,a,node_start(tree,c),if j == 0 { "`" } else if text { "}" } else { "${" }) { return false; }
+        a = node_end(tree,c);
+        c = next(g,c);
+    }
+    false
+}
+
+fn well_formed(t: []u8, tree: []u8, g: []u64) -> bool / {HostIO} {
+    for i in 0..tree.len / 16 { pause(); if not rule(t,tree,g,i) { return false; } }
+    true
+}

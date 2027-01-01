@@ -1,0 +1,771 @@
+use numbers { peek }
+use syntax { node_end, node_start, subtree }
+use std/host { HostIO, pause }
+
+const NODE:u64 = 0;
+const LIST:u64 = 1;
+const ITEMS:u64 = 2;
+const INVOKE:u64 = 3;
+const BIND:u64 = 4;
+const EACH:u64 = 5;
+const ORDER:u64 = 6;
+
+// A call keeps the registers of its caller in one frame.
+fn enter(tree: []u8, mut g: []u64, f: u64, node: u64) -> unit {
+    let p = at(g,FRAMES);
+    if p +% 8 > FRAME_END { let none = stop(mut g,DEEP,node); return; }
+    for j in 0..8 { let x = at(g,register(j)); put(mut g,p +% j,x); }
+    put(mut g,FRAMES,p +% 8);
+    let h = payload(f);
+    let arrow = kind(tree,at(g,h)) == 37u8;
+    let env = at(g,h +% 1);
+    put(mut g,ENV,env);
+    let base = at(g,BASE);
+    let count = at(g,SP) -% base;
+    let this = if arrow { at(g,h +% 2) } else { at(g,RECEIVER) };
+    put(mut g,THIS,this);
+    put(mut g,ARGV,base);
+    put(mut g,ARGC,count);
+    put(mut g,INSIDE,if arrow { 0 } else { 1 });
+    put(mut g,SITE,node);
+}
+
+// The registers that belong to one call.
+fn register(j: u64) -> u64 {
+    if j == 0 { ENV } else if j == 1 { THIS } else if j == 2 { ARGV } else if j == 3 { ARGC } else if j == 4 { INSIDE }
+        else if j == 5 { CELLS } else if j == 6 { CLOSURES } else { SITE }
+}
+
+fn leave(mut g: []u64) -> unit {
+    let p = at(g,FRAMES) -% 8;
+    let closures = at(g,CLOSURES);
+    let cells = at(g,CELLS);
+    for j in 0..8 { let x = at(g,p +% j); put(mut g,register(j),x); }
+    if closures != at(g,CLOSURES) { put(mut g,CLOSURES,closures); put(mut g,CELLS,cells); }
+    put(mut g,FRAMES,p);
+}
+
+// A documented type is a promise about every call.
+fn check_argument(mut g: []u64, i: u64, v: u64, node: u64) -> unit {
+    let t = at(g,CONTRACT +% i);
+    if i >= NONE or t == 0 or v == UNDEFINED { return; }
+    let fits = if t == 1 { is_number(v) } else if t == 2 { sort_of(v) == STRING } else if t == 3 { v == TRUE or v == FALSE } else { true };
+    if not fits { let none = stop(mut g,CONTRADICTED,node); }
+}
+
+fn rest_list(mut g: []u64, j: u64, node: u64) -> u64 / {HostIO} {
+    let base = at(g,ARGV);
+    let count = at(g,ARGC);
+    let list = new_list(mut g,0,if j < count { count -% j } else { 0 },node);
+    for i in j..count { pause(); let x = at(g,base +% i); place(mut g,list,i -% j,x); }
+    list
+}
+
+fn spread(mut g: []u64, v: u64, node: u64) -> unit / {HostIO} {
+    if sort_of(v) != ARRAY { let none = stop(mut g,UNSUPPORTED,node); return; }
+    for j in 0..count_of(g,v) { pause(); let x = item(g,v,j); push(mut g,x,node); }
+}
+
+fn spread_record(t: []u8, mut g: []u64, target: u64, v: u64, node: u64) -> unit / {HostIO} {
+    if sort_of(v) != OBJECT or at(g,payload(v)) != 0 { let none = stop(mut g,UNSUPPORTED,node); return; }
+    for j in 0..count_of(g,v) {
+        pause();
+        let p = at(g,payload(v) +% 3) +% j *% 2;
+        let key = at(g,p);
+        let x = at(g,p +% 1);
+        set_field(t,mut g,target,key,x,node);
+    }
+}
+
+// The value of `arguments[i]` or `arguments.length` in a function.
+fn argument_read(tree: []u8, mut g: []u64, i: u64) -> bool {
+    let object = first(g,i);
+    kind(tree,object) == 2u8 and fact(g,object) == tagged(BUILTIN,ARGUMENTS)
+}
+
+fn argument_value(t: []u8, tree: []u8, mut g: []u64, i: u64, key: u64) -> u64 {
+    let count = at(g,ARGC);
+    if at(g,INSIDE) == 0 { return stop(mut g,UNSUPPORTED,i); }
+    if kind(tree,i) == 21u8 { return if named(t,tree,next(g,first(g,i)),"length") { number(f64(count)) } else { stop(mut g,UNSUPPORTED,i) }; }
+    if not within(key,count) { return outside(mut g,key,count,i); }
+    at(g,at(g,ARGV) +% u64(float(key)))
+}
+
+// A property name is a literal name, a string or a computed value.
+fn literal_key(t: []u8, tree: []u8, g: []u64, property: u64) -> u64 / {HostIO} {
+    let mut c = first(g,property);
+    for j in 0..3 { if c < NONE and kind(tree,c) != 3u8 and kind(tree,next(g,c)) == 3u8 { c = next(g,c); } }
+    if leading(t,tree,property) == '[' or node_start(tree,c) != node_start(tree,property) { return ABSENT; }
+    if kind(tree,c) == 3u8 { return source_part(tree,c); }
+    if kind(tree,c) == 10u8 { fact(g,c) } else { ABSENT }
+}
+
+fn property_value(tree: []u8, g: []u64, property: u64) -> u64 {
+    let a = first(g,property);
+    let b = next(g,a);
+    if kind(tree,a) == 2u8 and kind(tree,b) == 3u8 { a } else { b }
+}
+
+fn store_field(t: []u8, mut g: []u64, record: u64, key: u64, v: u64, node: u64) -> unit / {HostIO} {
+    if sort_of(key) != STRING or not ordinary_key(t,key) { let none = stop(mut g,UNSUPPORTED,node); return; }
+    set_field(t,mut g,record,key,v,node);
+}
+
+// The comparator may not change anything, because engines differ in the
+// number and the order of its calls.
+fn pure_function(tree: []u8, g: []u64, f: u64) -> bool / {HostIO} {
+    if sort_of(f) != FUNCTION { return false; }
+    let node = at(g,payload(f));
+    for i in subtree(tree,node)..node { pause(); let k = kind(tree,i); if k == 12u8 or k == 15u8 or k == 27u8 or k == 30u8 or k == 54u8 { return false; } }
+    true
+}
+
+// The scores of a consistent order are all different. Equal elements
+// must form groups, so that every stable algorithm gives this result.
+fn arrange(mut g: []u64, v: u64, scores: u64, ties: u64, node: u64) -> unit / {HostIO} {
+    let n = count_of(g,v);
+    let copy = range(mut g,v,0,n,node);
+    let seen = new_list(mut g,0,n,node);
+    if stopped(g) { return; }
+    for j in 0..n {
+        pause();
+        let rank = item(g,scores,j);
+        if rank >= n or item(g,seen,rank) != 0 { let none = stop(mut g,UNSUPPORTED,node); return; }
+        place(mut g,seen,rank,1);
+        let x = item(g,copy,j);
+        place(mut g,v,rank,x);
+        let t = item(g,ties,j);
+        place(mut g,copy,j,t);
+        place(mut g,scores,j,rank);
+    }
+    // Every member of a group has the same number of equal elements.
+    for j in 0..n { pause(); let rank = item(g,scores,j); let t = item(g,copy,j); place(mut g,ties,rank,t); }
+    let mut left = 0;
+    let mut size = 0;
+    for j in 0..n {
+        pause();
+        let t = item(g,ties,j);
+        if left == 0 { left = t +% 1; size = t; }
+        if t != size { let none = stop(mut g,UNSUPPORTED,node); return; }
+        left = left -% 1;
+    }
+    if left != 0 { let none = stop(mut g,UNSUPPORTED,node); }
+}
+
+fn bump(mut g: []u64, v: u64, i: u64) -> unit { let x = item(g,v,i); place(mut g,v,i,x +% 1); }
+
+// Use the result of a callback. True means that the walk continues.
+fn collect(mut g: []u64, code: u64, v: u64, i: u64, x: u64, result: u64, node: u64) -> bool / {HostIO} {
+    if code == MAP {
+        if result == UNDEFINED or at(g,payload(v)) != 0 and not is_number(result) { let none = stop(mut g,UNSUPPORTED,node); return false; }
+        let out = at(g,VALUE);
+        if at(g,payload(v)) == 0 { add_item(mut g,out,result,node); } else { place(mut g,out,i,result); }
+        return true;
+    }
+    if code == REDUCE { put(mut g,VALUE,result); return true; }
+    if code == FOR_EACH { return true; }
+    let yes = truthy(result);
+    if code == FILTER { if yes { let out = at(g,VALUE); add_item(mut g,out,x,node); } return true; }
+    if code == SOME { if yes { put(mut g,VALUE,TRUE); } return not yes; }
+    if code == EVERY { if not yes { put(mut g,VALUE,FALSE); } return yes; }
+    if yes { put(mut g,VALUE,if code == FIND { x } else { number(f64(i)) }); }
+    not yes
+}
+
+fn first_result(mut g: []u64, code: u64, v: u64, base: u64, node: u64) -> u64 / {HostIO} {
+    let count = at(g,SP) -% base;
+    let width = at(g,payload(v));
+    if code == REDUCE {
+        if count == 2 { return at(g,base +% 1); }
+        return if count == 1 and count_of(g,v) > 0 { item(g,v,0) } else { stop(mut g,UNSUPPORTED,node) };
+    }
+    if count != 1 or code == FILTER and width != 0 { return stop(mut g,UNSUPPORTED,node); }
+    if code == MAP { return new_list(mut g,width,if width == 0 { 0 } else { count_of(g,v) },node); }
+    if code == FILTER { return new_list(mut g,0,0,node); }
+    if code == SOME { FALSE } else if code == EVERY { TRUE } else if code == FIND_INDEX { number(-1.0) } else { UNDEFINED }
+}
+
+fn base_operator(op: u64) -> u64 { op / 256 }
+
+fn is_compound(op: u64) -> bool { op > 255 and op % 256 == 61 and op != 15677 }
+
+fn is_logical(op: u64) -> bool { op == 9766 or op == 31868 or op == 16191 }
+
+// Does the left operand of && || ?? decide the result?
+fn decided(op: u64, v: u64) -> bool { if op == 9766 { not truthy(v) } else if op == 31868 { truthy(v) } else { not is_nullish(v) } }
+
+// The element of an iteration, or ABSENT after the last one.
+fn iterated(tree: []u8, t: []u8, mut g: []u64, statement: u64, v: u64, i: u64) -> u64 / {HostIO} {
+    let sort = sort_of(v);
+    if kind(tree,statement) == 49u8 {
+        if sort != OBJECT or at(g,payload(v)) != 0 { return stop(mut g,UNSUPPORTED,statement); }
+        return if i < count_of(g,v) { at(g,at(g,payload(v) +% 3) +% i *% 2) } else { ABSENT };
+    }
+    if sort == ARRAY { return if i < count_of(g,v) { item(g,v,i) } else { ABSENT }; }
+    if sort == STRING and ascii(t,v) { return if i < size_of(v) { part(start_of(v) +% i,1) } else { ABSENT }; }
+    stop(mut g,if is_nullish(v) { TYPE } else { UNSUPPORTED },statement)
+}
+
+// After the work limit, name the active loop with the most turns.
+fn busy_loop(mut g: []u64, statement: u64, turns: u64) -> unit {
+    if at(g,FAULT) == ENDLESS and turns > at(g,TURNS) { put(mut g,TURNS,turns); put(mut g,FAULT_AT,statement); }
+}
+
+// Evaluate a node, a list of statements or a call. Each step suspends,
+// and WORK limits the steps. The result of a statement is undefined.
+fn run(tree: []u8, mut t: []u8, mut g: []u64, op: u64, node: u64, fuel: u64) -> u64 / {HostIO}
+where fuel <= 4096 decreases fuel {
+    pause();
+    let steps = at(g,STEPS) +% 1;
+    put(mut g,STEPS,steps);
+    if fuel == 0 { let site = at(g,SITE); return stop(mut g,DEEP,site); }
+    if steps > WORK { return stop(mut g,ENDLESS,node); }
+    let env = at(g,ENV);
+    let cells = at(g,CELLS);
+    let closures = at(g,CLOSURES);
+    let k = if op == NODE { kind(tree,node) } else { 0u8 };
+    let a = if op == NODE { first(g,node) } else { NONE };
+    let b = next(g,a);
+    if op == LIST or op == ITEMS {
+        let mut c = node;
+        for block in 0..64 {
+            pause();
+            if c < NONE and not stopped(g) {
+                for j in 0..64 {
+                    pause();
+                    if c < NONE and not stopped(g) {
+                        let spreads = op == ITEMS and kind(tree,c) == 63u8;
+                        let e = if spreads { first(g,c) } else { c };
+                        if op == ITEMS or kind(tree,c) != 33u8 {
+                            let v = run(tree,mut t,mut g,NODE,e,fuel - 1);
+                            pause();
+                            if op == ITEMS and not stopped(g) { if spreads { spread(mut g,v,c); } else { push(mut g,v,c); } }
+                        }
+                        c = next(g,c);
+                    }
+                }
+            }
+        }
+        return UNDEFINED;
+    }
+    if op == INVOKE {
+        let base = at(g,BASE);
+        let site = at(g,SITE);
+        if sort_of(node) == BUILTIN { let count = at(g,SP) -% base; return convert(mut t,mut g,payload(node),base,count,site); }
+        if sort_of(node) != FUNCTION { return stop(mut g,TYPE,site); }
+        let f = at(g,payload(node));
+        enter(tree,mut g,node,site);
+        if stopped(g) { return UNDEFINED; }
+        let outer = at(g,ENV);
+        hoist_parameters(tree,mut g,f,outer);
+        let list = parameters(tree,g,f);
+        let body = next(g,list);
+        let mut p = first(g,list);
+        for j in 0..17 {
+            pause();
+            if p < NONE and not stopped(g) {
+                let target = first(g,p);
+                let other = next(g,target);
+                let many = kind(tree,p) != 22u8;
+                let mut v = UNDEFINED;
+                if many { v = rest_list(mut g,j,site); }
+                else if j < at(g,ARGC) { v = at(g,base +% j); check_argument(mut g,target,v,site); }
+                else if other >= NONE { let none = stop(mut g,UNSUPPORTED,site); }
+                if v == UNDEFINED and other < NONE and not stopped(g) { v = run(tree,mut t,mut g,NODE,other,fuel - 1); pause(); }
+                put(mut g,VALUE,v);
+                if not stopped(g) { let none = run(tree,mut t,mut g,BIND,if many { first(g,target) } else { target },fuel - 1); pause(); }
+                p = next(g,p);
+            }
+        }
+        if p < NONE { let none = stop(mut g,CAPACITY,site); }
+        let mut answer = UNDEFINED;
+        if not stopped(g) {
+            if expression_body(t,tree,body) { answer = run(tree,mut t,mut g,NODE,first(g,first(g,body)),fuel - 1); pause(); }
+            else {
+                let statements = first(g,body);
+                hoist(t,tree,mut g,statements,outer);
+                let none = run(tree,mut t,mut g,LIST,statements,fuel - 1);
+                pause();
+                let signal = at(g,SIGNAL);
+                if signal == RETURN { answer = at(g,VALUE); put(mut g,SIGNAL,0); }
+                else if signal == BREAK or signal == CONTINUE { let stray = stop(mut g,UNSUPPORTED,body); }
+            }
+        }
+        leave(mut g);
+        return answer;
+    }
+    if op == BIND {
+        // VALUE holds the value for a name or a pattern.
+        let v = at(g,VALUE);
+        let target = kind(tree,node);
+        let inner = first(g,node);
+        if target == 8u8 { let c = lookup(g,at(g,NAME +% node)); put(mut g,c +% 1,v); return UNDEFINED; }
+        if target == 68u8 {
+            if v == UNDEFINED { let x = run(tree,mut t,mut g,NODE,next(g,inner),fuel - 1); pause(); put(mut g,VALUE,x); }
+            if stopped(g) { return UNDEFINED; }
+            let none = run(tree,mut t,mut g,BIND,inner,fuel - 1);
+            pause();
+            return none;
+        }
+        let list = target == 46u8 and sort_of(v) == ARRAY;
+        if not list and (target != 43u8 or sort_of(v) != OBJECT) { return stop(mut g,if is_nullish(v) { TYPE } else { UNSUPPORTED },node); }
+        let mut c = inner;
+        for j in 0..32 {
+            pause();
+            if c < NONE and not stopped(g) {
+                let mut part_of = c;
+                let mut x = UNDEFINED;
+                if list { if j < count_of(g,v) { x = item(g,v,j); } }
+                else {
+                    let key = literal_key(t,tree,g,c);
+                    let p = if sort_of(key) == STRING and kind(tree,c) == 44u8 { field_at(t,g,v,key) } else { let none = stop(mut g,UNSUPPORTED,c); 0 };
+                    x = if p == 0 { UNDEFINED } else { at(g,p) };
+                    part_of = if kind(tree,first(g,c)) == 3u8 { next(g,first(g,c)) } else { first(g,c) };
+                    if p == 0 and kind(tree,part_of) != 68u8 { let none = stop(mut g,MISSING,c); }
+                }
+                if list and j >= count_of(g,v) and kind(tree,part_of) != 68u8 { let none = outside(mut g,number(f64(j)),count_of(g,v),c); }
+                put(mut g,VALUE,x);
+                if not stopped(g) { let none = run(tree,mut t,mut g,BIND,part_of,fuel - 1); pause(); }
+                c = next(g,c);
+            }
+        }
+        if c < NONE { let none = stop(mut g,CAPACITY,node); }
+        return UNDEFINED;
+    }
+    if op == EACH {
+        // Call the function for each element. VALUE holds the result.
+        let base = at(g,BASE);
+        let v = at(g,RECEIVER);
+        let code = at(g,METHOD);
+        let f = argument(g,base,at(g,SP) -% base,0);
+        let start = first_result(mut g,code,v,base,node);
+        let skip = if code == REDUCE and at(g,SP) -% base == 1 { 1 } else { 0 };
+        let size = count_of(g,v);
+        let mut kept = start;
+        let mut live = not stopped(g);
+        for block in 0..512 {
+            pause();
+            if live and block *% 256 < size {
+                for j in 0..256 {
+                    pause();
+                    let i = block *% 256 +% j;
+                    if live and i >= skip and i < size {
+                        let top = at(g,SP);
+                        if i >= count_of(g,v) { let none = stop(mut g,UNSUPPORTED,node); }
+                        let x = item(g,v,i);
+                        if code == REDUCE { push(mut g,kept,node); }
+                        push(mut g,x,node);
+                        push(mut g,number(f64(i)),node);
+                        push(mut g,v,node);
+                        put(mut g,BASE,top);
+                        put(mut g,RECEIVER,UNDEFINED);
+                        put(mut g,SITE,node);
+                        let result = if stopped(g) { UNDEFINED } else { run(tree,mut t,mut g,INVOKE,f,fuel - 1) };
+                        pause();
+                        put(mut g,SP,top);
+                        put(mut g,VALUE,kept);
+                        live = not stopped(g) and collect(mut g,code,v,i,x,result,node);
+                        kept = at(g,VALUE);
+                    }
+                }
+            }
+        }
+        return kept;
+    }
+    if op == ORDER {
+        let base = at(g,BASE);
+        let v = at(g,RECEIVER);
+        let f = argument(g,base,at(g,SP) -% base,0);
+        let n = count_of(g,v);
+        if n > 256 or not pure_function(tree,g,f) { return stop(mut g,UNSUPPORTED,node); }
+        let scores = new_list(mut g,0,n,node);
+        let ties = new_list(mut g,0,n,node);
+        for i in 0..256 {
+            pause();
+            if i < n and not stopped(g) {
+                for j in 0..256 {
+                    pause();
+                    if i < j and j < n and not stopped(g) {
+                        let top = at(g,SP);
+                        let mut signs = 0;
+                        for turn in 0..2 {
+                            pause();
+                            let x = item(g,v,if turn == 0 { i } else { j });
+                            let y = item(g,v,if turn == 0 { j } else { i });
+                            push(mut g,x,node);
+                            push(mut g,y,node);
+                            put(mut g,BASE,top);
+                            put(mut g,RECEIVER,UNDEFINED);
+                            put(mut g,SITE,node);
+                            let result = if stopped(g) { UNDEFINED } else { run(tree,mut t,mut g,INVOKE,f,fuel - 1) };
+                            pause();
+                            put(mut g,SP,top);
+                            let d = float(result);
+                            if not stopped(g) and (not is_number(result) or d != d) { let none = stop(mut g,UNSUPPORTED,node); }
+                            signs = signs *% 3 +% if d < 0.0 { 1 } else if d > 0.0 { 2 } else { 0 };
+                        }
+                        if signs == 0 { bump(mut g,ties,i); bump(mut g,ties,j); }
+                        if signs == 7 { bump(mut g,scores,i); } else { bump(mut g,scores,j); }
+                        if not stopped(g) and signs != 0 and signs != 5 and signs != 7 { let none = stop(mut g,UNSUPPORTED,node); }
+                    }
+                }
+            }
+        }
+        if not stopped(g) { arrange(mut g,v,scores,ties,node); }
+        return v;
+    }
+    if k == 5u8 or k == 6u8 or k == 9u8 or k == 10u8 or k == 56u8 {
+        let v = fact(g,node);
+        return if v == ABSENT { stop(mut g,UNSUPPORTED,node) } else { v };
+    }
+    if k == 2u8 { return read_name(mut g,node); }
+    if k == 4u8 {
+        let v = at(g,THIS);
+        return if v == ABSENT { stop(mut g,UNSUPPORTED,node) } else { v };
+    }
+    if k == 11u8 or k == 32u8 or k == 29u8 {
+        if a >= NONE { return if k == 32u8 { UNDEFINED } else { stop(mut g,UNSUPPORTED,node) }; }
+        let v = run(tree,mut t,mut g,NODE,a,fuel - 1);
+        pause();
+        if k != 29u8 or stopped(g) { return v; }
+        return unary(mut t,mut g,fact(g,node),v,node);
+    }
+    if k == 26u8 {
+        let x = run(tree,mut t,mut g,NODE,a,fuel - 1);
+        pause();
+        if stopped(g) { return UNDEFINED; }
+        let y = run(tree,mut t,mut g,NODE,b,fuel - 1);
+        pause();
+        if stopped(g) { return UNDEFINED; }
+        // The left operand of ** cannot be a unary expression.
+        if fact(g,node) == 10794 and kind(tree,a) == 29u8 { return stop(mut g,UNSUPPORTED,node); }
+        return binary(mut t,mut g,fact(g,node),x,y,node);
+    }
+    if k == 28u8 or k == 31u8 {
+        let x = run(tree,mut t,mut g,NODE,a,fuel - 1);
+        pause();
+        if stopped(g) or k == 28u8 and decided(fact(g,node),x) { return x; }
+        let y = run(tree,mut t,mut g,NODE,if k == 28u8 or truthy(x) { b } else { next(g,b) },fuel - 1);
+        pause();
+        return y;
+    }
+    if k == 21u8 or k == 13u8 {
+        let passed = argument_read(tree,mut g,node);
+        let object = if passed { UNDEFINED } else { run(tree,mut t,mut g,NODE,a,fuel - 1) };
+        pause();
+        if stopped(g) or at(g,SKIPPED) != 0 { return UNDEFINED; }
+        if not passed and is_nullish(object) and optional_link(g,node) { put(mut g,SKIPPED,1); return UNDEFINED; }
+        let key = if k == 21u8 { source_part(tree,b) } else { run(tree,mut t,mut g,NODE,b,fuel - 1) };
+        pause();
+        if stopped(g) { return UNDEFINED; }
+        if passed { return argument_value(t,tree,mut g,node,key); }
+        return read_member(tree,mut t,mut g,object,key,if k == 21u8 { b } else { node });
+    }
+    if k == 65u8 {
+        let v = run(tree,mut t,mut g,NODE,a,fuel - 1);
+        pause();
+        put(mut g,SKIPPED,0);
+        return v;
+    }
+    if k == 12u8 or k == 15u8 {
+        let callee = kind(tree,a);
+        let base = at(g,SP);
+        let object = first(g,a);
+        let mut receiver = UNDEFINED;
+        let mut f = ABSENT;
+        let mut code = 0;
+        if k == 12u8 and (callee == 21u8 or callee == 13u8) and not argument_read(tree,mut g,a) {
+            receiver = run(tree,mut t,mut g,NODE,object,fuel - 1);
+            pause();
+            if stopped(g) or at(g,SKIPPED) != 0 { return UNDEFINED; }
+            if is_nullish(receiver) and optional_link(g,a) { put(mut g,SKIPPED,1); return UNDEFINED; }
+            let link = next(g,object);
+            let key = if callee == 21u8 { source_part(tree,link) } else { run(tree,mut t,mut g,NODE,link,fuel - 1) };
+            pause();
+            if stopped(g) { return UNDEFINED; }
+            if sort_of(receiver) == OBJECT or is_nullish(receiver) or is_number(key) { f = read_member(tree,mut t,mut g,receiver,key,link); }
+            else { code = if callee == 21u8 { fact(g,link) } else { 0 }; if code == 0 { let none = stop(mut g,UNSUPPORTED,link); } }
+        } else { f = run(tree,mut t,mut g,NODE,a,fuel - 1); pause(); }
+        if stopped(g) or at(g,SKIPPED) != 0 { return UNDEFINED; }
+        if k == 12u8 and is_nullish(f) and peek(t,node_end(tree,a)) == '?' { put(mut g,SKIPPED,1); return UNDEFINED; }
+        let none = run(tree,mut t,mut g,ITEMS,b,fuel - 1);
+        pause();
+        if stopped(g) { return UNDEFINED; }
+        put(mut g,BASE,base);
+        put(mut g,RECEIVER,receiver);
+        put(mut g,METHOD,code);
+        let mut result = UNDEFINED;
+        if k == 15u8 { result = construct(mut t,mut g,f,base,node); }
+        else if code == SORT and sort_of(receiver) == ARRAY and at(g,SP) != base { result = run(tree,mut t,mut g,ORDER,node,fuel - 1); pause(); }
+        else if code >= CALLBACKS and code <= REDUCE and sort_of(receiver) == ARRAY { result = run(tree,mut t,mut g,EACH,node,fuel - 1); pause(); }
+        else if code != 0 { result = apply_method(mut t,mut g,receiver,code,base,next(g,object)); }
+        else {
+            put(mut g,SITE,node);
+            result = run(tree,mut t,mut g,INVOKE,f,fuel - 1);
+            pause();
+        }
+        put(mut g,SP,base);
+        return result;
+    }
+    if k == 14u8 or k == 57u8 or k == 55u8 {
+        let base = at(g,SP);
+        let none = run(tree,mut t,mut g,ITEMS,a,fuel - 1);
+        pause();
+        if stopped(g) { return UNDEFINED; }
+        let count = at(g,SP) -% base;
+        put(mut g,SP,base);
+        if k == 55u8 { return at(g,base +% count -% 1); }
+        if k == 14u8 {
+            if missing_items(t,tree,g,node) { return stop(mut g,UNSUPPORTED,node); }
+            let list = new_list(mut g,0,count,node);
+            for j in 0..count { pause(); let x = at(g,base +% j); place(mut g,list,j,x); }
+            return list;
+        }
+        let mut text = part(0,0);
+        for j in 0..count { pause(); let x = at(g,base +% j); if not stopped(g) { text = concatenated(mut t,mut g,text,x,node); } }
+        return text;
+    }
+    if k == 16u8 {
+        let record = new_record(mut g,0,node);
+        let mut c = a;
+        for j in 0..128 {
+            pause();
+            if c < NONE and not stopped(g) {
+                let spreads = kind(tree,c) == 63u8;
+                let mut key = if spreads { ABSENT } else { literal_key(t,tree,g,c) };
+                if leading(t,tree,c) == '[' { let x = run(tree,mut t,mut g,NODE,first(g,c),fuel - 1); pause(); if not stopped(g) { key = to_text(mut t,mut g,x,false,c); } }
+                let v = if stopped(g) { UNDEFINED } else { run(tree,mut t,mut g,NODE,if spreads { first(g,c) } else { property_value(tree,g,c) },fuel - 1) };
+                pause();
+                if not stopped(g) { if spreads { spread_record(t,mut g,record,v,c); } else { store_field(t,mut g,record,key,v,c); } }
+                c = next(g,c);
+            }
+        }
+        if c < NONE { return stop(mut g,CAPACITY,node); }
+        return record;
+    }
+    if k == 27u8 or k == 30u8 {
+        let target = kind(tree,a);
+        let sign = fact(g,node);
+        let op_code = if k == 30u8 { if sign == 43 { 11069 } else { 11581 } } else { sign };
+        let mut object = UNDEFINED;
+        let mut key = UNDEFINED;
+        let mut old = UNDEFINED;
+        let link = next(g,first(g,a));
+        if target == 21u8 or target == 13u8 {
+            object = run(tree,mut t,mut g,NODE,first(g,a),fuel - 1);
+            pause();
+            if stopped(g) { return UNDEFINED; }
+            key = if target == 21u8 { source_part(tree,link) } else { run(tree,mut t,mut g,NODE,link,fuel - 1) };
+            pause();
+            if stopped(g) { return UNDEFINED; }
+        } else if target != 2u8 { return stop(mut g,UNSUPPORTED,node); }
+        if op_code != 61 {
+            if not is_compound(op_code) { return stop(mut g,UNSUPPORTED,node); }
+            old = if target == 2u8 { read_name(mut g,a) } else { read_member(tree,mut t,mut g,object,key,link) };
+            if stopped(g) { return UNDEFINED; }
+            if is_logical(base_operator(op_code)) and decided(base_operator(op_code),old) { return old; }
+            if k == 30u8 and not is_number(old) { return stop(mut g,UNSUPPORTED,node); }
+        }
+        let mut v = if k == 30u8 { number(1.0) } else { run(tree,mut t,mut g,NODE,b,fuel - 1) };
+        pause();
+        if stopped(g) { return UNDEFINED; }
+        if op_code != 61 and not is_logical(base_operator(op_code)) { v = binary(mut t,mut g,base_operator(op_code),old,v,node); }
+        if stopped(g) { return UNDEFINED; }
+        if target == 2u8 { write_name(mut g,a,v); } else { write_member(tree,mut t,mut g,object,key,v,link); }
+        return if k == 30u8 and node_start(tree,a) == node_start(tree,node) { old } else { v };
+    }
+    if k == 33u8 or k == 37u8 {
+        // A function expression can refer to itself by its own name.
+        if kind(tree,a) == 8u8 { new_cell(mut g,at(g,NAME +% a),UNDEFINED,true,node); }
+        let f = closure(t,tree,mut g,node);
+        if kind(tree,a) == 8u8 { let c = at(g,ENV); put(mut g,c +% 1,f); put(mut g,ENV,env); }
+        return f;
+    }
+    if k == 1u8 or k == 18u8 {
+        hoist(t,tree,mut g,a,env);
+        let none = run(tree,mut t,mut g,LIST,a,fuel - 1);
+        pause();
+        leave_scope(mut g,env,cells,closures);
+        return UNDEFINED;
+    }
+    if k == 40u8 {
+        if kind(tree,a) == 23u8 { let none = run(tree,mut t,mut g,NODE,a,fuel - 1); pause(); }
+        else if kind(tree,a) != 33u8 { let none = stop(mut g,UNSUPPORTED,node); }
+        return UNDEFINED;
+    }
+    if k == 23u8 {
+        let mut d = a;
+        for j in 0..256 {
+            pause();
+            if d < NONE and not stopped(g) {
+                let target = first(g,d);
+                let value = next(g,target);
+                if value >= NONE and leading(t,tree,node) == 'c' { let none = stop(mut g,UNSUPPORTED,d); }
+                let v = if value < NONE and not stopped(g) { run(tree,mut t,mut g,NODE,value,fuel - 1) } else { UNDEFINED };
+                pause();
+                put(mut g,VALUE,v);
+                if not stopped(g) { let none = run(tree,mut t,mut g,BIND,target,fuel - 1); pause(); }
+                d = next(g,d);
+            }
+        }
+        return UNDEFINED;
+    }
+    if k == 47u8 {
+        let x = run(tree,mut t,mut g,NODE,a,fuel - 1);
+        pause();
+        let arm = if truthy(x) { b } else { next(g,b) };
+        if arm < NONE and not stopped(g) { let none = run(tree,mut t,mut g,NODE,arm,fuel - 1); pause(); }
+        return UNDEFINED;
+    }
+    if k == 25u8 or k == 54u8 {
+        let v = if a < NONE { run(tree,mut t,mut g,NODE,a,fuel - 1) } else { UNDEFINED };
+        pause();
+        if stopped(g) { return UNDEFINED; }
+        put(mut g,VALUE,v);
+        put(mut g,SIGNAL,if k == 25u8 { RETURN } else { THROW });
+        if k == 54u8 { put(mut g,THROWN,node); }
+        return UNDEFINED;
+    }
+    if (k == 52u8 or k == 53u8) and a >= NONE { put(mut g,SIGNAL,if k == 52u8 { BREAK } else { CONTINUE }); return UNDEFINED; }
+    if k == 48u8 or k == 49u8 or k == 50u8 or k == 51u8 or k == 62u8 {
+        let c = next(g,b);
+        let counted = k == 48u8;
+        let each = k == 49u8 or k == 50u8;
+        let declares = (counted or each) and kind(tree,a) == 23u8;
+        let body = if counted { next(g,c) } else if each { c } else if k == 62u8 { a } else { b };
+        let test = if counted { b } else if k == 62u8 { b } else { a };
+        // A missing part of the header leaves too few nodes to tell which.
+        if body >= NONE or counted and next(g,body) < NONE or each and not declares { return stop(mut g,UNSUPPORTED,node); }
+        let mut source = UNDEFINED;
+        if each { source = run(tree,mut t,mut g,NODE,b,fuel - 1); pause(); }
+        if counted {
+            if declares { declare_variables(t,tree,mut g,a,env); }
+            if not stopped(g) { let none = run(tree,mut t,mut g,NODE,a,fuel - 1); pause(); }
+        }
+        let mut seen = closures;
+        let mut turns = 0;
+        let mut live = not stopped(g);
+        for block in 0..2048 {
+            pause();
+            if live {
+                for j in 0..2048 {
+                    pause();
+                    if live {
+                        if declares and counted and at(g,CLOSURES) != seen { next_turn(mut g,env,node); seen = at(g,CLOSURES); }
+                        if counted and turns > 0 { let none = run(tree,mut t,mut g,NODE,c,fuel - 1); pause(); }
+                        let mut go = not stopped(g);
+                        let before = at(g,CLOSURES);
+                        let free = at(g,CELLS);
+                        if each and go {
+                            let x = iterated(tree,t,mut g,node,source,turns);
+                            go = x != ABSENT and not stopped(g);
+                            if go {
+                                declare_variables(t,tree,mut g,a,env);
+                                put(mut g,VALUE,x);
+                                if not stopped(g) { let none = run(tree,mut t,mut g,BIND,first(g,first(g,a)),fuel - 1); pause(); }
+                            }
+                        } else if go and (k != 62u8 or turns > 0) {
+                            let x = run(tree,mut t,mut g,NODE,test,fuel - 1);
+                            pause();
+                            go = not stopped(g) and truthy(x);
+                        }
+                        if go and not stopped(g) { let none = run(tree,mut t,mut g,NODE,body,fuel - 1); pause(); }
+                        if each { leave_scope(mut g,env,free,before); }
+                        let signal = at(g,SIGNAL);
+                        if signal == BREAK or signal == CONTINUE { put(mut g,SIGNAL,0); }
+                        live = go and signal != BREAK and not stopped(g);
+                        turns = turns +% 1;
+                    }
+                }
+            }
+        }
+        if live { let none = stop(mut g,ENDLESS,node); }
+        busy_loop(mut g,node,turns);
+        leave_scope(mut g,env,cells,closures);
+        return UNDEFINED;
+    }
+    if k == 58u8 {
+        let x = run(tree,mut t,mut g,NODE,a,fuel - 1);
+        pause();
+        if stopped(g) { return UNDEFINED; }
+        hoist_cases(t,tree,mut g,b,env);
+        let mut c = b;
+        let mut chosen = NONE;
+        let mut other = NONE;
+        for j in 0..256 {
+            pause();
+            if c < NONE and chosen == NONE and not stopped(g) {
+                if is_default(t,tree,c) { other = c; }
+                else {
+                    let y = run(tree,mut t,mut g,NODE,first(g,c),fuel - 1);
+                    pause();
+                    if not stopped(g) and same_value(t,x,y) { chosen = c; }
+                }
+                c = next(g,c);
+            }
+        }
+        if chosen == NONE { chosen = other; }
+        for j in 0..256 {
+            pause();
+            if chosen < NONE and not stopped(g) {
+                let none = run(tree,mut t,mut g,LIST,case_body(t,tree,g,chosen),fuel - 1);
+                pause();
+                chosen = next(g,chosen);
+            }
+        }
+        if at(g,SIGNAL) == BREAK { put(mut g,SIGNAL,0); }
+        leave_scope(mut g,env,cells,closures);
+        return UNDEFINED;
+    }
+    if k == 60u8 {
+        let handler = if kind(tree,b) == 61u8 { b } else { NONE };
+        let last = if handler < NONE { next(g,b) } else { b };
+        let depth = at(g,TRYING);
+        put(mut g,TRYING,depth +% 1);
+        let none = run(tree,mut t,mut g,NODE,a,fuel - 1);
+        pause();
+        put(mut g,TRYING,if last < NONE { depth +% 1 } else { depth });
+        if at(g,SIGNAL) == THROW and handler < NONE {
+            put(mut g,SIGNAL,0);
+            let e = first(g,handler);
+            let block = if next(g,e) < NONE { next(g,e) } else { e };
+            if block != e {
+                declare_target(tree,mut g,e,false,env);
+                let none = run(tree,mut t,mut g,BIND,first(g,e),fuel - 1);
+                pause();
+            }
+            if not stopped(g) { let none = run(tree,mut t,mut g,NODE,block,fuel - 1); pause(); }
+            put(mut g,ENV,env);
+        }
+        put(mut g,TRYING,depth);
+        let signal = at(g,SIGNAL);
+        if last < NONE and signal != STOPPED {
+            let v = at(g,VALUE);
+            let origin = at(g,THROWN);
+            put(mut g,SIGNAL,0);
+            let none = run(tree,mut t,mut g,NODE,last,fuel - 1);
+            pause();
+            if not stopped(g) { put(mut g,SIGNAL,signal); put(mut g,VALUE,v); put(mut g,THROWN,origin); }
+        }
+        leave_scope(mut g,env,cells,closures);
+        return UNDEFINED;
+    }
+    stop(mut g,UNSUPPORTED,node)
+}
+
+// `?.` links the object and the key. In an index it stands before `[`.
+fn optional_link(g: []u64, i: u64) -> bool { let op = fact(g,i); op == 16174 or op == 16174 *% 256 +% 91 }
+
+// The parser omits holes. Count the commas between the elements.
+fn missing_items(t: []u8, tree: []u8, g: []u64, list: u64) -> bool / {HostIO} {
+    let mut from = node_start(tree,list) +% 1;
+    let mut c = first(g,list);
+    for j in 0..NONE {
+        pause();
+        if c >= NONE { let tail = between(t,from,node_end(tree,list) -% 1); return tail != 0 and (tail != 44 or j == 0); }
+        if between(t,from,node_start(tree,c)) != if j == 0 { 0 } else { 44 } { return true; }
+        from = node_end(tree,c);
+        c = next(g,c);
+    }
+    true
+}

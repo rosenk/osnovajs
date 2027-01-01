@@ -1,0 +1,189 @@
+use numbers { number_text, peek }
+use std/host { HostIO, pause }
+
+// A string is a part of TEXT. Strings never change, so an append can
+// extend the last one in place while older values keep their length.
+fn part(start: u64, size: u64) -> u64 { tagged(STRING,start << 24 | size & 16777215) }
+
+fn start_of(v: u64) -> u64 { payload(v) >> 24 }
+
+fn size_of(v: u64) -> u64 { v & 16777215 }
+
+fn append(mut t: []u8, mut g: []u64, c: u8, node: u64) -> unit {
+    let p = at(g,POOL);
+    if p >= OUTPUT or p >= t.len { let none = stop(mut g,CAPACITY,node); return; }
+    t[p] = c;
+    put(mut g,POOL,p +% 1);
+}
+
+fn append_part(mut t: []u8, mut g: []u64, v: u64, node: u64) -> unit / {HostIO} {
+    let start = start_of(v);
+    for j in 0..size_of(v) { pause(); append(mut t,mut g,peek(t,start +% j),node); }
+}
+
+fn since(g: []u64, start: u64) -> u64 { part(start,at(g,POOL) -% start) }
+
+fn hex(c: u8) -> u64 {
+    if '0' <= c and c <= '9' { u64(c) -% 48 } else if 'a' <= c and c <= 'f' { u64(c) -% 87 }
+    else if 'A' <= c and c <= 'F' { u64(c) -% 55 } else { 4294967296 }
+}
+
+fn append_code(mut t: []u8, mut g: []u64, c: u64, node: u64) -> unit {
+    if c < 128 { append(mut t,mut g,u8(c),node); return; }
+    if c < 2048 { append(mut t,mut g,u8(192 + c / 64),node); append(mut t,mut g,u8(128 + c % 64),node); return; }
+    // Surrogate pairs in escapes are not combined.
+    if c >= 65536 or c >= 55296 and c < 57344 { let none = stop(mut g,UNSUPPORTED,node); return; }
+    append(mut t,mut g,u8(224 + c / 4096),node);
+    append(mut t,mut g,u8(128 + c / 64 % 64),node);
+    append(mut t,mut g,u8(128 + c % 64),node);
+}
+
+// Literals without escapes stay in the source.
+fn literal(mut t: []u8, mut g: []u64, a: u64, b: u64, node: u64) -> u64 / {HostIO} {
+    if b <= a { return part(0,0); }
+    let mut plain = true;
+    for p in a..b { pause(); if peek(t,p) == 92u8 or peek(t,p) == 13u8 { plain = false; } }
+    if plain { return part(a,b -% a); }
+    let start = at(g,POOL);
+    let mut skip = a;
+    let mut valid = true;
+    for p in a..b {
+        pause();
+        if p >= skip {
+            let c = peek(t,p);
+            let e = peek(t,p +% 1);
+            skip = p + 1;
+            if c == 13u8 { valid = false; }
+            else if c != 92u8 { append(mut t,mut g,c,node); }
+            else if e == 'x' or e == 'u' {
+                let digits = if e == 'x' { 2 } else { 4 };
+                let code = for j in 0..4 with n = 0 { if j < digits { n *% 16 +% hex(peek(t,p +% 2 +% j)) } else { n } };
+                if code >= 65536 { valid = false; } else { append_code(mut t,mut g,code,node); }
+                skip = p +% 2 +% digits;
+            } else {
+                let plain_code = if e == 'n' { 10u8 } else if e == 't' { 9u8 } else if e == 'r' { 13u8 } else if e == 'b' { 8u8 }
+                    else if e == 'f' { 12u8 } else if e == 'v' { 11u8 } else if e == '0' { 0u8 } else { e };
+                if e == 10u8 or e == 13u8 or e >= 128u8 or '1' <= e and e <= '9' or e == '0' and '0' <= peek(t,p +% 2) and peek(t,p +% 2) <= '9' { valid = false; }
+                append(mut t,mut g,plain_code,node);
+                skip = p +% 2;
+            }
+        }
+    }
+    if valid { since(g,start) } else { ABSENT }
+}
+
+fn same_text(t: []u8, a: u64, b: u64) -> bool / {HostIO} {
+    if a == b { return true; }
+    if size_of(a) != size_of(b) { return false; }
+    for j in 0..size_of(a) {
+        pause();
+        if peek(t,start_of(a) +% j) != peek(t,start_of(b) +% j) { return false; }
+    }
+    true
+}
+
+fn ascii(t: []u8, v: u64) -> bool / {HostIO} {
+    for j in 0..size_of(v) { pause(); if peek(t,start_of(v) +% j) >= 128u8 { return false; } }
+    true
+}
+
+// The caller checks that both strings contain only ASCII characters.
+fn text_before(t: []u8, a: u64, b: u64) -> bool / {HostIO} {
+    for j in 0..size_of(a) {
+        pause();
+        if j >= size_of(b) { return false; }
+        let x = peek(t,start_of(a) +% j);
+        let y = peek(t,start_of(b) +% j);
+        if x != y { return x < y; }
+    }
+    size_of(a) < size_of(b)
+}
+
+// Count UTF-16 code units. Four bytes of UTF-8 need two of them.
+fn text_length(t: []u8, v: u64) -> u64 / {HostIO} {
+    let mut n = 0;
+    for j in 0..size_of(v) {
+        pause();
+        let c = peek(t,start_of(v) +% j);
+        if c < 128u8 or c >= 192u8 { n = n +% 1; }
+        if c >= 240u8 { n = n +% 1; }
+    }
+    n
+}
+
+fn word_text(mut t: []u8, mut g: []u64, word: []u8, node: u64) -> u64 / {HostIO} {
+    let start = at(g,POOL);
+    for j in 0..word.len { pause(); append(mut t,mut g,word[j],node); }
+    since(g,start)
+}
+
+// Convert a value for output or concatenation. Output shows -0.
+fn to_text(mut t: []u8, mut g: []u64, v: u64, signed_zero: bool, node: u64) -> u64 / {HostIO} {
+    let sort = sort_of(v);
+    if sort == STRING { return v; }
+    if is_number(v) {
+        let p = at(g,POOL);
+        if p +% 512 > OUTPUT { return stop(mut g,CAPACITY,node); }
+        put(mut g,POOL,number_text(mut t,p,float(v),signed_zero));
+        return since(g,p);
+    }
+    if v == TRUE { return word_text(mut t,mut g,"true",node); }
+    if v == FALSE { return word_text(mut t,mut g,"false",node); }
+    if v == NULL { return word_text(mut t,mut g,"null",node); }
+    stop(mut g,if v == UNDEFINED { UNDEFINED_USED } else { UNSUPPORTED },node)
+}
+
+fn joined(mut t: []u8, mut g: []u64, a: u64, b: u64, node: u64) -> u64 / {HostIO} {
+    if size_of(a) == 0 { return b; }
+    let mut start = start_of(a);
+    if start +% size_of(a) != at(g,POOL) {
+        start = at(g,POOL);
+        append_part(mut t,mut g,a,node);
+    }
+    append_part(mut t,mut g,b,node);
+    since(g,start)
+}
+
+// Both operands can need a conversion. Convert the right one first when
+// the left one is the last string, so that the append stays in place.
+fn concatenated(mut t: []u8, mut g: []u64, a: u64, b: u64, node: u64) -> u64 / {HostIO} {
+    let left = to_text(mut t,mut g,a,false,node);
+    if stopped(g) { return UNDEFINED; }
+    if sort_of(b) != STRING and start_of(left) +% size_of(left) == at(g,POOL) and size_of(left) > 0 {
+        let right = to_text(mut t,mut g,b,false,node);
+        return since(g,start_of(left));
+    }
+    let right = to_text(mut t,mut g,b,false,node);
+    if stopped(g) { return UNDEFINED; }
+    joined(mut t,mut g,left,right,node)
+}
+
+fn write_out(mut t: []u8, mut g: []u64, c: u8, node: u64) -> unit {
+    let n = at(g,WRITTEN);
+    let p = OUTPUT +% n;
+    if n >= 16384 or p >= t.len { let none = stop(mut g,CAPACITY,node); return; }
+    t[p] = c;
+    put(mut g,WRITTEN,n +% 1);
+}
+
+// The console prints records, lists and functions in its own format.
+// It also replaces % in the first of several arguments.
+fn log_line(mut t: []u8, mut g: []u64, base: u64, count: u64, node: u64) -> u64 / {HostIO} {
+    let top = at(g,POOL);
+    for j in 0..count {
+        pause();
+        let v = at(g,base +% j);
+        if j > 0 { write_out(mut t,mut g,' ',node); }
+        let s = if v == UNDEFINED { word_text(mut t,mut g,"undefined",node) } else { to_text(mut t,mut g,v,true,node) };
+        if stopped(g) { return UNDEFINED; }
+        for i in 0..size_of(s) {
+            pause();
+            let c = peek(t,start_of(s) +% i);
+            if c == '%' and j == 0 and count > 1 and sort_of(v) == STRING { return stop(mut g,UNSUPPORTED,node); }
+            write_out(mut t,mut g,c,node);
+        }
+    }
+    write_out(mut t,mut g,10u8,node);
+    put(mut g,POOL,top);
+    UNDEFINED
+}

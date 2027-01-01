@@ -1,0 +1,294 @@
+use numbers { byte }
+use syntax { node_start, spelling }
+use std/host { HostIO, pause }
+
+// Exported functions become a library. This file holds the tables of
+// that translation and appends parts of the Core package. After the
+// evaluation of the module, the stack and the frames are free again.
+const SLOTS:u64 = 24640;
+const SAVED:u64 = 25216;
+const SAVED_END:u64 = 28800;
+const CLOSER:u64 = 28800;
+const CLOSER_END:u64 = 32832;
+const VARIABLE:u64 = 32832;
+const VARIABLES:u64 = 4096;
+
+const POSITION:u64 = 24604;
+const PASS:u64 = 24605;
+const FAILED:u64 = 24606;
+const SLOT_COUNT:u64 = 24607;
+const SAVED_TOP:u64 = 24608;
+const CLOSERS:u64 = 24609;
+const VARS:u64 = 24610;
+const RESULTS:u64 = 24611;
+const ENDLESS_LOOPS:u64 = 24612;
+const AREA:u64 = 24613;
+const HOME:u64 = 24614;
+const ROWS:u64 = 24615;
+const EXITS:u64 = 24616;
+const CURRENT:u64 = 24617;
+const OPTIONS:u64 = 24618;
+const PUSHED:u64 = 24619;
+const TRIPS:u64 = 24620;
+const FUNCTIONS:u64 = 24621;
+const COUNT:u64 = 24622;
+const REST:u64 = 24623;
+
+// Types of operands.
+const NOTHING:u64 = 0;
+const TRUTH:u64 = 1;
+const WHOLE:u64 = 2;
+const REAL:u64 = 3;
+const REALS:u64 = 4;
+const SINGLES:u64 = 5;
+const TABLE:u64 = 6;
+const PENDING:u64 = 7;
+
+fn fail(mut g: []u64) -> u64 { put(mut g,FAILED,1); 0 }
+
+fn write(mut buf: []u8, mut g: []u64, x: u8) -> unit { let p = byte(mut buf,at(g,POSITION),x); put(mut g,POSITION,p); }
+
+fn write_int(mut buf: []u8, mut g: []u64, x: u64) -> unit { for j in 0..4 { write(mut buf,mut g,u8(x >> j * 8 & 255)); } }
+
+fn write_word(mut buf: []u8, mut g: []u64, x: u64) -> unit { for j in 0..8 { write(mut buf,mut g,u8(x >> j * 8 & 255)); } }
+
+fn write_zeros(mut buf: []u8, mut g: []u64, n: u64) -> unit where n <= 256 { for j in 0..n { write(mut buf,mut g,0u8); } }
+
+fn write_name(mut buf: []u8, mut g: []u64, text: []u8) -> unit {
+    if text.len > 256 { let none = fail(mut g); return; }
+    write_word(mut buf,mut g,text.len);
+    for i in 0..text.len { write(mut buf,mut g,text[i]); }
+}
+
+fn write_place(mut buf: []u8, mut g: []u64, start: u64) -> unit {
+    let rows = at(g,ROWS);
+    write_int(mut buf,mut g,0);
+    let row = at(g,rows +% start *% 2);
+    let column = at(g,rows +% start *% 2 +% 1);
+    write_int(mut buf,mut g,row);
+    write_int(mut buf,mut g,column);
+}
+
+// An operand has six words: type, one for a literal, value or variable,
+// the largest possible whole value, its slot plus one, and the bits of
+// an upper bound for a number. The bound is NaN when nothing is known.
+const LITERAL:u64 = 1;
+const DATA:u64 = 2;
+const LARGEST:u64 = 3;
+const SLOT:u64 = 4;
+const BOUND:u64 = 5;
+
+fn operand(mut g: []u64, t: u64, literal: bool, x: u64) -> u64 {
+    let o = reserve(mut g,6,0);
+    put(mut g,o,t);
+    put(mut g,o +% LITERAL,if literal { 1 } else { 0 });
+    put(mut g,o +% DATA,x);
+    put(mut g,o +% LARGEST,18446744073709551615);
+    put(mut g,o +% SLOT,0);
+    put(mut g,o +% BOUND,if t == REAL and literal { x } else { NOT_A_NUMBER });
+    o
+}
+
+fn write_atom(mut buf: []u8, mut g: []u64, o: u64) -> unit {
+    let t = at(g,o);
+    let x = at(g,o +% DATA);
+    if at(g,o +% LITERAL) == 0 { write(mut buf,mut g,0u8); write_int(mut buf,mut g,x); return; }
+    if t == TRUTH { write(mut buf,mut g,4u8); write(mut buf,mut g,u8(x & 1)); }
+    else if t == WHOLE {
+        write(mut buf,mut g,1u8);
+        write_word(mut buf,mut g,x);
+        write_word(mut buf,mut g,0);
+        write(mut buf,mut g,64u8);
+        write(mut buf,mut g,0u8);
+    } else if t == REAL { write(mut buf,mut g,3u8); write_word(mut buf,mut g,x); write(mut buf,mut g,1u8); }
+    else { write(mut buf,mut g,5u8); }
+}
+
+fn write_value(mut buf: []u8, mut g: []u64, o: u64, site: u64) -> unit {
+    write(mut buf,mut g,0u8);
+    write_atom(mut buf,mut g,o);
+    write_place(mut buf,mut g,site);
+}
+
+// Each variable of the package keeps the node of its name, or NONE.
+fn fresh(mut g: []u64, name: u64) -> u64 {
+    let v = at(g,VARS);
+    if v >= VARIABLES { return fail(mut g); }
+    put(mut g,VARIABLE +% v,name);
+    put(mut g,VARS,v +% 1);
+    v
+}
+
+// Nested expressions close in reverse order at their own locations.
+fn close_later(mut g: []u64, site: u64) -> unit {
+    let n = at(g,CLOSERS);
+    if CLOSER +% n >= CLOSER_END { let none = fail(mut g); return; }
+    put(mut g,CLOSER +% n,site);
+    put(mut g,CLOSERS,n +% 1);
+}
+
+fn close_to(mut buf: []u8, mut g: []u64, mark: u64) -> unit / {HostIO} {
+    for j in 0..4096 {
+        pause();
+        let n = at(g,CLOSERS);
+        if n <= mark { return; }
+        put(mut g,CLOSERS,n -% 1);
+        let site = at(g,CLOSER +% n -% 1);
+        write_place(mut buf,mut g,site);
+    }
+}
+
+fn bind(mut buf: []u8, mut g: []u64, name: u64, site: u64) -> u64 {
+    let v = fresh(mut g,name);
+    write(mut buf,mut g,1u8);
+    write_int(mut buf,mut g,v);
+    close_later(mut g,site);
+    v
+}
+
+const ADD:u8 = 0;
+const SUBTRACT:u8 = 1;
+const MULTIPLY:u8 = 2;
+const DIVIDE:u8 = 3;
+const AND:u8 = 5;
+const OR:u8 = 6;
+const SHIFT_LEFT:u8 = 8;
+const SHIFT_RIGHT:u8 = 9;
+const ADD_WRAP:u8 = 11;
+const SUBTRACT_WRAP:u8 = 12;
+const EQUAL:u8 = 14;
+const LESS:u8 = 15;
+const AT_MOST:u8 = 16;
+
+fn apply(mut buf: []u8, mut g: []u64, op: u8, a: u64, b: u64, t: u64, site: u64) -> u64 {
+    let v = bind(mut buf,mut g,NONE,site);
+    write(mut buf,mut g,3u8);
+    write(mut buf,mut g,op);
+    write_atom(mut buf,mut g,a);
+    write_atom(mut buf,mut g,b);
+    write_place(mut buf,mut g,site);
+    operand(mut g,t,false,v)
+}
+
+fn whole(mut g: []u64, x: u64) -> u64 { let o = operand(mut g,WHOLE,true,x); put(mut g,o +% LARGEST,x); o }
+
+fn real(mut g: []u64, x: f64) -> u64 { operand(mut g,REAL,true,x.bits()) }
+
+fn truth(mut g: []u64, x: bool) -> u64 { operand(mut g,TRUTH,true,if x { 1 } else { 0 }) }
+
+// A conversion keeps the value, because whole operands stay below 2^53.
+fn to_real(mut buf: []u8, mut g: []u64, o: u64, site: u64) -> u64 {
+    if at(g,o) != WHOLE { return o; }
+    if at(g,o +% LITERAL) == 1 { return real(mut g,f64(at(g,o +% DATA))); }
+    let v = bind(mut buf,mut g,NONE,site);
+    write(mut buf,mut g,5u8);
+    write(mut buf,mut g,0u8);
+    write(mut buf,mut g,1u8);
+    write_atom(mut buf,mut g,o);
+    write_place(mut buf,mut g,site);
+    let x = operand(mut g,REAL,false,v);
+    for j in SLOT..BOUND + 1 { let y = at(g,o +% j); put(mut g,x +% j,y); }
+    x
+}
+
+fn to_whole(mut buf: []u8, mut g: []u64, o: u64, site: u64) -> u64 {
+    if at(g,o) == WHOLE { return o; }
+    let v = bind(mut buf,mut g,NONE,site);
+    write(mut buf,mut g,4u8);
+    write_atom(mut buf,mut g,o);
+    write(mut buf,mut g,64u8);
+    write_zeros(mut buf,mut g,2);
+    write_place(mut buf,mut g,site);
+    operand(mut g,WHOLE,false,v)
+}
+
+// Operations of Core on one number: 1 the root, 2 the bits, 3 a number
+// from its bits.
+fn float_operation(mut buf: []u8, mut g: []u64, op: u8, single: bool, o: u64, t: u64, site: u64) -> u64 {
+    let v = bind(mut buf,mut g,NONE,site);
+    write(mut buf,mut g,5u8);
+    write(mut buf,mut g,op);
+    if op == 0u8 or op == 3u8 { write(mut buf,mut g,if single { 0u8 } else { 1u8 }); }
+    write_atom(mut buf,mut g,o);
+    write_place(mut buf,mut g,site);
+    operand(mut g,t,false,v)
+}
+
+fn read_cell(mut buf: []u8, mut g: []u64, cell: u64, t: u64, site: u64) -> u64 {
+    let v = bind(mut buf,mut g,NONE,site);
+    write(mut buf,mut g,22u8);
+    write_int(mut buf,mut g,cell);
+    write_place(mut buf,mut g,site);
+    operand(mut g,t,false,v)
+}
+
+fn write_cell(mut buf: []u8, mut g: []u64, cell: u64, o: u64, site: u64) -> unit {
+    let v = bind(mut buf,mut g,NONE,site);
+    write(mut buf,mut g,23u8);
+    write_int(mut buf,mut g,cell);
+    write_atom(mut buf,mut g,o);
+    write_place(mut buf,mut g,site);
+}
+
+fn new_cell_of(mut buf: []u8, mut g: []u64, name: u64, o: u64, site: u64) -> u64 {
+    let v = bind(mut buf,mut g,name,site);
+    write(mut buf,mut g,12u8);
+    write(mut buf,mut g,0u8);
+    let home = at(g,HOME);
+    write_int(mut buf,mut g,home);
+    write_atom(mut buf,mut g,o);
+    write_place(mut buf,mut g,site);
+    v
+}
+
+fn length_of(mut buf: []u8, mut g: []u64, list: u64, site: u64) -> u64 {
+    let v = bind(mut buf,mut g,NONE,site);
+    write(mut buf,mut g,14u8);
+    write_int(mut buf,mut g,list);
+    write_place(mut buf,mut g,site);
+    operand(mut g,WHOLE,false,v)
+}
+
+fn element_of(mut buf: []u8, mut g: []u64, list: u64, i: u64, t: u64, site: u64) -> u64 {
+    let v = bind(mut buf,mut g,NONE,site);
+    write_element(mut buf,mut g,list,i,site);
+    operand(mut g,t,false,v)
+}
+
+fn write_element(mut buf: []u8, mut g: []u64, list: u64, i: u64, site: u64) -> unit {
+    write(mut buf,mut g,16u8);
+    write_int(mut buf,mut g,list);
+    write_atom(mut buf,mut g,i);
+    write_place(mut buf,mut g,site);
+}
+
+fn new_array(mut buf: []u8, mut g: []u64, name: u64, size: u64, site: u64) -> u64 {
+    let v = bind(mut buf,mut g,name,site);
+    write(mut buf,mut g,13u8);
+    write(mut buf,mut g,0u8);
+    let area = at(g,AREA);
+    write_int(mut buf,mut g,area);
+    let zero = real(mut g,0.0);
+    write_atom(mut buf,mut g,size);
+    write_atom(mut buf,mut g,zero);
+    write_place(mut buf,mut g,site);
+    v
+}
+
+// Choose between two operands that are already computed.
+fn choose(mut buf: []u8, mut g: []u64, c: u64, a: u64, b: u64, site: u64) -> u64 {
+    let v = bind(mut buf,mut g,NONE,site);
+    write(mut buf,mut g,2u8);
+    write_atom(mut buf,mut g,c);
+    write_value(mut buf,mut g,a,site);
+    write_value(mut buf,mut g,b,site);
+    write_place(mut buf,mut g,site);
+    operand(mut g,at(g,a),false,v)
+}
+
+fn negated(mut buf: []u8, mut g: []u64, c: u64, site: u64) -> u64 {
+    if at(g,c +% LITERAL) == 1 { return truth(mut g,at(g,c +% DATA) == 0); }
+    let no = truth(mut g,false);
+    let yes = truth(mut g,true);
+    choose(mut buf,mut g,c,no,yes,site)
+}
