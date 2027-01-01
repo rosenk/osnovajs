@@ -40,7 +40,13 @@ The compiler emits Core operations for binary64 arithmetic, comparisons,
 `Number`, `Number.isNaN`, and selection between values in a log call.
 Runtime numeric calls include `Number.isFinite`, `Math.min`, `Math.max`,
 `Math.abs`, `Math.sqrt`, `Math.floor`, `Math.ceil`, `Math.trunc`,
-`Math.round`, `Math.sign`, `Math.sin`, `Math.cos` and `Math.tan`.
+`Math.round`, `Math.sign`, `Math.sin`, `Math.cos`, `Math.tan`, `Math.atan`,
+`Math.asin`, `Math.acos`, `Math.atan2`, `Math.cbrt`, `Math.pow`, two-argument
+`Math.hypot`, `Math.exp`, `Math.log`, `Math.log2`, `Math.log10`, `Math.imul`,
+`Math.clz32` and `Math.fround`. The runtime also accepts `parseFloat`
+and `parseInt` with literal radix 10. Run `python3 tests/math_reference.py`
+for the optional Node comparison. Agreement on the fixtures does not
+guarantee identical rounding on all inputs.
 A `const` object pattern can bind these methods and `Math.PI` under local
 names. Run `python3 tests/tangent_reference.py` for the optional Node
 comparison near poles, at large angles and at binary64 boundaries.

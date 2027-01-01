@@ -26,10 +26,10 @@ fn js_length(index: u64) -> f64 / {HostIO, HostWait, Fail[InputError]} {
     fail(InputError::TypeError)
 }
 
-fn js_number(index: u64) -> f64 / {HostIO, HostWait} {
+fn js_number(index: u64, mode: u64) -> f64 / {HostIO, HostWait} {
     let mut buffer = [256]0u8;
     if arg(index -% 1,mut buffer) is Some(value) {
-        if value.len <= 256 { return input_number(value); }
+        if value.len <= 256 { return js_parse(value,mode); }
     }
     f64::from_bits(9221120237041090560)
 }
@@ -119,6 +119,7 @@ fn main() -> unit / {Div, HostIO, HostWait, Fail[InputError]} { () }
 // Math.floor, ceil, round, trunc, sign, abs and sqrt. Work on the
 // magnitude so a result between -1 and 0 can retain its negative zero.
 fn js_math(op: u64, x: f64) -> f64 {
+    if op >= 15 { return js_unary(op,x); }
     let sign = x.bits() & 9223372036854775808;
     let a = f64::from_bits(x.bits() & 9223372036854775807);
     if op == 5 { return a; }
@@ -137,6 +138,7 @@ fn js_math(op: u64, x: f64) -> f64 {
 }
 
 fn js_extreme(op: u64, a: f64, b: f64) -> f64 {
+    if op >= 2 { return js_binary(op,a,b); }
     if a != a { return a; }
     if b != b { return b; }
     if a == b {
@@ -300,4 +302,33 @@ fn js_trig(x: f64, op: u64) -> f64 {
     let flip = q >= 2;
     let negative = x < 0.0 and not cosine;
     if flip != negative { -v } else { v }
+}
+
+// mode 0 is Number, 1 is parseInt with radix 10, 2 is parseFloat.
+// A sign or exponent without a following digit never extends the prefix.
+fn js_parse(bytes: []u8, mode: u64) -> f64 / {HostIO} {
+    let nan = f64::from_bits(9221120237041090560);
+    if bytes.len > 256 { return nan; }
+    if mode == 0 { return input_number(bytes); }
+    let start = for i in 0..bytes.len with p = 0 { if i == p and js_space(bytes[i]) { i + 1 } else { p } };
+    let mut end = start;
+    let mut decimal = false;
+    let mut exponent = false;
+    let mut stop = false;
+    let mut digit = false;
+    for i in 0..bytes.len {
+        if i >= start and not stop {
+            let c = bytes[i];
+            if c >= '0' and c <= '9' { end = i + 1; digit = true; }
+            else if (c == '+' or c == '-') and (i == start or i > 0 and exponent and (bytes[i - 1] == 'e' or bytes[i - 1] == 'E')) { () }
+            else if mode == 2 and c == '.' and not decimal and not exponent { decimal = true; }
+            else if mode == 2 and (c == 'e' or c == 'E') and digit and not exponent { exponent = true; }
+            else if mode == 2 and not digit and not decimal and i + 8 <= bytes.len and equal(bytes[i..i + 8],"Infinity") {
+                end = i + 8; stop = true;
+            } else { stop = true; }
+        }
+    }
+    let last = end;
+    if start < last and last <= bytes.len { return input_number(bytes[start..last]); }
+    nan
 }

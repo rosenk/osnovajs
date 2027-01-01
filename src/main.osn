@@ -21,7 +21,7 @@ where src.len <= 4096 {
     let bytes = nodes(file,src,tokens[0..size],mut storage);
     let tree = storage[0..bytes];
     pause();
-    let mut program = [851968]0u8;
+    let mut program = [917504]0u8;
     pause();
     let count_out = lower_package(mut program,file,src,tree);
     pause();

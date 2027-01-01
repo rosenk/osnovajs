@@ -71,7 +71,7 @@
           "io_call: region here payload: at most 8 bytes (0.0078125 KiB)",
           "io_output: region here payload: at most 8 bytes (0.0078125 KiB)",
           "io_record: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "lower_package: region here payload: at most 1114320 bytes (1088.203125 KiB)",
+          "lower_package: region here payload: at most 1179864 bytes (1152.2109375 KiB)",
           "math_pi: region here payload: at most 8 bytes (0.0078125 KiB)",
           "math_extreme: region here payload: at most 32 bytes (0.03125 KiB)",
           "lower_loop: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -208,7 +208,7 @@
           "nodes: region here payload: at most 8 bytes (0.0078125 KiB)",
           "nodes: region here payload: at most 48 bytes (0.046875 KiB)",
           "outline: region here payload: at most 48 bytes (0.046875 KiB)",
-          "compile: region here payload: at most 984576 bytes (961.5 KiB)",
+          "compile: region here payload: at most 1050112 bytes (1025.5 KiB)",
           "compile: region here payload: at most 69648 bytes (68.015625 KiB)",
           "compile: region here payload: at most 1536 bytes (1.5 KiB)",
           "compile: region here payload: at most 6144 bytes (6 KiB)",
@@ -247,7 +247,7 @@
       {
         "title": "program",
         "lines": [
-          "version aed2a4ba6009bc4c3142c158f616d025",
+          "version 5dd70263ed37beb950917796662845e5",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -262,7 +262,7 @@
         ]
       }
     ],
-    "version": "aed2a4ba6009bc4c3142c158f616d025",
+    "version": "5dd70263ed37beb950917796662845e5",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 7872,
@@ -516,7 +516,7 @@
       {
         "function": "lower_package",
         "region": "here",
-        "bytes": 1114320
+        "bytes": 1179864
       },
       {
         "function": "math_pi",
@@ -1201,7 +1201,7 @@
       {
         "function": "compile",
         "region": "here",
-        "bytes": 984576
+        "bytes": 1050112
       },
       {
         "function": "compile",

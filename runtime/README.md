@@ -1,12 +1,12 @@
 # Command-line runtime
 
-Build the compiler from the repository root. Osnova embeds the eight
-checked-in sections `io.0` through `io.7` in the compiler. JavaScript
+Build the compiler from the repository root. Osnova embeds the ten
+checked-in sections `io.0` through `io.9` in the compiler. JavaScript
 compilation never opens the sections or starts another program. The
 sections keep the maximum size of a single static constant bounded for
 Osnova's analysis of work between suspension points.
 
-The helper source is [io.osn](io.osn). It shares the decimal reader and
+The helpers in [io.osn](io.osn) and [math.osn](math.osn) share the decimal reader and
 formatter with the compiler. The support code uses Osnova's argument
 reader and host operations. Those implementations are compiled into the
 package. The emitted program has local function IDs and needs no source
@@ -29,9 +29,9 @@ to use a different build. From the repository root, run
 
 ```sh
 bash runtime/prepare.sh
-for i in 0 1 2 3 4 5 6 7; do cmp "target/io.$i" "runtime/io.$i"; done
+for i in 0 1 2 3 4 5 6 7 8 9; do cmp "target/io.$i" "runtime/io.$i"; done
 ```
 
-To update the sections, copy the eight generated files into `runtime/`,
+To update the sections, copy the ten generated files into `runtime/`,
 rebuild the compiler and run `python3 tests/input.py`. The tests use the
 ordinary Core checker and native backend.

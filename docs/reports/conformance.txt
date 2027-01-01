@@ -15,24 +15,24 @@ aspect examples passed failed unsupported
 14-budget 2 0 0 2
 15-dynamic 8 4 2 2
 16-input 20 11 1 8
-17-math 11 5 0 6
+17-math 11 11 0 0
 18-vectors 10 5 0 5
 19-text 10 0 2 8
 20-collections 15 1 1 13
 21-simulation 8 2 0 6
-22-patterns 10 1 1 8
-total 204 83 26 95
-runtime 98 26 5 67
+22-patterns 10 2 1 7
+total 204 90 26 88
+runtime 98 33 5 60
 open 0 0 0 0
-decided 204 83 26 95
+decided 204 90 26 88
 failures by first mismatch
 0 wrong output
 17 wrong tool
 7 wrong code
 2 wrong location
 unsupported by diagnostic
-53 method call
-11 indexed read
+47 method call
+10 indexed read
 4 function call
 4 import declaration
 3 destructuring
@@ -51,8 +51,8 @@ unsupported by diagnostic
 1 template literal
 1 unexpected token in closed function or console.log(...)
 runtime unsupported by diagnostic
-45 method call
-10 indexed read
+39 method call
+9 indexed read
 3 while statement
 2 class declaration
 2 destructuring
@@ -132,12 +132,6 @@ unsupported 16-input/try-catch.mjs — osnovajs unsupported at tests/conformance
 unsupported 16-input/two-classes.mjs — osnovajs unsupported at tests/conformance/16-input/two-classes.mjs:8 — class declaration
 unsupported 16-input/typed-array.mjs — osnovajs unsupported at tests/conformance/16-input/typed-array.mjs:8 — method call
 failed 16-input/unbounded-array.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/16-input/unbounded-array.mjs:7 — method call
-unsupported 17-math/exponent-and-logarithm.mjs — osnovajs unsupported at tests/conformance/17-math/exponent-and-logarithm.mjs:10 — method call
-unsupported 17-math/integer-conversions.mjs — osnovajs unsupported at tests/conformance/17-math/integer-conversions.mjs:16 — method call
-unsupported 17-math/inverse-trigonometry.mjs — osnovajs unsupported at tests/conformance/17-math/inverse-trigonometry.mjs:11 — method call
-unsupported 17-math/roots-and-powers.mjs — osnovajs unsupported at tests/conformance/17-math/roots-and-powers.mjs:13 — method call
-unsupported 17-math/seeded-sequence.mjs — osnovajs unsupported at tests/conformance/17-math/seeded-sequence.mjs:12 — method call
-unsupported 17-math/text-to-number.mjs — osnovajs unsupported at tests/conformance/17-math/text-to-number.mjs:9 — indexed read
 unsupported 18-vectors/bounding-box.mjs — osnovajs unsupported at tests/conformance/18-vectors/bounding-box.mjs:15 — method call
 unsupported 18-vectors/colour-to-hex.mjs — osnovajs unsupported at tests/conformance/18-vectors/colour-to-hex.mjs:10 — method call
 unsupported 18-vectors/matrix-product.mjs — osnovajs unsupported at tests/conformance/18-vectors/matrix-product.mjs:9 — indexed read
@@ -173,7 +167,6 @@ unsupported 21-simulation/box-overlap.mjs — osnovajs unsupported at tests/conf
 unsupported 21-simulation/height-lookup.mjs — osnovajs unsupported at tests/conformance/21-simulation/height-lookup.mjs:11 — method call
 unsupported 21-simulation/next-gate.mjs — osnovajs unsupported at tests/conformance/21-simulation/next-gate.mjs:8 — indexed read
 unsupported 21-simulation/state-machine.mjs — osnovajs unsupported at tests/conformance/21-simulation/state-machine.mjs:8 — indexed read
-unsupported 22-patterns/clamped-time-step.mjs — osnovajs unsupported at tests/conformance/22-patterns/clamped-time-step.mjs:11 — method call
 unsupported 22-patterns/entities.mjs — osnovajs unsupported at tests/conformance/22-patterns/entities.mjs:9 — class declaration
 unsupported 22-patterns/event-handlers.mjs — osnovajs unsupported at tests/conformance/22-patterns/event-handlers.mjs:10 — method call
 unsupported 22-patterns/frames-by-timer.mjs — osnovajs unsupported at tests/conformance/22-patterns/frames-by-timer.mjs:8 — indexed read
