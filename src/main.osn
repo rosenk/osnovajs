@@ -91,50 +91,17 @@ fn compile(file: []u8, src: []u8, output: []u8) -> unit / {HostIO, HostWait, Fai
 where src.len <= 4096 {
     let mut tokens = [32768]0u8;
     let size = lex(file, src, mut tokens);
-    let mut total = 0;
-    let mut depth = 0;
-    let mut need_value = true;
-    let mut closed = false;
-    let mut semi = false;
-    let mut first = 0;
-    for block in 0..(size + 1023) / 1024 {
-        pause();
-        for j in 0..128 {
-            let at = block *% 1024 +% j *% 8;
-            if at <= size and 8 <= size - at {
-                let a = little_u32(tokens, at);
-                let b = little_u32(tokens, at + 4);
-                if a < b and b <= src.len {
-                    let token = src[a..b];
-                    let c = src[a];
-                    let one = a + 1 == b;
-                    if at < 32 {
-                        if token.len > 7 or not (at == 0 and equal(token, "console") or at == 8 and one and c == '.' or
-                            at == 16 and equal(token, "log") or at == 24 and one and c == '(') {
-                            reject(file, src, a, "[syntax]: expected console.log(...)");
-                        }
-                    } else if closed {
-                        if semi or not one or c != ';' { reject(file, src, a, "[syntax]: unexpected token after call"); }
-                        semi = true;
-                    } else if need_value {
-                        if at == 32 { first = a; }
-                        if one and c == '(' { depth = depth +% 1; }
-                        else {
-                            let value = decimal_literal(file, src, a, b);
-                            if total <= 9007199254740991 and value <= 9007199254740991 - total {
-                                total = total + value;
-                            } else { reject(file, src, a, "[A4]: cannot prove exact integer sum"); }
-                            need_value = false;
-                        }
-                    } else if one and c == '+' { need_value = true; }
-                    else if one and c == ')' {
-                        if depth == 0 { closed = true; } else { depth = depth - 1; }
-                    } else { reject(file, src, a, "[syntax]: expected + or )"); }
-                }
-            }
-        }
-    }
-    if not closed { return reject(file, src, src.len, "[syntax]: expected console.log(expression)"); }
+    let table = tokens[0..size];
+    let entries = size / 8;
+    let n = if entries > 0 and matches(src,table,entries - 1,";") { entries - 1 } else { entries };
+    if n < 6 or n > 4096 { return reject(file,src,0,"[syntax]: expected console.log(expression)"); }
+    let function = matches(src,table,0,"function");
+    let total = if function { closed_call(file,src,table,n) } else {
+        console_call(file,src,table,0);
+        expect_token(file,src,table,n - 1,")");
+        fold(file,src,table,4,n - 1,"",0)
+    };
+    let first = offset(table,if function { 1 } else { 4 });
     let begin = if first <= src.len { first } else { 0 };
     let line = for i in 0..begin with n = 1 { if src[i] == '\n' { n +% 1 } else { n } };
     let start = for i in 0..begin with p = 0 where p <= begin { if src[i] == '\n' { i + 1 } else { p } };

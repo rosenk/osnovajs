@@ -7,7 +7,7 @@
         "lines": [
           "others wait for at most 637396 calls",
           "open at one time: at most 1 File",
-          "stack: at most 6240 bytes",
+          "stack: at most 6368 bytes",
           "asks the system only for: write, read, close, open"
         ]
       },
@@ -26,7 +26,7 @@
         "title": "memory per activation",
         "lines": [
           "target LinuxX86_64",
-          "stack: at most 6240 bytes (6.09375 KiB)",
+          "stack: at most 6368 bytes (6.21875 KiB)",
           "decimal: region here payload: at most 8 bytes (0.0078125 KiB)",
           "error_number: region here payload: at most 24 bytes (0.0234375 KiB)",
           "main: region here payload: at most 512 bytes (0.5 KiB)",
@@ -54,9 +54,10 @@
           "nodes: region here payload: at most 517448 bytes (505.3203125 KiB)",
           "nodes: region here payload: at most 8 bytes (0.0078125 KiB)",
           "nodes: region here payload: at most 48 bytes (0.046875 KiB)",
-          "compile: region here payload: at most 34352 bytes (33.546875 KiB)",
-          "decimal_literal: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "std/host::open: region here payload: at most 4096 bytes (4 KiB)"
+          "compile: region here payload: at most 34304 bytes (33.5 KiB)",
+          "fold: region here payload: at most 16416 bytes (16.03125 KiB)",
+          "std/host::open: region here payload: at most 4096 bytes (4 KiB)",
+          "decimal_literal: region here payload: at most 8 bytes (0.0078125 KiB)"
         ]
       },
       {
@@ -70,7 +71,7 @@
       {
         "title": "program",
         "lines": [
-          "version 6196afb3c594da1da29318fa16fab765",
+          "version 11345305a654e6b2a36edd8bee5be7d5",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -85,10 +86,10 @@
         ]
       }
     ],
-    "version": "6196afb3c594da1da29318fa16fab765",
+    "version": "11345305a654e6b2a36edd8bee5be7d5",
     "target": "LinuxX86_64",
     "profile": "default",
-    "stack_bytes": 6240,
+    "stack_bytes": 6368,
     "pace_calls": 637396,
     "regions": [
       {
@@ -229,17 +230,22 @@
       {
         "function": "compile",
         "region": "here",
-        "bytes": 34352
+        "bytes": 34304
       },
       {
-        "function": "decimal_literal",
+        "function": "fold",
         "region": "here",
-        "bytes": 8
+        "bytes": 16416
       },
       {
         "function": "std/host::open",
         "region": "here",
         "bytes": 4096
+      },
+      {
+        "function": "decimal_literal",
+        "region": "here",
+        "bytes": 8
       }
     ],
     "outside": [

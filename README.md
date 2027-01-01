@@ -1,14 +1,23 @@
 # osnovajs
 
 A static, strict-only JavaScript compiler targeting Osnova Core packages
-(`.osnc`). The compiler is written in Osnova. It currently accepts one
-`console.log(...)` statement containing a sum of nonnegative decimal
-integers in the JavaScript safe integer range. Parentheses, comments
-and whitespace between tokens are supported. Compilation accepts 4096
-source bytes and paths up to 256 bytes.
+(`.osnc`). The compiler is written in Osnova. The current compilation subset
+accepts one `console.log(...)` containing a closed expression, or one
+function declaration followed by a direct call inside `console.log`.
 
-The compiler folds the sum and formats it with a trailing newline.
-It writes a self-contained Core v1 program with a checked byte count
+```js
+function twice(x) { return x * 2; }
+console.log(twice(21));
+```
+
+The function has zero or one parameter and a single return expression.
+An argument must be a nonnegative decimal integer. Expressions support
+addition, multiplication and parentheses, including repeated uses of
+the parameter. Every intermediate result must be an exact JavaScript
+safe integer. Compilation accepts 4096 source bytes and paths up to 256
+bytes. The compiler folds the closed call before writing the package.
+The function does not survive as a runtime function in this subset.
+The compiler writes a self-contained Core v1 program with a checked byte count
 and a direct write to standard output. The package uses no standard
 library functions or imports. The compiler itself uses the standard
 library for its own file and command-line operations.
@@ -129,6 +138,7 @@ mkdir -p target
 osnova build --forbid-busy -o target/osnovajs src
 osnova test src
 python3 tests/edges.py
+python3 tests/folding.py
 cargo build --locked --manifest-path tests/oxc/Cargo.toml --target-dir target
 python3 tests/compare.py --strict tests/operators.js tests/pattern.js tests/templates.js \
   tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js
@@ -156,7 +166,7 @@ operator values or JavaScript semantics.
 On three.core.js the current tree matches 142369 of 142369 records with
 0 extras. A Linux x86-64 run took 0.19 seconds with 8860 KiB peak RSS.
 The [compiler trust report](docs/trust.json) gives a stack bound of
-6240 bytes, zero Grow and Busy, and finite per-region bounds.
+6368 bytes, zero Grow and Busy, and finite per-region bounds.
 RSS is a measurement on this input, not a proven total bound.
 
 ## Scalar return inventory
