@@ -19,15 +19,18 @@ def read(path):
     rows = subprocess.check_output(
         ["target/osnovajs", "--types", path], text=True
     ).splitlines()
-    summary, typed, total = rows.pop().split("\t")
+    summary, full, label, partial, end, total = rows.pop().split("\t")
     data = [row.split("\t") for row in rows]
-    assert summary == "typed" and len(data) == int(total)
-    assert sum(row[3] != "unknown" for row in data) == int(typed)
+    assert (summary, label, end) == ("fully-typed", "result-only", "total")
+    assert len(data) == int(total)
+    assert sum(r[4] == summary for r in data) == int(full)
+    assert sum(r[4] == label for r in data) == int(partial)
+    assert sum(row[3] != "unknown" for row in data) == int(full) + int(partial)
     for row in data:
         assert row[0] == str(path)
         assert row[3] in ("number", "string", "boolean", "null", "undefined", "unknown")
-        if row[3] == "unknown":
-            assert len(row) == 5 and row[4]
+        assert len(row) == 5 and row[4]
+        assert (row[3] != "unknown") == (row[4] in (summary, label))
     return data
 
 
@@ -140,8 +143,11 @@ assert [r[3] for r in independent] == [
     "unknown",
     "unknown",
 ], independent
+assert all(r[4] == "result-only" for r in independent if r[3] != "unknown")
+assert read(Path("tests/twice.js"))[0][4] == "fully-typed"
 print("Parameter-independent returns and call isolation passed")
 results = read(Path("tests/results.js"))
+assert all(r[4] == "result-only" for r in results[:8])
 assert [r[3] for r in results] == [
     "string",
     "string",
@@ -171,10 +177,12 @@ for row in read(flow):
     text = source[int(row[1]) : int(row[2])]
     assert text.startswith(b"function ") and text.endswith(b"}"), text
     name = text[9 : text.index(b"(")].decode()
-    assert row[-1] == by_name.pop(name), row
+    assert (row[-1] if row[3] == "unknown" else row[3]) == by_name.pop(name), row
 assert not by_name, by_name
 print("Control-flow inventory checks passed")
-assert [r[3] for r in read(Path("tests/locals.js"))] == [
+locals_rows = read(Path("tests/locals.js"))
+assert all(r[4] == "fully-typed" for r in locals_rows[:5])
+assert [r[3] for r in locals_rows] == [
     "number",
     "number",
     "string",
@@ -209,7 +217,8 @@ if args.baseline:
         Path(f["file"]).resolve(): f
         for f in json.loads(args.baseline.read_text())["files"]
     }
-typed = total = 0
+print("file fully-typed result-only total")
+typed = total = complete = 0
 for path in args.sources:
     rows = read(path)
     ref = Path("target/refs") / (path.name + ".tsv")
@@ -228,7 +237,9 @@ for path in args.sources:
         )
         assert unknown <= Counter(g["functionLine"] for g in old["issues"]), path
         assert known >= old["typed"] and len(rows) == old["functions"], path
-    print(path.name, known, len(rows))
+    full = sum(r[4] == "fully-typed" for r in rows)
+    complete += full
+    print(path.name, full, known - full, len(rows))
     total += len(rows)
     typed += known
-print("total", typed, total)
+print("total", complete, typed - complete, total)

@@ -217,8 +217,16 @@ python3 tests/type_report.py
 ```
 
 Each tab-separated row gives the source path, start and exclusive end
-byte offsets, and a return type or `unknown` with a reason. The last row
-gives the typed and total function counts. This conservative inventory
+byte offsets, return type and classification. An unknown result has a
+diagnostic in the last column. A known result is marked `fully-typed`
+only when the parameters, local bindings and body operands have scalar
+evidence. The conservative scan can leave nested scopes, calls and control
+flow in `result-only` even when their return types are known. The summary
+counts both groups separately and includes the total across all functions.
+Only `fully-typed` counts toward full type coverage. Neither classification
+authorizes code generation.
+
+This conservative inventory
 handles closed scalar expressions and empty bodies. It also checks
 module-local function declarations and single `const` bindings of arrows
 or anonymous function expressions with up to 16 simple parameters.
@@ -280,9 +288,9 @@ After the corpus comparison, pass the same paths to
 OXC. The optional `--baseline FILE` checks for regressions in typed counts
 and unknown function lines against a previous `types --json` inventory. On the two
 Three.js modules the baseline is 22/1944 for core and 1/544 for module.
-The current inventory reports 27/1944 and 2/544 respectively. Those
-counts describe return types on normal completion, not the number of
-functions that can be emitted as executable Core.
+The current inventory reports 22 fully typed and 33 result-only functions
+in core, and 1 fully typed and 4 result-only functions in module.
+The legacy baseline compares the sum of the two groups.
 
 ## License
 

@@ -161,12 +161,18 @@ where i < types.len, i < 262144 {
     if scalar(body) { body } else { t }
 }
 
+// Only direct_result can assign a scalar to a parameterized function
+// before reporting. It checks every parameter, including unused ones.
+// Require evidence for each local binding and operand as well. A nested
+// scope, opaque callee or unsupported node leaves only the result known.
 fn type_report(file: []u8, s: []u8, tree: []u8) -> unit / {HostIO}
 where tree.len <= 4194304 {
     let mut types = [262144]0u8;
     infer_module(s,tree,mut types);
     let mut total = 0;
-    let mut known = 0;
+    let mut full = 0;
+    let mut partial = 0;
+    let mut unresolved_end = 0;
     for block in 0..(tree.len + 1023) / 1024 {
         pause();
         for j in 0..64 {
@@ -174,10 +180,11 @@ where tree.len <= 4194304 {
             if i < types.len {
                 let at = i * 16;
                 if at <= tree.len and 16 <= tree.len - at {
+                    let k = tree[at];
                     if i < 262144 and (tree[at] == 33u8 or tree[at] == 37u8) {
                         let t = reported_result(s,tree,types,i);
                         total = total +% 1;
-                        if scalar(t) { known = known +% 1; }
+
                         print_text(file);
                         print_text("\t");
                         report_number(little_u32(tree,at + 4));
@@ -185,6 +192,16 @@ where tree.len <= 4194304 {
                         report_number(little_u32(tree,at + 8));
                         print_text("\t");
                         print_text(type_name(t));
+                        if scalar(t) {
+                            if scalar(types[i]) and i > 0 and at >= 16 and tree[at - 16] == 17u8 and
+                                unresolved_end <= subtree(tree,i - 1) {
+                                full = full +% 1;
+                                print_text("\tfully-typed");
+                            } else {
+                                partial = partial +% 1;
+                                print_text("\tresult-only");
+                            }
+                        }
                         if t == 14u8 and at >= 80 and tree[at - 16] == 17u8 and tree[at - 32] == 25u8 and
                             tree[at - 48] == 21u8 and tree[at - 64] == 3u8 and tree[at - 80] == 4u8 {
                             let field = spelling(s,tree,i -% 4);
@@ -194,14 +211,20 @@ where tree.len <= 4194304 {
                             }
                         }
                         print_text("\n");
+                        unresolved_end = i +% 1;
+                    } else if k != 17u8 and k != 23u8 and k != 24u8 and k != 25u8 and
+                        k != 32u8 and k != 27u8 and not scalar(types[i]) {
+                        unresolved_end = i +% 1;
                     }
                 }
             }
         }
     }
-    print_text("typed\t");
-    report_number(known);
-    print_text("\t");
+    print_text("fully-typed\t");
+    report_number(full);
+    print_text("\tresult-only\t");
+    report_number(partial);
+    print_text("\ttotal\t");
     report_number(total);
     print_text("\n");
 }

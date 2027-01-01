@@ -102,6 +102,7 @@ where tree.len <= 4194304 {
     let next = if begin + 1 == root - 1 and mutable { 5u8 }
         else { local_expression(s,tree,mut types,keys,values,begin + 1,root - 1,false) };
     if not scalar(next) { return next; }
+    if begin < types.len { types[begin] = next; }
     keys[h] = begin + 1;
     values[h] = next;
     writable[h] = if mutable { 1u8 } else { 0u8 };

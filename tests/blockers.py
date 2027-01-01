@@ -15,11 +15,11 @@ parser.add_argument("sources", nargs="+", type=Path)
 opts = parser.parse_args()
 primary, sole, present = Counter(), Counter(), Counter()
 samples = defaultdict(list)
-known = unknown = sequences = 0
+complete = known = unknown = sequences = 0
 
 
 def analyze(path):
-    global known, unknown, sequences
+    global complete, known, unknown, sequences
     src = path.read_bytes()
     lines = [i for i, c in enumerate(src) if c == 10]
     tree = list(
@@ -30,10 +30,12 @@ def analyze(path):
     rows = subprocess.check_output(
         ["target/osnovajs", "--types", path], text=True
     ).splitlines()
-    summary, count, total = rows.pop().split("\t")
-    if summary != "typed" or len(rows) != int(total):
+    summary, full, label, partial, end, total = rows.pop().split("\t")
+    if (summary, label, end) != ("fully-typed", "result-only", "total") or len(rows) != int(total):
         raise ValueError(f"{path}: inconsistent inventory size")
-    known += int(count)
+    complete += int(full)
+    count = int(full) + int(partial)
+    known += count
     unknown += int(total) - int(count)
 
     def children(i):
@@ -132,7 +134,7 @@ for path in sorted(opts.sources):
     analyze(path)
 if sum(primary.values()) != unknown:
     raise ValueError("unaccounted unknown functions")
-print(f"typed {known}  unknown {unknown}  total {known + unknown}")
+print(f"fully-typed {complete}  result-only {known - complete}  unknown {unknown}  total {known + unknown}")
 if opts.reasons:
     print("count\tdiagnostic\texamples")
     for key, count in primary.most_common():
