@@ -12,11 +12,11 @@ parser.add_argument("sources", nargs="+", type=Path)
 opts = parser.parse_args()
 primary, sole, present = Counter(), Counter(), Counter()
 samples = defaultdict(list)
-known = unknown = 0
+known = unknown = sequences = 0
 
 
 def analyze(path):
-    global known, unknown
+    global known, unknown, sequences
     src = path.read_bytes()
     lines = [i for i, c in enumerate(src) if c == 10]
     tree = list(
@@ -51,6 +51,10 @@ def analyze(path):
             continue
         body, params, *_ = children(i)
         names = {word(j) for j in range(tree[params][3], params) if tree[j][0] == 8}
+        # Multiple statements are now visited in order. Retain the
+        # population count independently from genuine inference gaps.
+        if tree[body][0] == 17 and len(list(children(body))) > 1:
+            sequences += 1
         issues = {}
         local = set()
         pending = [body]
@@ -70,8 +74,6 @@ def analyze(path):
                 issues["control flow"] = True
             elif kind in (23, 27, 30, 55):
                 issues["locals or mutation"] = True
-            elif kind == 17 and len(list(children(j))) > 1:
-                issues["multiple statements"] = True
             elif kind == 12:
                 target = list(children(j))[-1]
                 issues[
@@ -122,6 +124,7 @@ for path in sorted(opts.sources):
 if sum(primary.values()) != unknown:
     raise ValueError("unaccounted unknown functions")
 print(f"typed {known}  unknown {unknown}  total {known + unknown}")
+print(f"unknown bodies with multiple statements: {sequences}")
 print("first\tonly\tany\tobstacle\texamples")
 for key in sorted(present, key=lambda k: (-sole[k], -primary[k], k)):
     print(primary[key], sole[key], present[key], key, " ".join(samples[key]), sep="\t")

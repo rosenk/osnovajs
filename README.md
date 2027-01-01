@@ -177,7 +177,7 @@ python3 tests/folding.py
 python3 tests/diagnostics.py
 cargo build --locked --manifest-path tests/oxc/Cargo.toml --target-dir target
 python3 tests/compare.py --strict tests/operators.js tests/pattern.js tests/templates.js \
-  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js
+  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js tests/locals.js
 ```
 
 For a larger comparison supply local ES modules with distinct basenames.
@@ -220,6 +220,15 @@ ordinary module-local function declarations with one simple parameter.
 For example, `--types tests/twice.js` reports `number` because the only
 call supplies a numeric argument and the body multiplies it by two.
 
+Straight-line bodies support one simple binding per `let` or `const`
+declaration, assignment to a mutable local, scalar expressions, and early
+return. The inventory visits direct statements in source order. It stops
+at the first unsupported statement or unconditional return. It uses up
+to 1024 statements per body and 256 local slots. Shadowing, collisions,
+unresolved reads, compound assignments and unsupported control flow can
+leave a result unknown. This analysis does not extend the compilation
+grammar.
+
 All uses of the name must be direct calls with one independently typed
 argument of the same scalar type. Exports, escaping references, duplicate
 bindings, hash collisions, mixed arguments and unsupported bodies leave
@@ -256,6 +265,10 @@ python3 tests/blockers.py "$GAME"/src/*.js \
   "$GAME"/node_modules/three/build/three.core.js \
   "$GAME"/node_modules/three/build/three.module.js
 ```
+
+For a game-only report omit the two library paths. The report lists
+the number of unresolved multi-statement bodies separately because the
+number of statements is no longer itself a reason to stop.
 
 The first column partitions unknown functions by the first obstacle in
 a preorder walk of the body, excluding nested bodies. Parameter and bare

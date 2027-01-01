@@ -33,3 +33,26 @@ fn plain_method(s: []u8, tree: []u8, at: u64) -> bool {
     if name.len == 0 or name.len > 64 or equal(name,"constructor") { return false; }
     a == b or equal(s[a..b],"get ")
 }
+
+// A method's Function span starts at its parameter list. Inspect the
+// enclosing definition for modifiers that wrap the returned value.
+fn wrapped_result(s: []u8, tree: []u8, at: u64, a: u64, params: u64) -> bool {
+    if at > tree.len or tree.len - at < 16 { return true; }
+    let mut begin = a;
+    let mut end = params;
+    if tree.len - at >= 32 and tree[at + 16] == 36u8 {
+        begin = little_u32(tree,at + 20);
+        let key = little_u32(tree,at + 28);
+        if key < 262144 {
+            let off = key * 16;
+            if off <= tree.len and 16 <= tree.len - off { end = little_u32(tree,off + 4); }
+        }
+    }
+    let x = begin;
+    let y = end;
+    if x > y or y > s.len or y - x > 128 { return true; }
+    for j in x..y with found = false {
+        found or s[j] == '*' or y - j >= 5 and equal(s[j..j + 5],"async") and
+            (j == x or blank(s[j - 1])) and (j + 5 == y or blank(peek(s,j + 5)))
+    }
+}

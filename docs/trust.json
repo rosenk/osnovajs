@@ -29,6 +29,10 @@
           "stack: at most 6560 bytes (6.40625 KiB)",
           "index_calls: region here payload: at most 589840 bytes (576.015625 KiB)",
           "direct_result: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "local_slot: region here payload: at most 0 bytes (0 KiB)",
+          "local_expression: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "local_step: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "local_body: region here payload: at most 10784 bytes (10.53125 KiB)",
           "decimal: region here payload: at most 8 bytes (0.0078125 KiB)",
           "error_number: region here payload: at most 24 bytes (0.0234375 KiB)",
           "main: region here payload: at most 512 bytes (0.5 KiB)",
@@ -45,6 +49,7 @@
           "package_bytes: region here payload: at most 32 bytes (0.03125 KiB)",
           "package_tail: region here payload: at most 8 bytes (0.0078125 KiB)",
           "plain_method: region here payload: at most 0 bytes (0 KiB)",
+          "wrapped_result: region here payload: at most 16 bytes (0.015625 KiB)",
           "integer_atom: region here payload: at most 8 bytes (0.0078125 KiB)",
           "loop_body: region here payload: at most 8 bytes (0.0078125 KiB)",
           "array_body: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -83,7 +88,7 @@
       {
         "title": "program",
         "lines": [
-          "version 09ea2a88a4279433f03b6cdc1db12d4e",
+          "version 809cbce164875440f55db4e1d327ea91",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -98,7 +103,7 @@
         ]
       }
     ],
-    "version": "09ea2a88a4279433f03b6cdc1db12d4e",
+    "version": "809cbce164875440f55db4e1d327ea91",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 6560,
@@ -113,6 +118,26 @@
         "function": "direct_result",
         "region": "here",
         "bytes": 8
+      },
+      {
+        "function": "local_slot",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "local_expression",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "local_step",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "local_body",
+        "region": "here",
+        "bytes": 10784
       },
       {
         "function": "decimal",
@@ -193,6 +218,11 @@
         "function": "plain_method",
         "region": "here",
         "bytes": 0
+      },
+      {
+        "function": "wrapped_result",
+        "region": "here",
+        "bytes": 16
       },
       {
         "function": "integer_atom",

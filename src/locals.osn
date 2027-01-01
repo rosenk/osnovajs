@@ -1,0 +1,140 @@
+use std/bytes { little_u32 }
+use std/host { HostIO, pause }
+use std/text { equal }
+
+fn local_slot(s: []u8, tree: []u8, keys: []u64, id: u64) -> u64 {
+    let label = spelling(s,tree,id);
+    if label.len == 0 or label.len > 64 { return 256; }
+    let h = bucket(label) % 256;
+    if h >= keys.len { return 256; }
+    let key = keys[h];
+    if key == 0 { return h; }
+    let old = spelling(s,tree,key - 1);
+    if old.len <= 64 and equal(label,old) { h } else { 256 }
+}
+
+// Only an entire expression statement can assign a local. No writes
+// hidden in short-circuit expressions or nested functions are applied.
+fn local_expression(s: []u8, tree: []u8, mut types: []u8, keys: []u64, values: []u8, begin: u64, end: u64)
+    -> u8 / {HostIO}
+where tree.len <= 4194304 {
+    if begin >= end or end > 262144 or end > types.len { return 8u8; }
+    let mut error = 0u8;
+    for block in 0..(end - begin + 31) / 32 {
+        pause();
+        for j in 0..32 {
+            let i = begin +% (block *% 32 +% j);
+            if error == 0u8 and i < end and i < types.len and i < 262144 {
+                let at = i * 16;
+                if at < tree.len {
+                    let k = tree[at];
+                    if k == 2u8 {
+                        let h = local_slot(s,tree,keys,i);
+                        if h < values.len and scalar(values[h]) { types[i] = values[h]; }
+                        else { error = 8u8; }
+                    } else if k == 5u8 or k == 6u8 or k == 9u8 or k == 10u8 or k == 11u8 or k == 26u8 or
+                        k == 28u8 or k == 29u8 or k == 31u8 {
+                        let t = classify(s,tree,types,i);
+                        if scalar(t) { types[i] = t; } else { error = 12u8; }
+                    } else if k == 12u8 or k == 4u8 or k == 21u8 { error = 9u8; }
+                    else if k == 14u8 or k == 15u8 or k == 16u8 { error = 10u8; }
+                    else { error = 17u8; }
+                }
+            }
+        }
+    }
+    if error != 0u8 { error } else { types[end - 1] }
+}
+
+fn local_step(s: []u8, tree: []u8, mut types: []u8, mut keys: []u64, mut values: []u8, mut writable: []u8, root: u64)
+    -> u8 / {HostIO}
+where tree.len <= 4194304 {
+    if root >= 262144 { return 7u8; }
+    let at = root * 16;
+    if at > tree.len or tree.len - at < 16 { return 7u8; }
+    let k = tree[at];
+    let begin = little_u32(tree,at + 12);
+    if k == 25u8 and begin == root { return 5u8; }
+    if k != 23u8 and k != 32u8 and k != 25u8 { return 7u8; }
+    if begin >= root or root == 0 or at < 16 { return 8u8; }
+    if k == 25u8 or k == 32u8 and tree[at - 16] != 27u8 {
+        return local_expression(s,tree,mut types,keys,values,begin,root);
+    }
+    let base = begin * 16;
+    if base > tree.len or tree.len - base < 16 or little_u32(tree,at - 4) != begin { return 17u8; }
+    let h = local_slot(s,tree,keys,begin);
+    if h >= keys.len or h >= values.len or h >= writable.len { return 13u8; }
+    let mut mutable = false;
+    if k == 23u8 {
+        if tree[base] != 8u8 or tree[at - 16] != 24u8 or keys[h] != 0 { return 17u8; }
+        let a = little_u32(tree,at + 4);
+        let b = little_u32(tree,base + 4);
+        if a >= b or b > s.len or b - a < 4 { return 17u8; }
+        mutable = equal(s[a..a + 3],"let");
+        if not mutable and (b - a < 6 or not equal(s[a..a + 5],"const")) { return 17u8; }
+    } else {
+        if tree[base] != 2u8 or writable[h] == 0u8 or at < 32 or begin + 1 >= root - 1 { return 17u8; }
+        let a = little_u32(tree,base + 8);
+        let b = little_u32(tree,at - 28);
+        if a >= b or b > s.len or b - a > 64 { return 17u8; }
+        let op = for j in a..b with count = 0 {
+            if blank(s[j]) { count } else if s[j] == '=' { count +% 1 } else { 100 }
+        };
+        if op != 1 { return 17u8; }
+        mutable = true;
+    }
+    let next = if begin + 1 == root - 1 and mutable { 5u8 }
+        else { local_expression(s,tree,mut types,keys,values,begin + 1,root - 1) };
+    if not scalar(next) { return next; }
+    keys[h] = begin + 1;
+    values[h] = next;
+    writable[h] = if mutable { 1u8 } else { 0u8 };
+    5u8
+}
+
+// Collect direct children backwards, then visit them in execution order.
+// Stop at the first unconditional return or unresolved statement.
+fn local_body(s: []u8, tree: []u8, mut types: []u8, body: u64, parameter: u64, arg: u8)
+    -> u8 / {HostIO}
+where tree.len <= 4194304 {
+    if body >= 262144 { return 7u8; }
+    let at = body * 16;
+    if at > tree.len or tree.len - at < 16 { return 7u8; }
+    let first = little_u32(tree,at + 12);
+    let mut keys = [256]0;
+    let mut values = [256]0u8;
+    let mut writable = [256]0u8;
+    if scalar(arg) and parameter < body {
+        let h = local_slot(s,tree,keys,parameter);
+        if h >= 256 { return 8u8; }
+        keys[h] = parameter + 1;
+        values[h] = arg;
+        writable[h] = 1u8;
+    }
+    let mut order = [1024]0;
+    let mut cursor = body;
+    let mut count = 0;
+    for j in 0..1024 {
+        let i = cursor -% 1;
+        if first < cursor and i < 262144 {
+            let off = i * 16;
+            if off <= tree.len and 16 <= tree.len - off {
+                order[j] = i;
+                count = j + 1;
+                cursor = little_u32(tree,off + 12);
+            }
+        }
+    }
+    if cursor != first { return 18u8; }
+    let mut result = 5u8;
+    let mut done = false;
+    for j in 0..1024 {
+        if j < count and count <= 1024 and not done {
+            pause();
+            let root = order[count - j - 1];
+            result = local_step(s,tree,mut types,mut keys,mut values,mut writable,root);
+            done = not scalar(result) or peek(tree,root *% 16) == 25u8;
+        }
+    }
+    result
+}

@@ -75,12 +75,28 @@ with tempfile.TemporaryDirectory() as directory:
         "function f(x) { return x++; } f(1);",
         "function f(x) { return x + y; } f(1);",
         "function f(x = 0) { return x; } f(1);",
-        "function f(x) { x = 's'; return x; } f(1);",
         "function *f(x) { return x; } f(1);",
     ]:
         case.write_text(code)
         assert read(case)[0][3] == "unknown", (code, read(case))
+    case.write_text("function f(x) { x = 's'; return x; } f(1);")
+    assert read(case)[0][3] == "string"
 print("Direct call inventory checks passed")
+assert [r[3] for r in read(Path("tests/locals.js"))] == [
+    "number",
+    "number",
+    "string",
+    "undefined",
+    "number",
+    "unknown",
+    "unknown",
+    "unknown",
+    "unknown",
+    "unknown",
+    "unknown",
+    "unknown",
+    "unknown",
+]
 methods = read(Path("tests/receivers.js"))
 assert methods[3][4].endswith("for this.value")
 assert [r[3] for r in methods] == [

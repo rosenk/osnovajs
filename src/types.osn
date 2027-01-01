@@ -11,7 +11,7 @@ fn type_name(t: u8) -> []u8 {
     if t == 4u8 { return "null"; }
     if t == 5u8 { return "undefined"; }
     if t == 6u8 { return "unknown\tparameter types need direct call analysis"; }
-    if t == 7u8 { return "unknown\tcontrol flow or multiple statements"; }
+    if t == 7u8 { return "unknown\tcannot infer control flow"; }
     if t == 8u8 { return "unknown\tbinding type unresolved"; }
     if t == 9u8 { return "unknown\tcallee or receiver type unresolved"; }
     if t == 10u8 { return "unknown\taggregate shape unresolved"; }
@@ -19,6 +19,8 @@ fn type_name(t: u8) -> []u8 {
     if t == 12u8 { return "unknown\toperator or operand type unresolved"; }
     if t == 13u8 { return "unknown\tambiguous binding or incompatible uses"; }
     if t == 14u8 { return "unknown\treceiver field type requires a contract"; }
+    if t == 17u8 { return "unknown\tcannot infer local declaration or assignment"; }
+    if t == 18u8 { return "unknown\tstatement inventory capacity exceeded"; }
     "unknown\tunsupported expression"
 }
 
@@ -109,7 +111,7 @@ where tree.len <= 4194304, i < 262144 {
     let left = operand(tree[prev],types[start - 1]);
     if k == 33u8 or k == 37u8 {
         if b - a >= 5 and equal(s[a..a + 5],"async") { return 11u8; }
-        if b - a >= 9 and equal(s[a..a + 9],"function*") { return 11u8; }
+        if k == 33u8 and wrapped_result(s,tree,at,a,little_u32(tree,prev + 4)) { return 11u8; }
         if tree[prev] != 19u8 or left != 5u8 { return 6u8; }
         if right == 15u8 or right == 16u8 {
             if k != 33u8 or not plain_method(s,tree,at) { return 9u8; }
@@ -140,10 +142,10 @@ where tree.len <= 4194304 {
     let resolve = index_calls(s,tree,mut roles,mut args);
     let mut total = 0;
     let mut known = 0;
-    for block in 0..(tree.len + 4095) / 4096 {
+    for block in 0..(tree.len + 1023) / 1024 {
         pause();
-        for j in 0..256 {
-            let i = block *% 256 +% j;
+        for j in 0..64 {
+            let i = block *% 64 +% j;
             if i < types.len {
                 let at = i * 16;
                 if at <= tree.len and 16 <= tree.len - at {

@@ -32,7 +32,10 @@ where tree.len <= 4194304 {
                 let at = i * 16;
                 if at <= tree.len and 16 <= tree.len - at {
                     let t = classify(s,tree,types,i);
-                    types[i] = t;
+                    if tree[at] == 17u8 and t == 7u8 {
+                        let outcome = local_body(s,tree,mut types,i,0,0u8);
+                        types[i] = outcome;
+                    } else { types[i] = t; }
                     if tree[at] == 12u8 and at >= 16 and i > 0 {
                         let first = little_u32(tree,at + 12);
                         let arg = little_u32(tree,at - 4);
@@ -93,7 +96,7 @@ where tree.len <= 4194304, args.len == 65536 {
 }
 
 // Only ordinary module declarations with one simple parameter qualify.
-// Revisit disjoint bodies, never nested scopes or mutable expressions.
+// Revisit the body with a fresh local scope seeded by the argument.
 fn direct_result(s: []u8, tree: []u8, mut types: []u8, args: []u8, i: u64) -> u8 / {HostIO}
 where tree.len <= 4194304, i < 262144, args.len == 65536 {
     let at = i * 16;
@@ -117,25 +120,5 @@ where tree.len <= 4194304, i < 262144, args.len == 65536 {
     if name.len > 64 or param.len > 64 or not valid or name.len == 0 or param.len == 0 { return 6u8; }
     let arg = args[bucket(name)];
     if not scalar(arg) { return arg; }
-    for block in 0..(i - body + 31) / 32 {
-        pause();
-        for j in 0..32 {
-            let x = body +% (block *% 32 +% j);
-            if x < i and x < types.len and x < 262144 {
-                let pos = x * 16;
-                if pos < tree.len {
-                    let k = tree[pos];
-                    let refname = spelling(s,tree,x);
-                    if k == 2u8 and refname.len <= 64 and equal(param,refname) {
-                        types[x] = arg;
-                    } else if k == 5u8 or k == 6u8 or k == 9u8 or k == 10u8 or k == 11u8 or k == 17u8 or
-                        k == 25u8 or k == 26u8 or k == 28u8 or k == 29u8 or k == 31u8 or k == 32u8 {
-                        let t = classify(s,tree,types,x);
-                        types[x] = t;
-                    } else { valid = false; }
-                }
-            }
-        }
-    }
-    if valid { types[i - 1] } else { 8u8 }
+    local_body(s,tree,mut types,i - 1,f + 1,arg)
 }
