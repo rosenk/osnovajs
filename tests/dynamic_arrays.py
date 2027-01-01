@@ -184,3 +184,70 @@ for count in (32, 33):
     check(f'console.log([{items}].sort((x,y) => (x % n) - (y % n)).join(","));',
           {"7": expected + "\n"}, reject="frontend" if count > 32 else None)
 print("Stable numeric sorts, joins and unsupported comparator checks passed")
+check("""
+function counter(step) {
+  let total = 2;
+  return () => (total += step);
+}
+const left = counter(n);
+const right = counter(3);
+const alias = left;
+left();
+console.log(right());
+console.log(alias());
+console.log(right());
+""", {"5": "5\n12\n8\n", "-2": "5\n-2\n8\n"})
+check("""
+function grow(factor) {
+  let value = 2;
+  return () => (value *= factor);
+}
+const scale = grow(n);
+console.log(scale());
+console.log(scale());
+""", {"3": "6\n18\n"})
+
+check("""
+function ratio(v) {
+  if (v < 0) throw new Error("negative");
+  return 5 / v;
+}
+try { console.log(ratio(n)); } catch (problem) { console.log(problem.message); }
+""", {"-1": "negative\n", "2": "2.5\n", "0": "Infinity\n"})
+for handler in ("console.log(e.name);", "console.log(e.message); console.log(n);"):
+    check("""
+function ratio(v) {
+  if (v < 0) throw new Error("negative");
+  return 5 / v;
+}
+try { console.log(ratio(n)); } catch (e) { """ + handler + " }", reject="frontend")
+check("""
+function grow(step) {
+  let total = 0;
+  return () => (total += step);
+}
+const next = grow(n);
+console.log(n > 0 ? next() : 0);
+""", reject="frontend")
+check("""
+class First { digit() { return 1; } }
+class Second { digit() { return 2; } }
+const list = n > 0 ? [new First(), new Second()] : [new Second(), new First()];
+let result = 0;
+for (const item of list) result = result * 10 + item.digit();
+console.log(result);
+""", {"2": "12\n", "0": "21\n"})
+check("""
+class First { constructor() { console.log(7); } }
+const list = n > 0 ? [new First()] : [new First()];
+for (const item of list) console.log(n);
+""", reject="frontend")
+check("""
+function ratio(v) {
+  if (v < 0) throw new Error("negative");
+  return 5 / v;
+}
+const Error = 0;
+try { console.log(ratio(n)); } catch (e) { console.log(e.message); }
+""", reject="frontend")
+print("Closure state, conditional errors and heterogeneous instance lists passed")

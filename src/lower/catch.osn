@@ -1,0 +1,48 @@
+use fold { closed_callee }
+use lexer { equal }
+use numbers { peek }
+use syntax { same_key, spelling, subtree }
+use std/host { HostIO, pause }
+
+// A single logged call in try, with a catch that only logs the caught
+// message. A finally clause, extra statements or shadowing must not
+// disappear when the handler becomes a conditional output.
+fn message_handler(s: []u8, tree: []u8, call: u64) -> bool {
+    if call >= 4079 or call < 4 { return false; }
+    let log = call + 1;
+    let key = call + 4;
+    let start = subtree(tree,log);
+    if start >= call or subtree(tree,call) != start + 3 or closed_callee(tree,log) != start + 2 or
+        not equal(spelling(s,tree,start),"console") or not equal(spelling(s,tree,start + 1),"log") or
+        peek(tree,log * 16) != 12u8 or peek(tree,(log + 1) * 16) != 32u8 or
+        peek(tree,(log + 2) * 16) != 18u8 or subtree(tree,log + 2) != start or
+        peek(tree,key * 16) != 8u8 or peek(tree,(key + 1) * 16) != 64u8 or
+        equal(spelling(s,tree,key),"console") { return false; }
+    peek(tree,(key + 2) * 16) == 2u8 and equal(spelling(s,tree,key + 2),"console") and
+        equal(spelling(s,tree,key + 3),"log") and peek(tree,(key + 4) * 16) == 21u8 and
+        peek(tree,(key + 5) * 16) == 2u8 and same_key(s,tree,key,key + 5) and
+        equal(spelling(s,tree,key + 6),"message") and peek(tree,(key + 7) * 16) == 21u8 and
+        peek(tree,(key + 8) * 16) == 12u8 and peek(tree,(key + 9) * 16) == 32u8 and
+        peek(tree,(key + 10) * 16) == 18u8 and peek(tree,(key + 11) * 16) == 61u8 and
+        peek(tree,(key + 12) * 16) == 60u8 and subtree(tree,key + 12) == start
+}
+
+// No calls or property reads in the fallthrough expression. Pure
+// binary64 arithmetic can be evaluated before selecting the output.
+fn throws_message(s: []u8, tree: []u8, test: u64, method: u64) -> bool / {HostIO}
+where tree.len <= 65536 {
+    if method >= tree.len / 16 or test >= method or test + 9 >= method or
+        subtree(tree,method - 2) != subtree(tree,test) or peek(tree,(method - 3) * 16) != 25u8 or
+        subtree(tree,method - 3) != test + 6 or peek(tree,(test + 1) * 16) != 2u8 or
+        not equal(spelling(s,tree,test + 1),"Error") or peek(tree,(test + 2) * 16) != 10u8 or
+        peek(tree,(test + 3) * 16) != 15u8 or peek(tree,(test + 4) * 16) != 54u8 or
+        peek(tree,(test + 5) * 16) != 47u8 or subtree(tree,test + 5) != subtree(tree,test) { return false; }
+    // Lexical declarations can shadow the builtin even after the function.
+    for j in 0..tree.len / 16 {
+        pause();
+        let k = peek(tree,j * 16);
+        if k == 8u8 and equal(spelling(s,tree,j),"Error") { return false; }
+        if j > test + 5 and j < method - 3 and k != 2u8 and k != 9u8 and k != 26u8 and k != 29u8 and k != 11u8 { return false; }
+    }
+    true
+}

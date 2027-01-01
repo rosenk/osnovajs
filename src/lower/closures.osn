@@ -1,0 +1,31 @@
+use numbers { byte, peek }
+use syntax { node_start, subtree }
+
+// Return a zero-argument arrow whose only expression updates a local
+// numeric cell. The captured RHS must be a scalar value, not another cell.
+fn update_arrow(tree: []u8, assignment: u64, method: u64) -> bool {
+    if assignment < 3 or assignment >= 4088 or assignment + 8 != method { return false; }
+    let params = assignment - 3;
+    peek(tree,params * 16) == 19u8 and subtree(tree,params) == params and
+        peek(tree,(params + 1) * 16) == 2u8 and subtree(tree,assignment) == params + 1 and
+        peek(tree,(assignment + 1) * 16) == 11u8 and peek(tree,(assignment + 2) * 16) == 32u8 and
+        peek(tree,(assignment + 3) * 16) == 17u8 and peek(tree,(assignment + 4) * 16) == 37u8 and
+        subtree(tree,assignment + 4) == params and node_start(tree,assignment + 4) == node_start(tree,params) and
+        peek(tree,(assignment + 5) * 16) == 25u8 and subtree(tree,assignment + 5) == params
+}
+
+fn invoke_update(mut buf: []u8, at: u64, id: u64, cell: u64, rhs: u64, op: u8,
+    file: u64, row: u64, col: u64) -> u64 {
+    let mut p = io_var(mut buf,at,1,id +% 4096);
+    p = io_var(mut buf,p,22,cell);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_var(mut buf,p,1,id);
+    p = byte(mut buf,p,3);
+    p = byte(mut buf,p,op);
+    p = io_var(mut buf,p,0,id +% 4096);
+    p = io_var(mut buf,p,0,rhs);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_var(mut buf,p,1,id +% 8192);
+    p = io_var(mut buf,p,23,cell);
+    io_var(mut buf,p,0,id)
+}

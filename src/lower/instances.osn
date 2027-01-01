@@ -1,0 +1,19 @@
+use numbers { peek }
+use syntax { subtree }
+use std/host { HostIO, pause }
+
+// Only bare, zero-argument constructions of classes without an
+// explicit constructor can be moved across the conditional.
+fn implicit_instances(tree: []u8, root: u64, methods: []u64) -> bool / {HostIO}
+where methods.len == 4096 {
+    if root >= 4096 or peek(tree,root * 16) != 14u8 { return false; }
+    let first = subtree(tree,root);
+    if first >= root or (root - first) % 2 != 0 { return false; }
+    for j in first..root {
+        pause();
+        if (j -% first) % 2 == 0 {
+            if peek(tree,j * 16) != 2u8 { return false; }
+        } else if peek(tree,j * 16) != 15u8 or subtree(tree,j) != j -% 1 or methods[j] != 0 { return false; }
+    }
+    true
+}

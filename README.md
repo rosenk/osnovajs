@@ -262,6 +262,23 @@ object methods are unsupported. Recursive method expansion, inheritance, and
 dynamic method lookup are unsupported. The 4096-node translation budget
 includes expanded function and method bodies.
 
+A factory can return a zero-argument arrow such as
+`return () => (total += step);`. Each factory call creates a separate
+numeric cell. Aliases of the returned arrow share it. The update may
+use `+=`, `-=`, `*=` or `/=` with a numeric literal or immutable operand.
+Calls must occur on an unconditional path.
+
+For ordinary base classes with only instance methods, `new C()` can
+use the implicit constructor. A conditional can select between two
+nonempty array literals of these instances for a `for...of` loop.
+The condition is evaluated once. Only the chosen loop body runs.
+
+Exception handling is limited to a single logged call inside `try` and
+a `catch` that logs the caught error's `message`. The called function
+must have a conditional `throw new Error("literal")` followed by a pure
+numeric return. The translator emits conditional output. Shadowing
+`Error`, extra handler statements and `finally` are unsupported.
+
 Run `python3 tests/call_size.py` to [measure package growth](docs/reports/call-size.txt)
 for one and 100 calls. The test builds and runs both variants of each
 function. It checks the number of Core declarations and calls and

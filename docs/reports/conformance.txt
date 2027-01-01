@@ -14,17 +14,17 @@ aspect examples passed failed unsupported
 13-ownership 9 9 0 0
 14-budget 2 0 0 2
 15-dynamic 8 5 1 2
-16-input 20 17 0 3
+16-input 20 20 0 0
 17-math 11 11 0 0
 18-vectors 10 10 0 0
 19-text 10 10 0 0
 20-collections 15 6 0 9
 21-simulation 8 8 0 0
 22-patterns 10 2 1 7
-total 204 141 14 49
-runtime 98 69 1 28
+total 204 144 14 46
+runtime 98 72 1 25
 open 0 0 0 0
-decided 204 141 14 49
+decided 204 144 14 46
 failures by first mismatch
 0 wrong output
 9 wrong tool
@@ -35,22 +35,20 @@ unsupported by diagnostic
 5 cannot compile call to `push()`
 4 function call
 3 cannot compile call to `isInteger()`
-2 array literal
 2 binary expression
+2 cannot compile call to `filter()`
 2 cannot compile call to `find()`
 2 cannot compile call to `slice()`
-2 constructor call
 2 for-of statement
-2 try statement
+1 array literal
 1 arrow function
-1 assignment
-1 cannot compile call to `filter()`
 1 cannot compile call to `join()`
 1 cannot compile call to `log()`
 1 cannot compile call to `now()`
 1 cannot compile call to `random()`
 1 cannot compile call to `shift()`
 1 cannot compile call to `sin()`
+1 constructor call
 1 destructuring
 1 expected +, * or )
 1 if statement
@@ -58,23 +56,22 @@ unsupported by diagnostic
 1 record literal
 1 switch statement
 1 template literal
+1 try statement
 1 while statement
 runtime unsupported by diagnostic
 5 indexed read
 3 cannot compile call to `isInteger()`
 3 cannot compile call to `push()`
-2 array literal
+2 cannot compile call to `filter()`
 2 cannot compile call to `find()`
 2 cannot compile call to `slice()`
-2 constructor call
-1 assignment
+1 array literal
 1 binary expression
-1 cannot compile call to `filter()`
 1 cannot compile call to `join()`
+1 constructor call
 1 function call
 1 if statement
 1 logical expression
-1 try statement
 1 while statement
 unsupported 02-scope/closure-counter.mjs — osnovajs unsupported at tests/conformance/02-scope/closure-counter.mjs:7 — arrow function
 unsupported 02-scope/loop-closure.mjs — osnovajs unsupported at tests/conformance/02-scope/loop-closure.mjs:6 — cannot compile call to `push()`
@@ -119,9 +116,6 @@ unsupported 14-budget/work-follows-the-input.mjs — osnovajs unsupported at tes
 failed 15-dynamic/delete-field.mjs — wrong location (expected tests/conformance/15-dynamic/delete-field.mjs:[5]): osnovajs unsupported at tests/conformance/15-dynamic/delete-field.mjs:4 — record literal
 unsupported 15-dynamic/key-from-closed-list.mjs — osnovajs unsupported at tests/conformance/15-dynamic/key-from-closed-list.mjs:7 — for-of statement
 unsupported 15-dynamic/typeof-narrowing.mjs — osnovajs unsupported at tests/conformance/15-dynamic/typeof-narrowing.mjs:8 — function call
-unsupported 16-input/closure.mjs — osnovajs unsupported at tests/conformance/16-input/closure.mjs:9 — assignment
-unsupported 16-input/try-catch.mjs — osnovajs unsupported at tests/conformance/16-input/try-catch.mjs:11 — try statement
-unsupported 16-input/two-classes.mjs — osnovajs unsupported at tests/conformance/16-input/two-classes.mjs:18 — constructor call
 unsupported 20-collections/binary-search.mjs — osnovajs unsupported at tests/conformance/20-collections/binary-search.mjs:14 — binary expression
 unsupported 20-collections/filter-map-reduce.mjs — osnovajs unsupported at tests/conformance/20-collections/filter-map-reduce.mjs:15 — cannot compile call to `filter()`
 unsupported 20-collections/grid.mjs — osnovajs unsupported at tests/conformance/20-collections/grid.mjs:9 — cannot compile call to `isInteger()`
@@ -131,7 +125,7 @@ unsupported 20-collections/ring-buffer.mjs — osnovajs unsupported at tests/con
 unsupported 20-collections/search.mjs — osnovajs unsupported at tests/conformance/20-collections/search.mjs:17 — cannot compile call to `find()`
 unsupported 20-collections/slice-concat-reverse.mjs — osnovajs unsupported at tests/conformance/20-collections/slice-concat-reverse.mjs:12 — cannot compile call to `slice()`
 unsupported 20-collections/sort-records.mjs — osnovajs unsupported at tests/conformance/20-collections/sort-records.mjs:14 — cannot compile call to `slice()`
-unsupported 22-patterns/entities.mjs — osnovajs unsupported at tests/conformance/22-patterns/entities.mjs:18 — array literal
+unsupported 22-patterns/entities.mjs — osnovajs unsupported at tests/conformance/22-patterns/entities.mjs:21 — cannot compile call to `filter()`
 unsupported 22-patterns/event-handlers.mjs — osnovajs unsupported at tests/conformance/22-patterns/event-handlers.mjs:10 — cannot compile call to `push()`
 unsupported 22-patterns/frames-by-timer.mjs — osnovajs unsupported at tests/conformance/22-patterns/frames-by-timer.mjs:8 — indexed read
 unsupported 22-patterns/object-pool.mjs — osnovajs unsupported at tests/conformance/22-patterns/object-pool.mjs:11 — cannot compile call to `push()`

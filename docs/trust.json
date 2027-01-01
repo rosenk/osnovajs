@@ -97,6 +97,9 @@
           "array_length: region here payload: at most 8 bytes (0.0078125 KiB)",
           "array_sum: region here payload: at most 8 bytes (0.0078125 KiB)",
           "checked_load: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "message_handler: region here payload: at most 0 bytes (0 KiB)",
+          "throws_message: region here payload: at most 0 bytes (0 KiB)",
+          "invoke_update: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower::comparison: region here payload: at most 8 bytes (0.0078125 KiB)",
           "truth_text: region here payload: at most 8 bytes (0.0078125 KiB)",
           "truth_start: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -142,9 +145,9 @@
           "lower_increment: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower::lower_member: region here payload: at most 16 bytes (0.015625 KiB)",
           "lower_args: region here payload: at most 160 bytes (0.15625 KiB)",
-          "lower: region here payload: at most 1085560 bytes (1060.1171875 KiB)",
+          "lower: region here payload: at most 1118328 bytes (1092.1171875 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "lower: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "lower: region here payload: at most 32 bytes (0.03125 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 24 bytes (0.0234375 KiB)",
           "lower: region here payload: at most 16 bytes (0.015625 KiB)",
@@ -367,7 +370,7 @@
       {
         "title": "program",
         "lines": [
-          "version 95e1b0fc2103e1c1998c0600aaa6d18f",
+          "version 99c49d22c6575ff41652aac43f694fe4",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -382,7 +385,7 @@
         ]
       }
     ],
-    "version": "95e1b0fc2103e1c1998c0600aaa6d18f",
+    "version": "99c49d22c6575ff41652aac43f694fe4",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 9312,
@@ -764,6 +767,21 @@
         "bytes": 8
       },
       {
+        "function": "message_handler",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "throws_message",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "invoke_update",
+        "region": "here",
+        "bytes": 8
+      },
+      {
         "function": "lower::comparison",
         "region": "here",
         "bytes": 8
@@ -991,7 +1009,7 @@
       {
         "function": "lower",
         "region": "here",
-        "bytes": 1085560
+        "bytes": 1118328
       },
       {
         "function": "lower",
@@ -1001,7 +1019,7 @@
       {
         "function": "lower",
         "region": "here",
-        "bytes": 24
+        "bytes": 32
       },
       {
         "function": "lower",
