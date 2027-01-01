@@ -139,6 +139,14 @@ where src.len <= 4096 {
         let missing = unsupported_node(src,tree);
         let at = node_start(tree,missing);
         let kind = peek(tree,missing *% 16);
+        if kind == 13u8 and tree.len / 16 > 160 and missing >= 4 and missing < 4096 and
+            peek(tree,(missing - 2) * 16) == 21u8 and equal(spelling(src,tree,missing - 4),"process") and
+            equal(spelling(src,tree,missing - 3),"argv") {
+            let excess = node_start(tree,160);
+            if excess < src.len {
+                return reject(file,src,excess,"[unsupported]: runtime input exceeds the limit of 160 syntax nodes");
+            }
+        }
         if kind == 39u8 and missing > 0 and at < src.len {
             let id = subtree(tree,missing);
             if peek(tree,id *% 16) == 3u8 and peek(tree,id *% 16 +% 32) == 41u8 and

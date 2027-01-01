@@ -6,6 +6,10 @@ use std/host { HostIO, pause }
 // JS source ID and the two section lengths. See runtime/pack.rs.
 fn io_var(mut buf: []u8, at: u64, tag: u8, id: u64) -> u64 {
     let p = byte(mut buf,at,tag);
+    io_id(mut buf,p,id)
+}
+
+fn io_id(mut buf: []u8, p: u64, id: u64) -> u64 {
     if p <= buf.len and 4 <= buf.len - p and id <= 4294967295 {
         put_little_u32(mut buf,p,id);
         return p + 4;
@@ -76,7 +80,26 @@ where ids.len == 13, tree.len <= 65536, s.len <= 4096, buf.len == 24576 {
     let mut bindings = [160]0;
     // A nonzero target is the writable declaration or property index plus one.
     let mut targets = [160]0;
+    let mut limits = [160]0;
     let mut spans = [160]0;
+    // Defer the test, increment and update to the loop itself. Reads
+    // still resolve normally, but the body must not run before entry.
+    let mut deferred = [160]false;
+    for j in 0..n - 1 {
+        if peek(tree,j * 16) == 48u8 and j > 0 {
+            let last = j - 1;
+            let block = peek(tree,last * 16) == 18u8;
+            let stmt = if block { last -% 1 } else { last };
+            let step = subtree(tree,last) -% 1;
+            let test = subtree(tree,step) -% 1;
+            if stmt > 0 and stmt < j and step < stmt and test < step {
+                if block { deferred[last] = true; }
+                deferred[stmt - 1] = true;
+                deferred[step] = true;
+                deferred[test] = true;
+            } else { return 0; }
+        }
+    }
     let mut depth = 0;
     let mut p = 0;
     let mut valid = true;
@@ -99,7 +122,9 @@ where ids.len == 13, tree.len <= 65536, s.len <= 4096, buf.len == 24576 {
         let id = base +% i;
         values[i] = id;
         let before = p;
-        if k == 8u8 {
+        if deferred[i] {
+            if k == 30u8 and not (equal(scalar_op(s,node_end(tree,r),b),"++") and f == r) { valid = false; }
+        } else if k == 8u8 {
             if not binding_name(key) or equal(key,"process") or equal(key,"Number") or equal(key,"console") or equal(key,"undefined") { valid = false; }
             for j in 0..i { if peek(tree,j * 16) == 8u8 and same_key(s,tree,i,j) { valid = false; } }
         } else if k == 2u8 {
@@ -112,6 +137,7 @@ where ids.len == 13, tree.len <= 65536, s.len <= 4096, buf.len == 24576 {
                     let bound = bindings[j];
                     if bound > 0 and bound < i and peek(tree,j * 16) == 8u8 and same_key(s,tree,i,j) {
                         targets[i] = targets[j];
+                        limits[i] = limits[bound];
                         types[i] = types[bound]; values[i] = values[bound];
                     }
                 }
@@ -131,6 +157,7 @@ where ids.len == 13, tree.len <= 65536, s.len <= 4096, buf.len == 24576 {
             let v = read_number(key);
             if v != v { valid = false; }
             types[i] = 1u8;
+            if v >= 0.0 and v <= 65535.0 and trunc_number(v) == v { limits[i] = u64(v) +% 1; }
             p = io_var(mut buf,p,1,id);
             p = byte(mut buf,p,0);
             p = byte(mut buf,p,3);
@@ -189,8 +216,7 @@ where ids.len == 13, tree.len <= 65536, s.len <= 4096, buf.len == 24576 {
                     if equal(op,"=") and (types[r] >= 1u8 and types[r] <= 4u8 or types[r] == 7u8) {
                         bindings[slot] = r;
                     } else if types[l] == 1u8 and types[r] == 1u8 {
-                        let code = if equal(op,"+=") { 0u8 } else if equal(op,"-=") { 1u8 }
-                            else if equal(op,"*=") { 2u8 } else if equal(op,"/=") { 3u8 } else { 255u8 };
+                        let code = io_compound(op);
                         if code == 255u8 { valid = false; }
                         types[i] = 1u8;
                         bindings[slot] = i;
@@ -204,6 +230,84 @@ where ids.len == 13, tree.len <= 65536, s.len <= 4096, buf.len == 24576 {
             } else { valid = false; }
         }
         else if k == 32u8 and r < 160 and (types[r] == 20u8 or peek(tree,r * 16) == 27u8) { () }
+        else if k == 29u8 and r < 160 and types[r] == 3u8 and peek(s,a) == '!' {
+            types[i] = 3u8;
+            p = io_var(mut buf,p,1,id);
+            p = byte(mut buf,p,3);
+            p = byte(mut buf,p,14);
+            p = io_var(mut buf,p,0,values[r]);
+            p = byte(mut buf,p,4);
+            p = byte(mut buf,p,0);
+        } else if k == 47u8 and r < 160 and i >= 4 and peek(tree,r * 16) == 32u8 and peek(tree,(i - 2) * 16) == 27u8 {
+            let lhs = subtree(tree,r);
+            let test = lhs -% 1;
+            let rhs = i - 3;
+            if test < lhs and lhs < rhs and subtree(tree,test) == f and types[test] == 3u8 and
+                subtree(tree,rhs) == lhs + 1 and types[lhs] == 1u8 {
+                // Both scalar computations are eager. Never move a throwing
+                // read from the guarded statement ahead of the condition.
+                for j in lhs..r {
+                    if j < 160 and peek(tree,j * 16) == 21u8 and types[j] == 1u8 { valid = false; }
+                }
+                let slot = targets[lhs] -% 1;
+                if slot < lhs {
+                    let updated = bindings[slot];
+                    if updated < i and types[updated] == 1u8 {
+                        types[i] = 1u8;
+                        bindings[slot] = i;
+                        if updated == rhs { limits[i] = io_limit(s,tree,test,lhs,rhs); }
+                        p = io_var(mut buf,p,1,id);
+                        p = byte(mut buf,p,2);
+                        p = io_var(mut buf,p,0,values[test]);
+                        p = io_ref(mut buf,p,values[updated],ids[10],row,col);
+                        p = io_ref(mut buf,p,values[lhs],ids[10],row,col);
+                    } else { valid = false; }
+                } else { valid = false; }
+            } else { valid = false; }
+        } else if k == 48u8 and r < 160 and f < i {
+            // Walk the four children backwards, skipping entire subtrees.
+            let body = if peek(tree,r * 16) == 18u8 { r -% 1 } else { r };
+            let update = body -% 1;
+            let step = subtree(tree,r) -% 1;
+            let test = subtree(tree,step) -% 1;
+            let init = subtree(tree,test) -% 1;
+            let bound = test -% 1;
+            let left = subtree(tree,bound) -% 1;
+            let rhs = update -% 1;
+            let lhs = subtree(tree,rhs) -% 1;
+            let initial = init -% 2;
+            if lhs < rhs and rhs < body and body < i and step < lhs and left < bound and bound < step and
+                f < initial and initial < init and init < left and step > 0 {
+                let slot = targets[lhs] -% 1;
+                let cmp = scalar_op(s,node_end(tree,left),node_start(tree,bound));
+                let op = io_compound(scalar_op(s,node_end(tree,lhs),node_start(tree,rhs)));
+                let first = read_number(spelling(s,tree,initial));
+                if slot < f and targets[f] == f + 1 and subtree(tree,init) == f and
+                    peek(tree,initial * 16) == 9u8 and peek(tree,init * 16) == 23u8 and
+                    peek(tree,test *% 16) == 26u8 and peek(tree,step * 16) == 30u8 and
+                    peek(tree,update *% 16) == 27u8 and peek(tree,body * 16) == 32u8 and
+                    subtree(tree,r) == lhs and subtree(tree,update) == lhs and
+                    targets[left] == f + 1 and targets[step - 1] == f + 1 and targets[rhs] == f + 1 and
+                    targets[bound] != targets[lhs] and types[lhs] == 1u8 and limits[bound] > 0 and
+                    (equal(cmp,"<") or equal(cmp,"<=")) and op < 4u8 and
+                    first >= 0.0 and first <= 65535.0 and first == trunc_number(first) {
+                    let inclusive = equal(cmp,"<=");
+                    let end = if inclusive { limits[bound] } else { limits[bound] -% 1 };
+                    let start = u64(first);
+                    types[i] = 1u8;
+                    bindings[slot] = i;
+                    bindings[f] = 0;
+                    p = io_var(mut buf,p,1,id);
+                    if start < end {
+                        p = io_reduce(mut buf,p,base +% 192 +% f,start,end,values[bound],values[lhs],
+                            if inclusive { 16u8 } else { 15u8 },op,ids[10],row,col);
+                    } else {
+                        p = byte(mut buf,p,0);
+                        p = io_var(mut buf,p,0,values[lhs]);
+                    }
+                } else { valid = false; }
+            } else { valid = false; }
+        }
         else if k == 29u8 and r < 160 and types[r] == 1u8 and peek(s,a) == '-' {
             types[i] = 1u8;
             p = io_var(mut buf,p,1,id);

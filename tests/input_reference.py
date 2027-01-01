@@ -1,4 +1,4 @@
-"""Optional Node comparison of one native program with many input pairs."""
+"""Optional Node comparison of native programs with many input pairs."""
 import json
 from pathlib import Path
 import random
@@ -9,7 +9,7 @@ rng = random.Random(44)
 cases = [[str(rng.randrange(-12345, 1234567) / 100), str(rng.randrange(-23456, 23456))]
          for _ in range(48)]
 cases.extend([["0", "0"], ["3", "-0"], [".1", "-2.00"], ["+000123", "0x40"], ["abc", "3"], ["0o100", "0b11"]])
-source = """
+records = """
 const a = Number(process.argv[2]);
 const b = Number(process.argv[3]);
 console.log((a + b) * 2);
@@ -30,21 +30,30 @@ console.log(item.other);
 console.log(alias.value);
 console.log(a > b ? "left" : "right");
 """
-with tempfile.TemporaryDirectory(dir="target") as tmp:
-    folder = Path(tmp)
-    src, packet, exe = folder / "example.js", folder / "example.osnc", folder / "example"
-    src.write_text(source)
-    subprocess.run(["target/osnovajs", src, packet], check=True, env={"PATH": ""})
-    subprocess.run(["osnova", "build", "--forbid-busy", "-o", exe, packet], check=True)
-    reference = """
-    const pairs = JSON.parse(process.argv[1]);
-    for (const pair of pairs) {
-        process.argv = [process.execPath, "example.js", ...pair];
-    """ + source + "}"
-    expected = subprocess.check_output(["node", "-e", reference, json.dumps(cases)]).splitlines(keepends=True)
-    assert len(expected) == 7 * len(cases)
-    for i, args in enumerate(cases):
-        want = b"".join(expected[7 * i:7 * i + 7])
-        got = subprocess.check_output([exe, *args], timeout=5)
-        assert got == want, (args, got, want)
-print(len(cases), "runtime input pairs agree with Node")
+loops = """
+let count = Number(process.argv[2]);
+if (count > 8) count = 6;
+let product = 2;
+for (let j = 2; j < count; j++) { product *= j; }
+if (product > 30) product -= 2;
+console.log(product);
+"""
+for source, lines in [(records, 7), (loops, 1)]:
+    with tempfile.TemporaryDirectory(dir="target") as tmp:
+        folder = Path(tmp)
+        src, packet, exe = folder / "example.js", folder / "example.osnc", folder / "example"
+        src.write_text(source)
+        subprocess.run(["target/osnovajs", src, packet], check=True, env={"PATH": ""})
+        subprocess.run(["osnova", "build", "--forbid-busy", "-o", exe, packet], check=True)
+        reference = """
+        const pairs = JSON.parse(process.argv[1]);
+        for (const pair of pairs) {
+            process.argv = [process.execPath, "example.js", ...pair];
+        """ + source + "}"
+        expected = subprocess.check_output(["node", "-e", reference, json.dumps(cases)]).splitlines(keepends=True)
+        assert len(expected) == lines * len(cases)
+        for i, args in enumerate(cases):
+            want = b"".join(expected[lines * i:lines * (i + 1)])
+            got = subprocess.check_output([exe, *args], timeout=5)
+            assert got == want, (args, got, want)
+print(len(cases), "runtime input pairs per program agree with Node")

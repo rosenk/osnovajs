@@ -1,0 +1,74 @@
+use std/host { HostIO }
+
+// A branch may replace one numeric binding. Preserve a static upper
+// bound when the other path proves that same value is below a literal.
+// Zero means unknown. A known bound is encoded as the limit plus one.
+fn io_limit(s: []u8, tree: []u8, test: u64, lhs: u64, rhs: u64) -> u64 / {HostIO} {
+    if peek(tree,rhs *% 16) != 9u8 or peek(tree,lhs *% 16) != 2u8 { return 0; }
+    let mut cmp = test;
+    let negated = peek(tree,test *% 16) == 29u8 and peek(s,node_start(tree,test)) == '!';
+    if negated { cmp = test -% 1; }
+    if peek(tree,cmp *% 16) == 11u8 { cmp = cmp -% 1; }
+    let a = cmp -% 2;
+    let b = cmp -% 1;
+    if peek(tree,cmp *% 16) != 26u8 or subtree(tree,cmp) != a or peek(tree,a *% 16) != 2u8 or
+        not same_key(s,tree,a,lhs) or peek(tree,b *% 16) != 9u8 { return 0; }
+    let op = scalar_op(s,node_end(tree,a),node_start(tree,b));
+    // A false > or >= test also admits NaN, which never enters a counting loop.
+    if negated and (equal(op,"<") or equal(op,"<=")) or not negated and (equal(op,">") or equal(op,">=")) {
+        let bound = read_number(spelling(s,tree,b));
+        let other = read_number(spelling(s,tree,rhs));
+        let top = if bound > other { bound } else { other };
+        if top >= 0.0 and top <= 65535.0 and trunc_number(top) == top { return u64(top) +% 1; }
+    }
+    0
+}
+
+fn io_ref(mut buf: []u8, at: u64, id: u64, file: u64, row: u64, col: u64) -> u64 {
+    let p = byte(mut buf,at,0);
+    let q = io_var(mut buf,p,0,id);
+    io_span(mut buf,q,file,row,col)
+}
+
+// Lower a counted reduction to a Core loop carrying its accumulator.
+// The runtime comparison guards each update, including fractional limits.
+fn io_reduce(mut buf: []u8, at: u64, base: u64, start: u64, end: u64, bound: u64, initial: u64,
+    cmp: u8, op: u8, file: u64, row: u64, col: u64) -> u64 {
+    let state = base +% 1;
+    let counter = base +% 3;
+    let test = base +% 4;
+    let mut p = io_var(mut buf,at,38,base);
+    p = integer_atom(mut buf,p,start,64);
+    p = integer_atom(mut buf,p,end,64);
+    p = io_id(mut buf,p,state);
+    p = io_var(mut buf,p,0,initial);
+    p = io_id(mut buf,p,base +% 2);
+    p = fill_bytes(mut buf,p,10,0);
+    p = io_var(mut buf,p,1,counter);
+    p = byte(mut buf,p,5);
+    p = byte(mut buf,p,0);
+    p = byte(mut buf,p,1);
+    p = io_var(mut buf,p,0,base);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_var(mut buf,p,1,test);
+    p = byte(mut buf,p,3);
+    p = byte(mut buf,p,cmp);
+    p = io_var(mut buf,p,0,counter);
+    p = io_var(mut buf,p,0,bound);
+    p = io_span(mut buf,p,file,row,col);
+    p = byte(mut buf,p,2);
+    p = io_var(mut buf,p,0,test);
+    p = byte(mut buf,p,3);
+    p = byte(mut buf,p,op);
+    p = io_var(mut buf,p,0,state);
+    p = io_var(mut buf,p,0,counter);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_ref(mut buf,p,state,file,row,col);
+    for j in 0..3 { p = io_span(mut buf,p,file,row,col); }
+    p
+}
+
+fn io_compound(op: []u8) -> u8 {
+    if equal(op,"+=") { 0u8 } else if equal(op,"-=") { 1u8 }
+    else if equal(op,"*=") { 2u8 } else if equal(op,"/=") { 3u8 } else { 255u8 }
+}

@@ -88,9 +88,11 @@
           "io_call: region here payload: at most 8 bytes (0.0078125 KiB)",
           "io_output: region here payload: at most 8 bytes (0.0078125 KiB)",
           "io_record: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "io_body: region here payload: at most 5320 bytes (5.1953125 KiB)",
+          "io_body: region here payload: at most 6760 bytes (6.6015625 KiB)",
           "io_body: region here payload: at most 16 bytes (0.015625 KiB)",
           "input_package: region here payload: at most 352384 bytes (344.125 KiB)",
+          "io_limit: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "io_reduce: region here payload: at most 8 bytes (0.0078125 KiB)",
           "class_index: region here payload: at most 0 bytes (0 KiB)",
           "constructor_field: region here payload: at most 16 bytes (0.015625 KiB)",
           "constructor_field: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -229,7 +231,7 @@
       {
         "title": "program",
         "lines": [
-          "version 16e1f222e24f27e53074a41c54bfb2e9",
+          "version 75030dd1d758d36a4bac668ca7cdbfb8",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -244,7 +246,7 @@
         ]
       }
     ],
-    "version": "16e1f222e24f27e53074a41c54bfb2e9",
+    "version": "75030dd1d758d36a4bac668ca7cdbfb8",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 7840,
@@ -558,7 +560,7 @@
       {
         "function": "io_body",
         "region": "here",
-        "bytes": 5320
+        "bytes": 6760
       },
       {
         "function": "io_body",
@@ -569,6 +571,16 @@
         "function": "input_package",
         "region": "here",
         "bytes": 352384
+      },
+      {
+        "function": "io_limit",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "io_reduce",
+        "region": "here",
+        "bytes": 8
       },
       {
         "function": "class_index",

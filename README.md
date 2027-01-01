@@ -45,7 +45,15 @@ Straight-line code can reassign initialized `let` bindings and existing
 fields of plain object literals. Aliases share updates. Numeric assignments
 support `+=`, `-=`, `*=` and `/=` as standalone statements.
 
-This subset handles straight-line programs with up to 160 syntax nodes
+An `if` without `else` can guard a single numeric assignment. A counted
+`for` can accumulate the counter using a numeric compound assignment.
+The counter starts at a nonnegative integer literal and advances by
+`i++`. Its `<` or `<=` limit needs a known integer upper bound up to
+65535, from a literal or a preceding check such as
+`if (!(n <= 1000)) n = 1000;`. The generated loop visits the bounded
+range and checks the actual limit before each update.
+
+The runtime input subset handles up to 160 syntax nodes
 and constant argument indices from 2 through 4096. Osnova provides
 the arguments on Linux and Windows. The reader examines the first 4096
 bytes including the executable path and accepts up to 256 bytes per

@@ -9,6 +9,8 @@ wine = "--wine" in sys.argv
 wine_env = {**os.environ, "WINEDEBUG": "-all"}
 
 cases = {
+    "loop-with-clamped-count": [(("100",), "5050"), (("4.9",), "10"), (("-1",), "0"),
+                                (("1001",), "500500"), (("NaN",), "500500"), ((), "500500")],
     "record": [(("2", "5"), "15"), (("-1", "5"), "0"), (("1.5", "-2"), "-5"), ((), "NaN")],
     "add": [(("4", "8"), "12"), (("-1.5", "2e1"), "18.5"), (("", "003"), "3"), (("1",), "NaN"),
             (("0x10", "0b010"), "18"), (("0o17", "0B1"), "16"), (("0xg", "3"), "NaN"),
@@ -68,6 +70,11 @@ with tempfile.TemporaryDirectory(dir="target") as tmp:
         "const p={x:process.argv[2]};p.y=1;console.log(p.x);",
         "const p={x:1,x:process.argv[2]};console.log(p.x);",
         "const p={__proto__:process.argv[2]};console.log(p.__proto__);",
+        "let n=Number(process.argv[2]);let s=0;for(let i=0;i<n;i++)s+=i;console.log(s);",
+        "let n=Number(process.argv[2]);if(n>5)n=5;let s=0;for(let i=0;i<n;i--)s+=i;console.log(s);",
+        "let n=Number(process.argv[2]);if(n>5)n=5;for(let i=0;i<n;i++)n+=i;console.log(n);",
+        "let n=Number(process.argv[2]);if(n>5)n=5;n+=1;let s=0;for(let i=0;i<n;i++)s+=i;console.log(s);",
+        "let n=Number(process.argv[2]);if(n>5)n=process.argv[3].length;console.log(n);",
         "const process=1;console.log(process.argv[2]);",
         "const Number=2;console.log(Number(process.argv[2]));",
         "const a=process.argv[2];console.log(a);unknown();",
@@ -78,4 +85,7 @@ with tempfile.TemporaryDirectory(dir="target") as tmp:
         src.write_text(code)
         status = subprocess.run(["target/osnovajs", src, packet], capture_output=True)
         assert status.returncode and not packet.exists(), code
+    src.write_text("const x=process.argv[2];" + "console.log(x);" * 30)
+    status = subprocess.run(["target/osnovajs", src, packet], capture_output=True)
+    assert status.returncode and b"160 syntax nodes" in status.stderr and not packet.exists(), status
 print("Grouped expressions, argument order and unsupported input cases passed")
