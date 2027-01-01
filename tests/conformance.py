@@ -1,0 +1,96 @@
+"""Measure the JavaScript fixtures without executing the input or invoking Node."""
+from collections import Counter
+import json
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+ROOT = Path("tests/conformance")
+
+
+def invoke(*args):
+    return subprocess.run(args, capture_output=True, timeout=30)
+
+
+def check(path, work, lines, expectation):
+    package, program = work / "case.osnc", work / "case"
+    kind, *reject = expectation.split()
+    for tool, cmd, output in [
+        ("osnovajs", ["target/osnovajs", path, package], package),
+        ("osnova", ["osnova", "build", "-o", program, package] if kind == "run"
+         else ["osnova", "check", package], program),
+    ]:
+        result = invoke(*cmd)
+        if not result.returncode:
+            if output == package and not package.is_file():
+                return "failed", "missing package"
+            continue
+        error = re.sub(r"\x1b\[[0-9;]*m", "", result.stderr.decode(errors="replace"))
+        diag = re.search(r"error\[([^]]+)\][^\n]*\n\s*--> (.+?):(\d+):\d+", error)
+        if result.returncode < 0 or output.exists() or not diag:
+            return "failed", f"{tool} exit {result.returncode} or unexpected artifact/diagnostic"
+        code, source, line = diag.groups()
+        reason = f"{tool} {code} at {source}:{line}"
+        if kind == "reject":
+            owner, expected = reject
+            marked = [i for i, s in enumerate(lines, 1) if s.rstrip().endswith("//!")]
+            if (owner in (tool, "either") and expected in (code, "-")
+                    and Path(source).resolve() == path.resolve() and int(line) in marked):
+                return "passed", ""
+            return "failed", reason
+        if tool == "osnovajs" and code in {"syntax", "unsupported", "infer", "precision", "binding"}:
+            return "unsupported", reason
+        return "failed", reason
+    if kind == "reject":
+        return "failed", "unexpected acceptance"
+    rights = next((s[11:].split() for s in lines if s.startswith("// rights: ")), None)
+    if rights is not None:
+        trust = invoke("osnova", "trust", "--json", package)
+        if trust.returncode:
+            return "failed", "trust rejected"
+        cert = json.loads(trust.stdout)[0]
+        actual = {"output" if op == "write" else op for op in cert["outside"]}
+        if actual != set(rights) or cert["rights"]:
+            return "failed", "unexpected rights"
+    if kind == "run":
+        want = "".join(s[11:] + "\n" for s in lines if s.startswith("// stdout: ")).encode()
+        got = invoke(program)
+        if got.returncode or got.stdout != want:
+            return "failed", f"exit {got.returncode}, expected {want!r}, got {got.stdout[:160]!r}"
+    return "passed", ""
+
+
+def main():
+    total, pending, details = Counter(), Counter(), []
+    print("aspect examples passed failed unsupported")
+    for folder in sorted(p for p in ROOT.iterdir() if p.is_dir()):
+        counts = Counter()
+        for path in sorted(folder.rglob("*.mjs")):
+            lines = path.read_text().splitlines()
+            expect = next((s[11:] for s in lines if s.startswith("// expect: ")), None)
+            if expect is None:
+                continue
+            opened = any(s.startswith("// decision: open") for s in lines)
+            with tempfile.TemporaryDirectory(dir="target") as tmp:
+                try:
+                    status, reason = check(path, Path(tmp), lines, expect)
+                except subprocess.TimeoutExpired:
+                    status, reason = "failed", "timeout"
+            counts[status] += 1
+            if opened:
+                pending[status] += 1
+            if reason:
+                flag = " (open)" if opened else ""
+                details.append(f"{status} {path.relative_to(ROOT)}{flag} — {reason}")
+        if counts:
+            print(folder.name, counts.total(), counts["passed"], counts["failed"], counts["unsupported"])
+            total.update(counts)
+    for name, row in [("total", total), ("open", pending), ("decided", total - pending)]:
+        print(name, row.total(), row["passed"], row["failed"], row["unsupported"])
+    print(*details, sep="\n")
+    return int(not total or total["failed"] > pending["failed"] or total["unsupported"] > pending["unsupported"])
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
