@@ -1,0 +1,268 @@
+use lexer { digit, equal }
+use numbers { peek }
+use syntax { record_field, same_key, spelling, subtree }
+use std/bytes { little_u32 }
+use std/host { HostIO, pause }
+
+// A literal subtree is its own record descriptor. Only ordinary named
+// properties with primitive literals or nested records are admissible.
+fn closed_record(s: []u8, tree: []u8, root: u64) -> bool / {HostIO} {
+    let first = subtree(tree,root);
+    if root >= 262144 or first >= root or root - first >= 256 { return false; }
+    let mut ok = true;
+    for i in first..root + 1 {
+        pause();
+        let k = peek(tree,i *% 16);
+        if k == 14u8 {
+            if not dense_array(tree,i) { ok = false; }
+        } else if k == 38u8 {
+            let key = subtree(tree,i);
+            let name = spelling(s,tree,key);
+            let v = i -% 1;
+            let kind = peek(tree,v *% 16);
+            if key >= i or peek(tree,key *% 16) != 3u8 or subtree(tree,v) != key + 1 or
+                name.len == 0 or name.len > 64 or equal(name,"__proto__") or
+                kind != 5u8 and kind != 6u8 and kind != 9u8 and kind != 10u8 and kind != 14u8 and kind != 16u8 {
+                ok = false;
+            }
+        } else if k == 16u8 {
+            let mut cursor = i;
+            let begin = subtree(tree,i);
+            for j in 0..32 {
+                let current = cursor;
+                if ok and current > begin and current > 0 {
+                    pause();
+                    let p = current - 1;
+                    let key = subtree(tree,p);
+                    if peek(tree,p *% 16) != 38u8 or record_field(s,tree,i,key) != p -% 1 { ok = false; }
+                    cursor = key;
+                }
+            }
+            if cursor != begin { ok = false; }
+        } else if k != 3u8 and k != 5u8 and k != 6u8 and k != 9u8 and k != 10u8 { ok = false; }
+    }
+    ok
+}
+
+// Evaluate only reads and scalar operations. Assignments, calls, computed
+// keys and returning a record would require alias or escape analysis.
+fn record_result(s: []u8, tree: []u8, mut types: []u8, body: u64, id: u64, roots: []u64) -> u8 / {HostIO}
+where tree.len <= 4194304, roots.len <= 16 {
+    if body >= 262144 or body >= types.len or body < 2 { return 6u8; }
+    let stmt = body - 1;
+    let first = subtree(tree,stmt);
+    let k = peek(tree,stmt * 16);
+    let at = body * 16;
+    if at > tree.len or tree.len - at < 16 or first >= stmt or stmt - first > 256 { return 6u8; }
+    if k != 25u8 and not (k == 32u8 and peek(s,little_u32(tree,at + 4)) != '{') { return 26u8; }
+    let mut valid = true;
+    for j in 0..roots.len {
+        pause();
+        let root = roots[j];
+        if peek(types,root) != 31u8 and not scalar(instance_literal(tree,root)) and not closed_record(s,tree,root) { valid = false; }
+    }
+    if not valid { return 27u8; }
+    let mut refs = [256]262144;
+    let mut error = 0u8;
+    for i in first..stmt {
+        pause();
+        let slot = i -% first;
+        if error == 0u8 and i < types.len and i < 262144 and slot < 256 {
+            let kind = peek(tree,i * 16);
+            if kind == 2u8 {
+                let mut selected = 262144;
+                for j in 0..roots.len {
+                    if same_key(s,tree,i,id +% j *% 2) {
+                        selected = if selected == 262144 { roots[j] } else { 262145 };
+                    }
+                }
+                let node = selected;
+                let t = instance_literal(tree,node);
+                if node >= 262144 { error = 8u8; }
+                else if scalar(t) { types[i] = t; }
+                else {
+                    refs[slot] = node;
+                    types[i] = 30u8;
+                }
+            } else if kind == 3u8 { types[i] = 30u8; }
+            else if (kind == 21u8 or kind == 13u8) and slot >= 2 and i >= 2 and
+                subtree(tree,i - 1) == i - 1 and subtree(tree,i - 2) == subtree(tree,i) {
+                let obj = refs[slot - 2];
+                let typed = peek(types,obj) == 31u8;
+                let array = typed or peek(tree,obj *% 16) == 14u8;
+                let key = spelling(s,tree,i - 1);
+                let value = if array and kind == 13u8 and peek(tree,(i - 1) * 16) == 9u8 {
+                    array_slot(s,tree,obj,i - 1)
+                } else if not array and kind == 21u8 { record_field(s,tree,obj,i - 1) }
+                else { 262144 };
+                if array and kind == 21u8 and key.len <= 64 and equal(key,"length") { types[i] = 1u8; }
+                else if typed and kind == 13u8 and peek(tree,(i - 1) * 16) == 9u8 and
+                    array_decimal(s,tree,i - 1) < typed_length(s,tree,obj) { types[i] = 1u8; }
+                else if typed { error = 29u8; }
+                else if kind == 13u8 and not array { error = 26u8; }
+                else if obj >= 262144 or value >= 262144 { error = if array { 29u8 } else { 28u8 }; }
+                else if peek(tree,value * 16) == 16u8 or peek(tree,value * 16) == 14u8 {
+                    refs[slot] = value;
+                    types[i] = 30u8;
+                } else {
+                    let t = classify(s,tree,types,value);
+                    types[i] = t;
+                }
+            } else if kind == 5u8 or kind == 6u8 or kind == 9u8 or kind == 10u8 or kind == 11u8 or kind == 26u8 or kind == 29u8 {
+                let t = classify(s,tree,types,i);
+                if not scalar(t) { error = 12u8; }
+                types[i] = t;
+            } else { error = 26u8; }
+        }
+    }
+    if error != 0u8 { return error; }
+    let result = types[stmt - 1];
+    if scalar(result) { result } else { 26u8 }
+}
+
+// Compare ordered key names, node kinds and relative subtree boundaries.
+// Literal values may differ. Equal spelling alone cannot establish shape.
+fn same_record(s: []u8, tree: []u8, x: u64, y: u64) -> bool / {HostIO} {
+    if not closed_record(s,tree,y) { return false; }
+    let a = subtree(tree,x);
+    let b = subtree(tree,y);
+    if x >= 262144 or y >= 262144 or a >= x or b >= y or x - a != y - b or x - a >= 256 { return false; }
+    let mut ok = true;
+    for j in 0..x - a + 1 {
+        pause();
+        let m = a +% j;
+        let n = b +% j;
+        let k = peek(tree,m *% 16);
+        if k != peek(tree,n *% 16) or subtree(tree,m) -% a != subtree(tree,n) -% b or
+            k == 3u8 and not same_key(s,tree,m,n) { ok = false; }
+    }
+    ok
+}
+
+// A dense primitive array has one leaf per slot. Elisions, spread
+// elements and compound expressions introduce other node kinds.
+fn dense_array(tree: []u8, root: u64) -> bool / {HostIO} {
+    let first = subtree(tree,root);
+    if root >= 262144 or first >= root or root - first > 255 { return false; }
+    let kind = peek(tree,first * 16);
+    if kind != 5u8 and kind != 6u8 and kind != 9u8 and kind != 10u8 { return false; }
+    let mut ok = true;
+    for i in first..root {
+        pause();
+        if peek(tree,i *% 16) != kind { ok = false; }
+    }
+    ok
+}
+
+fn array_slot(s: []u8, tree: []u8, obj: u64, index: u64) -> u64 {
+    let digits = spelling(s,tree,index);
+    if digits.len == 0 or digits.len > 3 or digits.len > 1 and digits[0] == '0' { return 262144; }
+    let n = for j in 0..digits.len with x = 0 {
+        if digit(digits[j]) { x *% 10 +% u64(digits[j]) -% 48 } else { 1000 }
+    };
+    let slot = subtree(tree,obj) +% n;
+    if slot < obj { slot } else { 262144 }
+}
+
+// A function-local const immediately consumed by return f(binding).
+// Require the entire two-statement body so that no intervening code,
+// enclosing scope or exported binding can contribute argument evidence.
+fn forwarded_record(s: []u8, tree: []u8, call: u64) -> bool {
+    if call < 6 or call >= 262142 { return false; }
+    let at = call * 16;
+    if at > tree.len or tree.len - at < 48 { return false; }
+    if tree[at] != 12u8 or tree[at - 16] != 2u8 or tree[at - 32] != 2u8 or
+        tree[at + 16] != 25u8 or tree[at + 32] != 17u8 or subtree(tree,call) != call - 2 or
+        subtree(tree,call + 1) != call - 2 or tree[at - 48] != 23u8 or tree[at - 64] != 24u8 or
+        not (tree[at - 80] == 14u8 or tree[at - 80] == 16u8) { return false; }
+    let id = subtree(tree,call - 3);
+    if id >= call or subtree(tree,call + 2) != id or subtree(tree,call - 4) != id or
+        subtree(tree,call - 5) != id + 1 or peek(tree,id * 16) != 8u8 { return false; }
+    let a = little_u32(tree,at - 44);
+    a <= s.len and 5 <= s.len - a and equal(s[a..a + 5],"const") and same_key(s,tree,id,call - 1)
+}
+
+// A mixed call stores its call node above the scalar and single-record
+// ranges. Only fresh aggregates and scalar literals supply this evidence.
+fn mixed_call(tree: []u8, types: []u8, first: u64, call: u64) -> bool {
+    let mut cursor = call;
+    let mut aggregate = false;
+    let mut valid = true;
+    for j in 0..16 {
+        let i = cursor -% 1;
+        if i > first and i < call {
+            let k = peek(tree,i *% 16);
+            if k == 16u8 or k == 14u8 or k == 15u8 and peek(types,i) == 31u8 { aggregate = true; }
+            else if not scalar(instance_literal(tree,i)) { valid = false; }
+            cursor = subtree(tree,i);
+        }
+    }
+    valid and aggregate and cursor == first +% 1
+}
+
+fn same_arguments(s: []u8, tree: []u8, a: u64, b: u64) -> bool / {HostIO} {
+    if a < 281474976710656 or b < 281474976710656 { return false; }
+    if a < 562949953421312 and b < 562949953421312 {
+        return same_record(s,tree,a - 281474976710656,b - 281474976710656);
+    }
+    if a < 562949953421312 or b < 562949953421312 { return false; }
+    let left = a - 562949953421312;
+    let right = b - 562949953421312;
+    let x = subtree(tree,left);
+    let y = subtree(tree,right);
+    let mut l = left;
+    let mut r = right;
+    let mut ok = true;
+    for j in 0..16 {
+        pause();
+        let m = l -% 1;
+        let n = r -% 1;
+        if m > x and n > y {
+            let k = peek(tree,m *% 16);
+            if k != peek(tree,n *% 16) { ok = false; }
+            else if k == 15u8 {
+                if not same_key(s,tree,subtree(tree,m),subtree(tree,n)) or
+                    typed_length(s,tree,m) != typed_length(s,tree,n) { ok = false; }
+            } else if k == 16u8 or k == 14u8 {
+                if not same_record(s,tree,m,n) { ok = false; }
+            }
+            l = subtree(tree,m);
+            r = subtree(tree,n);
+        }
+    }
+    ok and l == x +% 1 and r == y +% 1
+}
+
+fn record_parameters(s: []u8, tree: []u8, mut types: []u8, body: u64, id: u64, start: u64, arg: u64) -> u8 / {HostIO}
+where tree.len <= 4194304 {
+    if start <= id or start - id > 33 or (start - id) % 2 != 1 { return 6u8; }
+    let count = (start - id) / 2;
+    if count == 0 or count > 16 { return 6u8; }
+    let mut roots = [16]0;
+    let call = arg -% 562949953421312;
+    let first = subtree(tree,call);
+    let mut cursor = call;
+    let mut valid = true;
+    for j in 0..count {
+        pause();
+        let param = id +% j *% 2;
+        if peek(tree,param *% 16) != 8u8 or peek(tree,param *% 16 +% 16) != 22u8 or
+            subtree(tree,param +% 1) != param { valid = false; }
+        if arg < 562949953421312 {
+            if count != 1 { valid = false; }
+            roots[0] = arg -% 281474976710656;
+        } else {
+            let node = cursor -% 1;
+            if node <= first or node >= call { valid = false; }
+            if j < count { roots[count - j - 1] = node; }
+            cursor = subtree(tree,node);
+        }
+    }
+    if not valid or arg >= 562949953421312 and cursor != first +% 1 { return 6u8; }
+    for j in 0..count {
+        let formal = id +% j *% 2 +% 1;
+        let root = roots[j];
+        if formal < types.len and root < types.len and known_kind(types[root]) { types[formal] = types[root]; }
+    }
+    record_result(s,tree,mut types,body,id,roots[0..count])
+}

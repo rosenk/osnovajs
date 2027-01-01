@@ -1,85 +1,16 @@
-use std/bytes { little_u32 }
+use analysis { missing_function, project_types, type_report }
+use diagnostics { CompileError, reject }
+use fold { closed_call, closed_callee, declaration_first, matches, offset, scalar_logs }
+use lexer { equal, lex, outline }
+use lower { emit_record, export_package, lower_package, missing_rule, runtime_route, statement_package, unsupported_node }
+use numbers { peek, raw }
+use osnc { exception_package, package_bytes, text_package }
+use syntax { node_start, nodes, spelling, subtree }
 use std/env { arg }
 use std/fail { Fail, fail }
 use std/fs { read_all, write_all }
 use std/host { DiskError, HostIO, HostWait, pause, print_text, print_error }
 use std/option { Option }
-
-enum CompileError { Rejected }
-
-fn error_number(n: u64) -> unit / {HostIO} {
-    let mut buf = [20]0u8;
-    let start = decimal(mut buf, n);
-    print_error(buf[start..20])
-}
-
-fn reject(file: []u8, src: []u8, at: u64, message: []u8) -> unit / {HostIO, Fail[CompileError]}
-where at <= src.len, src.len <= 2097152 {
-    print_error("error");
-    print_error(message);
-    diagnostic_site(file,src,at);
-    fail(CompileError::Rejected)
-}
-
-fn diagnostic_site(file: []u8, src: []u8, at: u64) -> unit / {HostIO}
-where at <= src.len, src.len <= 2097152 {
-    let mut line = 1;
-    let mut start = 0;
-    for block in 0..(at + 1023) / 1024 {
-        pause();
-        for j in 0..1024 {
-            let i = block *% 1024 +% j;
-            if i < at and src[i] == 10u8 { line = line +% 1; start = i + 1; }
-        }
-    }
-    let base = if start <= at { start } else { at };
-    print_error("\n --> ");
-    print_error(file);
-    print_error(":");
-    error_number(line);
-    print_error(":");
-    error_number(at - base + 1);
-    print_error("\n  | ");
-    let left = if at - base > 80 { at - 80 } else { base };
-    let end = for j in 0..80 with stop = at where stop <= src.len, at <= stop {
-        if stop < src.len and src[stop] != 10u8 and src[stop] != 13u8 { stop + 1 } else { stop }
-    };
-    if left <= at {
-        print_error(src[left..end]);
-        print_error("\n  | ");
-        for j in 0..80 {
-            let i = left + j;
-            if i < at {
-                if src[i] == 9u8 { print_error("\t"); } else { print_error(" "); }
-            }
-        }
-    }
-    print_error("^\n")
-}
-
-fn blank(c: u8) -> bool { c == ' ' or c == '\n' or c == 13u8 or c == 9u8 }
-
-fn digit(c: u8) -> bool { '0' <= c and c <= '9' }
-
-fn decimal_literal(file: []u8, src: []u8, a: u64, b: u64) -> u64 / {HostIO, Fail[CompileError]}
-where a < b, b <= src.len, src.len <= 4096 {
-    if not digit(src[a]) or src[a] == '0' and a + 1 < b {
-        reject(file, src, a, "[unsupported]: expected a decimal integer");
-    }
-    if b - a > 16 { reject(file, src, a, "[precision]: integer exceeds the safe range"); }
-    let mut value = 0;
-    for j in 0..16 {
-        let i = a + j;
-        if i < b {
-            let d = u64(src[i]) -% 48;
-            if d > 9 { reject(file, src, i, "[unsupported]: expected a decimal digit"); }
-            else if value <= 900719925474099 and (value < 900719925474099 or d <= 1) {
-                value = value * 10 + d;
-            } else { reject(file, src, i, "[precision]: integer exceeds the safe range"); }
-        }
-    }
-    value
-}
 
 fn compile(file: []u8, src: []u8, output: []u8) -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]}
 where src.len <= 4096 {

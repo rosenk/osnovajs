@@ -1,0 +1,131 @@
+use lexer { equal }
+use numbers { number_text, peek, raw }
+use syntax { node_end, node_start, same_key, subtree }
+use std/host { HostIO, pause }
+
+fn element_width(name: []u8) -> u8 {
+    if name.len > 64 { return 0u8; }
+    if equal(name,"Uint8Array") { return 8u8; }
+    if equal(name,"Uint16Array") { return 16u8; }
+    if equal(name,"Float32Array") { return 32u8; }
+    0u8
+}
+
+// Keep numeric values as binary64 after applying the storage conversion.
+// Integer typed arrays truncate toward zero and retain the low bits.
+fn stored_number(width: u8, bits: u64) -> u64 {
+    let x = f64::from_bits(bits);
+    if width == 32u8 { return f64(f32(x)).bits(); }
+    let upper = bits >> 52;
+    let exponent = upper & 2047;
+    if exponent < 1023 or exponent >= 1091 { return 0; }
+    let fraction = bits & 4503599627370495;
+    let mantissa = fraction | 4503599627370496;
+    let magnitude = if exponent < 1075 { let shift = 1075 - exponent; mantissa >> shift } else { let shift = exponent - 1075; mantissa << shift };
+    let signed = if x < 0.0 { 0 -% magnitude } else { magnitude };
+    let mask = if width == 8u8 { 255 } else { 65535 };
+    f64(signed & mask).bits()
+}
+
+// Dense slots descend from the origin. A view shifts the origin and
+// keeps its own length. Both source and destination may alias.
+fn typed_copy(mut items: []u64, mut kinds: []u8, width: u8, dst: u64, src: u64, count: u64) -> bool / {HostIO}
+where items.len == 16384, kinds.len == 16384 {
+    if count > 128 or dst >= 16384 or src >= 16384 or count > dst + 1 or count > src + 1 { return false; }
+    let mut ok = true;
+    for step in 0..count {
+        let j = if dst < src { count - 1 - step } else { step };
+        if j <= src and j <= dst {
+            let from = src - j;
+            if kinds[from] != 1u8 { ok = false; }
+            let v = items[from];
+            items[dst - j] = stored_number(width,v);
+            kinds[dst - j] = 1u8;
+        }
+    }
+    ok
+}
+
+fn view_index(x: f64, length: u64) -> u64 {
+    if x != x { return 0; }
+    let index = trunc_number(x);
+    if index >= f64(length) { return length; }
+    if index < 0.0 {
+        if index <= -f64(length) { return 0; }
+        return length -% u64(-index);
+    }
+    u64(index)
+}
+
+fn joined_array(mut dest: []u8, sep: []u8, items: []u64, kinds: []u8, origin: u64, count: u64) -> u64 / {HostIO}
+where items.len == 16384, kinds.len == 16384 {
+    if count > 128 or origin >= 16384 or count > origin + 1 { return dest.len; }
+    let mut pos = 0;
+    for j in 0..count {
+        pause();
+        if j > 0 { pos = raw(mut dest,pos,sep); }
+        let slot = origin - j;
+        if kinds[slot] == 1u8 { pos = number_text(mut dest,pos,f64::from_bits(items[slot]),false); }
+        else if kinds[slot] == 3u8 { pos = raw(mut dest,pos,if items[slot] == 0 { "false" } else { "true" }); }
+        else { pos = dest.len; }
+    }
+    pos
+}
+
+// Only expression arrows with ordinary positional parameters can enter
+// the scalar interpreter. Skip the entire subtree until the call.
+fn callback_arity(s: []u8, tree: []u8, arrow: u64) -> u64 / {HostIO}
+where tree.len <= 65536 {
+    if arrow < 6 or arrow >= 4096 or peek(tree,arrow * 16) != 37u8 or
+        peek(tree,(arrow - 1) * 16) != 17u8 or peek(tree,(arrow - 2) * 16) != 32u8 { return 0; }
+    let first = subtree(tree,arrow);
+    let body = subtree(tree,arrow - 1);
+    if first >= body or body >= arrow or body - first != 3 and body - first != 5 or
+        peek(tree,(body - 1) * 16) != 19u8 or node_start(tree,arrow) != node_start(tree,body - 1) or
+        peek(s,node_start(tree,arrow - 1)) == '{' { return 0; }
+    let mut ok = true;
+    for j in first..body - 1 {
+        let expected = if (j - first) % 2 == 0 { 8u8 } else { 22u8 };
+        if peek(tree,j *% 16) != expected { ok = false; }
+    }
+    for j in body..arrow - 2 {
+        pause();
+        let k = peek(tree,j *% 16);
+        if k != 2u8 and k != 9u8 and k != 11u8 and k != 26u8 and k != 29u8 { ok = false; }
+    }
+    if ok { (body - first) / 2 } else { 0 }
+}
+
+// A difference of the two parameters establishes a numeric order.
+// Other comparisons can depend on the engine's sequence of calls.
+fn numeric_sort(s: []u8, tree: []u8, arrow: u64, mut items: []u64, kinds: []u8, origin: u64, count: u64) -> bool / {HostIO}
+where items.len == 16384, kinds.len == 16384 {
+    if arrow < 10 or arrow >= 4096 or count > 128 or origin >= 16384 or count > origin + 1 { return false; }
+    let first = subtree(tree,arrow);
+    let left = arrow - 5;
+    let right = arrow - 4;
+    if first != arrow - 10 or peek(tree,left * 16) != 2u8 or peek(tree,right * 16) != 2u8 or
+        peek(tree,(arrow - 3) * 16) != 26u8 or not equal(scalar_op(s,node_end(tree,left),node_start(tree,right)),"-") { return false; }
+    let descending = same_key(s,tree,first,right) and same_key(s,tree,first + 2,left);
+    if not descending and not (same_key(s,tree,first,left) and same_key(s,tree,first + 2,right)) { return false; }
+    let mut valid = true;
+    for end in 0..count {
+        pause();
+        if end <= origin {
+            let v = f64::from_bits(items[origin - end]);
+            if kinds[origin - end] != 1u8 or v != v { valid = false; }
+            for step in 0..end {
+                let j = origin - end + step;
+                if j < 16383 {
+                    let a = items[j + 1];
+                    let b = items[j];
+                    let swap = if descending { f64::from_bits(a) < f64::from_bits(b) } else { f64::from_bits(a) > f64::from_bits(b) };
+                    if swap {
+                        items[j] = a; items[j + 1] = b;
+                    }
+                }
+            }
+        }
+    }
+    valid
+}

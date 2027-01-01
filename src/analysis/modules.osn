@@ -1,0 +1,310 @@
+use diagnostics { CompileError, reject }
+use lexer { digit, equal, letter, lex }
+use numbers { peek, raw }
+use syntax { nodes, same_key, spelling, subtree }
+use std/env { arg }
+use std/fail { Fail }
+use std/fs { read_all }
+use std/host { DiskError, HostIO, HostWait, pause }
+use std/option { Option }
+use std/text { copy }
+
+// Exact keys are a path and an exported identifier. A hash collision
+// loses coverage instead of transferring facts across unrelated files.
+// Each slot stores the type, two lengths, a path and the public name.
+fn symbol_slot(file: []u8, label: []u8) -> pos: u64 where file.len <= 255, label.len <= 64, pos <= 2645693 {
+    let h = for j in 0..file.len with x = 0 { x *% 131 +% u64(file[j]) };
+    let key = h *% 131 +% bucket(label);
+    let slot = key % 8192;
+    slot * 323
+}
+
+fn linked_type(table: []u8, file: []u8, label: []u8) -> u8 {
+    if file.len == 0 or file.len > 255 or label.len == 0 or label.len > 64 { return 0u8; }
+    let p = symbol_slot(file,label);
+    if p > table.len or table.len - p < 323 { return 0u8; }
+    if u64(table[p + 1]) != file.len or u64(table[p + 2]) != label.len { return 0u8; }
+    if equal(table[p + 3..p + 3 + file.len],file) and equal(table[p + 259..p + 259 + label.len],label) {
+        return table[p];
+    }
+    0u8
+}
+
+fn publish_symbol(mut table: []u8, file: []u8, label: []u8, t: u8) -> bool {
+    if not known_kind(t) or file.len == 0 or file.len > 255 or label.len == 0 or label.len > 64 { return false; }
+    let p = symbol_slot(file,label);
+    if p > table.len or table.len - p < 323 { return false; }
+    if table[p] != 0u8 { return false; }
+    table[p] = t;
+    table[p + 1] = u8(file.len);
+    table[p + 2] = u8(label.len);
+    copy(mut table[p + 3..p + 3 + file.len],file);
+    copy(mut table[p + 259..p + 259 + label.len],label);
+    true
+}
+
+// Resolve only literal sibling imports. The caller supplies all sources.
+// No import ever causes the compiler to open an additional path.
+fn sibling(table: []u8, file: []u8, spec: []u8, label: []u8) -> u8 {
+    if file.len > 255 or spec.len < 5 or spec.len > 255 { return 0u8; }
+    if spec[1] != '.' or spec[2] != '/' { return 0u8; }
+    let prefix = for i in 0..file.len with n = 0 where n <= file.len {
+        if file[i] == '/' { i + 1 } else { n }
+    };
+    let tail = spec[3..spec.len - 1];
+    let mut name = [256]0u8;
+    if prefix + tail.len > 255 { return 0u8; }
+    copy(mut name[0..prefix],file[0..prefix]);
+    copy(mut name[prefix..prefix + tail.len],tail);
+    linked_type(table,name[0..prefix + tail.len],label)
+}
+
+fn import_constraints(s: []u8, tree: []u8, file: []u8, table: []u8, bound: []u8, mut returns: []u8) -> unit / {HostIO}
+where tree.len <= 4194304 {
+    let mut source = 262144;
+    let mut first = 262144;
+    let n = tree.len / 16;
+    for block in 0..(n + 63) / 64 {
+        pause();
+        for j in 0..64 {
+            let i = n -% 1 -% (block *% 64 +% j);
+            if i >= 2 and i < n and i < 262144 {
+                let k = peek(tree,i * 16);
+                if k == 39u8 {
+                    source = i - 1;
+                    first = subtree(tree,i);
+                } else if k == 41u8 and first <= i and i < source and subtree(tree,i) == i - 2 {
+                    let local = spelling(s,tree,i - 1);
+                    let public_name = spelling(s,tree,i - 2);
+                    if local.len > 0 and local.len <= 64 {
+                        let h = bucket(local);
+                        if h < returns.len and peek(bound,h) == 1u8 {
+                            returns[h] = sibling(table,file,spelling(s,tree,source),public_name);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Only immutable function identities can cross a module boundary.
+// An assignment, update or escape suppresses publication.
+fn export_constraints(s: []u8, tree: []u8, file: []u8, mut table: []u8, results: []u8) -> bool / {HostIO}
+where tree.len <= 4194304 {
+    let mut defs = [65536]0;
+    let mut exports = [65536]0;
+    let mut changed = false;
+    let mut safe = true;
+    let n = tree.len / 16;
+    let mut boundary = n -% 1;
+    for block in 0..(n + 63) / 64 {
+        pause();
+        for j in 0..64 {
+            let i = n -% 1 -% (block *% 64 +% j);
+            if i < n and i < 262144 {
+                let k = peek(tree,i * 16);
+                let mut id = i;
+                if i + 1 == boundary {
+                    boundary = subtree(tree,i);
+                    if k == 40u8 and i > 0 and peek(tree,(i - 1) * 16) == 33u8 { id = i - 1; }
+                    if id < 262144 and peek(tree,id * 16) == 33u8 and peek(tree,boundary *% 16) == 8u8 {
+                        let name = spelling(s,tree,boundary);
+                        if name.len > 0 and name.len <= 64 {
+                            let h = bucket(name);
+                            if defs[h] == 0 { defs[h] = id; }
+                            else { defs[h] = 262144; }
+                            if k == 40u8 { exports[h] = boundary +% 1; }
+                        }
+                    }
+                }
+                if k == 2u8 {
+                    let name = spelling(s,tree,i);
+                    if equal(name,"eval") { safe = false; }
+                    if name.len > 0 and name.len <= 64 {
+                        let h = bucket(name);
+                        if peek(tree,i * 16 + 32) == 42u8 and subtree(tree,i + 2) == i {
+                            exports[h] = i + 2;
+                        } else if peek(tree,i * 16 + 16) != 12u8 or subtree(tree,i + 1) != i {
+                            defs[h] = 262144;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if not safe { return false; }
+    for block in 0..256 {
+        pause();
+        for j in 0..256 {
+            let h = block * 256 + j;
+            if h < 65536 {
+                let f = defs[h];
+                let key = exports[h] -% 1;
+                if f > 0 and f < 262144 and key < 262144 {
+                    let local = subtree(tree,f);
+                    if key == local or key > 0 and same_key(s,tree,key - 1,local) {
+                        if publish_symbol(mut table,file,spelling(s,tree,key),peek(results,f)) { changed = true; }
+                    }
+                }
+            }
+        }
+    }
+    changed
+}
+
+fn visit_module(file: []u8, data: []u8, tree: []u8, mut table: []u8, report: bool, expressions: bool) -> bool / {HostIO}
+where tree.len <= 4194304 {
+    let mut types = [262144]0u8;
+    let mut results = [262144]0u8;
+    pause();
+    let mut nominal = [262144]0;
+    pause();
+    let mut seeds = [262144]0u8;
+    let mut edges = [262144]0;
+    prepare_expressions(data,tree,mut seeds,mut edges);
+    pause();
+    solve_constraints(data,tree,mut types,mut results,file,table,mut nominal,edges,"");
+    pause();
+    let mut parent = [262144]0;
+    expression_parents(tree,mut parent);
+    check_documented_calls(file,data,tree,types,parent,mut seeds,report);
+    let members = member_contracts(file,data,tree,parent,types,results,mut seeds,report);
+    let documented = validate_contracts(file,data,tree,types,mut seeds,report);
+    let nested = nested_parameters(data,tree,parent,edges,types,mut seeds);
+    if documented or members or nested {
+        pause();
+        solve_constraints(data,tree,mut types,mut results,file,table,mut nominal,edges,seeds);
+    }
+    if report {
+        pause();
+        if expressions { expression_report(data,tree,mut types,seeds,edges); }
+        else { report_types(file,data,tree,types,results,table.len > 1,nominal); }
+        return false;
+    }
+    export_constraints(data,tree,file,mut table,results)
+}
+
+fn append_module(mut dest: []u8, at: u64, data: []u8) -> u64 / {HostIO}
+where data.len <= 4194304 {
+    let mut pos = at;
+    for block in 0..(data.len + 4095) / 4096 {
+        pause();
+        let start = block *% 4096;
+        if start < data.len {
+            let end = if data.len - start > 4096 { start + 4096 } else { data.len };
+            if start <= end and end <= data.len and end - start <= 4096 {
+                let base = pos;
+                let size = end - start;
+                if base <= dest.len and size <= dest.len - base {
+                    copy(mut dest[base..base + size],data[start..end]);
+                    pos = base + size;
+                }
+            }
+        }
+    }
+    pos
+}
+
+pub fn project_types(expressions: bool) -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]} {
+    let mut paths = [8192]0u8;
+    let mut sizes = [32]0;
+    let mut starts = [33]0;
+    let mut trees = [33]0;
+    let mut bytes = [4194304]0u8;
+    let mut nodes_buf = [8388608]0u8;
+    pause();
+    let mut input = [2097153]0u8;
+    let mut spans = [2097152]0u8;
+    let mut tree = [4194304]0u8;
+    let mut path = [256]0u8;
+    for i in 0..32 {
+        pause();
+        if arg(i + 2,mut path) is Some(file) {
+            let at = i * 256;
+            if file.len == 0 or file.len > 255 { reject(file,"",0,"[capacity]: invalid module path"); }
+            else {
+                if at <= paths.len and file.len <= paths.len - at { copy(mut paths[at..at + file.len],file); }
+                sizes[i] = file.len;
+                pause();
+                let n = read_all(file,mut input);
+                pause();
+                if n > 2097152 { reject(file,"",0,"[capacity]: sourceBytes capacity exceeded"); }
+                else {
+                    let size = lex(file,input[0..n],mut spans);
+                    let used = nodes(file,input[0..n],spans[0..size],mut tree);
+                    let a = starts[i];
+                    let b = trees[i];
+                    if a > bytes.len or n > bytes.len - a or b > nodes_buf.len or used > nodes_buf.len - b {
+                        reject(file,"",0,"[capacity]: project source or tree capacity exceeded");
+                    }
+                    starts[i + 1] = append_module(mut bytes,a,input[0..n]);
+                    trees[i + 1] = append_module(mut nodes_buf,b,tree[0..used]);
+                }
+            }
+        }
+    }
+    if arg(34,mut path) is Some(extra) { return reject(extra,"",0,"[capacity]: at most 32 modules"); }
+    let mut table = [2646016]0u8;
+    let mut active = true;
+    for round in 0..34 {
+        if active or round == 33 {
+            active = false;
+            for i in 0..32 {
+                pause();
+                let a = starts[i];
+                let b = starts[i + 1];
+                let x = trees[i];
+                let y = trees[i + 1];
+                let pos = i * 256;
+                let len = sizes[i];
+                if len > 0 and len <= 255 and pos <= paths.len and len <= paths.len - pos and
+                    a <= b and b <= bytes.len and x <= y and y <= nodes_buf.len and y - x <= 4194304 {
+                    if visit_module(paths[pos..pos + len],bytes[a..b],nodes_buf[x..y],mut table,round == 33,expressions) { active = true; }
+                }
+            }
+        }
+    }
+}
+
+// A missing name is a link error only when every top-level declaration
+// in the provider has a known export form. Re-exports stay unresolved.
+pub fn missing_function(file: []u8, spec: []u8, key: []u8) -> bool / {HostIO, HostWait, Fail[DiskError | CompileError]} {
+    if spec.len < 7 or spec.len > 64 or file.len > 255 or key.len == 0 or key.len > 64 or
+        spec[1] != '.' or spec[2] != '/' { return false; }
+    let tail = spec[3..spec.len - 1];
+    let plain = for j in 0..tail.len with ok = true {
+        ok and (letter(tail[j]) or digit(tail[j]) or tail[j] == '-' or tail[j] == '.')
+    };
+    if not plain or tail.len < 4 or tail.len > 64 { return false; }
+    if not equal(tail[tail.len - 3..tail.len],".js") and not equal(tail[tail.len - 4..tail.len],".mjs") { return false; }
+    let prefix = for j in 0..file.len with p = 0 where p <= file.len { if file[j] == '/' { j + 1 } else { p } };
+    let mut path = [256]0u8;
+    let a = raw(mut path,0,file[0..prefix]);
+    let b = raw(mut path,a,tail);
+    if b >= 256 { return false; }
+    let sibling_file = path[0..b];
+    let mut data = [4097]0u8;
+    let bytes = read_all(sibling_file,mut data);
+    if bytes > 4096 { return false; }
+    let src = data[0..bytes];
+    let mut tokens = [32768]0u8;
+    let count = lex(sibling_file,src,mut tokens);
+    let mut storage = [65536]0u8;
+    pause();
+    let size = nodes(sibling_file,src,tokens[0..count],mut storage);
+    let tree = storage[0..size];
+    let mut end = size / 16 -% 1;
+    let mut absent = true;
+    for step in 0..64 {
+        pause();
+        if end > 0 and end <= 4096 {
+            let item = end - 1;
+            let name = subtree(tree,item);
+            if item < 1 or peek(tree,item * 16) != 40u8 or peek(tree,item * 16 - 16) != 33u8 or
+                peek(tree,name *% 16) != 8u8 or equal(spelling(src,tree,name),key) { absent = false; }
+            end = name;
+        }
+    }
+    end == 0 and absent
+}

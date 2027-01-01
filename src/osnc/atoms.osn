@@ -1,0 +1,15 @@
+use numbers { byte }
+
+pub fn integer_atom(mut buf: []u8, at: u64, value: u64, bits: u8) -> u64 {
+    let mut p = byte(mut buf,at,1);
+    p = word(mut buf,p,value);
+    p = word(mut buf,p,0);
+    p = byte(mut buf,p,bits);
+    byte(mut buf,p,0)
+}
+
+pub fn unit_expr(mut buf: []u8, at: u64, line: u64, col: u64) -> u64 {
+    let p = byte(mut buf,at,0);
+    let q = byte(mut buf,p,5);
+    location(mut buf,q,line,col)
+}

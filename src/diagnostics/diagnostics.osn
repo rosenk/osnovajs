@@ -1,0 +1,55 @@
+use numbers { decimal }
+use std/fail { Fail, fail }
+use std/host { HostIO, pause, print_error }
+
+pub enum CompileError { Rejected }
+
+fn error_number(n: u64) -> unit / {HostIO} {
+    let mut buf = [20]0u8;
+    let start = decimal(mut buf, n);
+    print_error(buf[start..20])
+}
+
+pub fn reject(file: []u8, src: []u8, at: u64, message: []u8) -> unit / {HostIO, Fail[CompileError]}
+where at <= src.len, src.len <= 2097152 {
+    print_error("error");
+    print_error(message);
+    diagnostic_site(file,src,at);
+    fail(CompileError::Rejected)
+}
+
+pub fn diagnostic_site(file: []u8, src: []u8, at: u64) -> unit / {HostIO}
+where at <= src.len, src.len <= 2097152 {
+    let mut line = 1;
+    let mut start = 0;
+    for block in 0..(at + 1023) / 1024 {
+        pause();
+        for j in 0..1024 {
+            let i = block *% 1024 +% j;
+            if i < at and src[i] == 10u8 { line = line +% 1; start = i + 1; }
+        }
+    }
+    let base = if start <= at { start } else { at };
+    print_error("\n --> ");
+    print_error(file);
+    print_error(":");
+    error_number(line);
+    print_error(":");
+    error_number(at - base + 1);
+    print_error("\n  | ");
+    let left = if at - base > 80 { at - 80 } else { base };
+    let end = for j in 0..80 with stop = at where stop <= src.len, at <= stop {
+        if stop < src.len and src[stop] != 10u8 and src[stop] != 13u8 { stop + 1 } else { stop }
+    };
+    if left <= at {
+        print_error(src[left..end]);
+        print_error("\n  | ");
+        for j in 0..80 {
+            let i = left + j;
+            if i < at {
+                if src[i] == 9u8 { print_error("\t"); } else { print_error(" "); }
+            }
+        }
+    }
+    print_error("^\n")
+}

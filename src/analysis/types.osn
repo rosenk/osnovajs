@@ -1,0 +1,286 @@
+use lexer { blank, equal, letter }
+use numbers { decimal, peek }
+use syntax { node_start, spelling, subtree }
+use std/bytes { little_u32 }
+use std/host { HostIO, pause, print_text }
+
+// Inventory only. These tags never authorize lowering or constant evaluation.
+// Values 1..5 are scalar results. Other tags explain an analysis gap.
+fn type_name(t: u8) -> []u8 {
+    if t == 1u8 { return "number"; }
+    if t == 2u8 { return "string"; }
+    if t == 3u8 { return "boolean"; }
+    if t == 4u8 { return "null"; }
+    if t == 5u8 { return "undefined"; }
+    if t == 25u8 { return "function"; }
+    if t == 23u8 { return "array"; }
+    if t == 24u8 { return "record"; }
+    if t == 6u8 { return "unknown\tparameter types need direct call analysis"; }
+    if t == 7u8 { return "unknown\tcannot infer control flow"; }
+    if t == 8u8 { return "unknown\tbinding type unresolved"; }
+    if t == 9u8 { return "unknown\tcallee or receiver type unresolved"; }
+    if t == 10u8 { return "unknown\taggregate shape unresolved"; }
+    if t == 11u8 { return "unknown\tasync or generator result"; }
+    if t == 12u8 { return "unknown\toperator or operand type unresolved"; }
+    if t == 13u8 { return "unknown\tambiguous binding or incompatible uses"; }
+    if t == 14u8 { return "unknown\treceiver field type requires a contract"; }
+    if t == 17u8 { return "unknown\tcannot infer local declaration or assignment"; }
+    if t == 18u8 { return "unknown\tstatement inventory capacity exceeded"; }
+    if t == 19u8 { return "unknown\tcannot infer a single type across control-flow paths"; }
+    if t == 26u8 { return "unknown\tcannot infer record with mutation, escape or unsupported access"; }
+    if t == 27u8 { return "unknown\tcannot infer closed record literal"; }
+    if t == 28u8 { return "unknown\tcannot infer missing record field"; }
+    if t == 29u8 { return "unknown\tcannot infer array access within known length"; }
+    "unknown\tunsupported expression"
+}
+
+fn report_number(n: u64) -> unit / {HostIO} {
+    let mut digits = [20]0u8;
+    let first = decimal(mut digits, n);
+    print_text(digits[first..20])
+}
+
+fn known_kind(t: u8) -> bool { scalar(t) or t == 23u8 or t == 24u8 }
+
+fn scalar(t: u8) -> bool { 0u8 < t and t <= 5u8 }
+
+// On normal completion comparisons yield booleans. A string operand
+// forces concatenation even when the other operand requires coercion.
+// These facts say nothing about effects, exceptions or call safety.
+pub fn binary_type(src: []u8, lhs: u8, rhs: u8) -> u8 {
+    if lhs == 14u8 and rhs == 1u8 or lhs == 1u8 and rhs == 14u8 { return field_operation(src); }
+    if lhs == 19u8 or rhs == 19u8 { return 19u8; }
+    if src.len > 64 { return 12u8; }
+    let first = for i in 0..src.len with p = 0 { if i == p and blank(src[i]) { i + 1 } else { p } };
+    if first < src.len {
+        let c = src[first];
+        let d = peek(src, first + 1);
+        if c == '/' and (d == '/' or d == '*') { return 12u8; }
+        if c == '=' or c == '!' or c == '<' and d != '<' or c == '>' and d != '>' { return 3u8; }
+        if c == '+' and (lhs == 2u8 or rhs == 2u8) { return 2u8; }
+        // Numeric operators other than addition cannot produce a
+        // BigInt when one input is a Number. The other input remains
+        // unresolved and cannot contribute to full coverage.
+        if lhs == 1u8 and (rhs == 8u8 or rhs == 9u8 or rhs == 12u8) or
+            rhs == 1u8 and (lhs == 8u8 or lhs == 9u8 or lhs == 12u8) {
+            if field_operation(src) == 16u8 { return 1u8; }
+        }
+        if lhs >= 14u8 or rhs >= 14u8 { return 12u8; }
+        if not scalar(lhs) { return lhs; }
+        if not scalar(rhs) { return rhs; }
+        if lhs == 1u8 and rhs == 1u8 and not letter(c) { return 1u8; }
+    }
+    12u8
+}
+
+fn unary_type(t: []u8, arg: u8) -> u8 {
+    if arg == 19u8 { return arg; }
+    if t.len >= 6 and equal(t[0..6],"typeof") { return 2u8; }
+    if t.len >= 4 and equal(t[0..4],"void") { return 5u8; }
+    if t.len > 0 {
+        let c = t[0];
+        if c == '!' { return 3u8; }
+        if arg >= 14u8 { return 12u8; }
+        if not scalar(arg) { return arg; }
+        if arg == 1u8 and (c == '-' or c == '+' or c == '~') { return 1u8; }
+    }
+    12u8
+}
+
+// A function record describes its return value. The function itself
+// is an object when used in another expression.
+fn operand(kind: u8, tag: u8) -> u8 {
+    if kind == 33u8 or kind == 37u8 { 10u8 } else { tag }
+}
+
+// Read direct children backwards using the first-descendant indices.
+// Only already computed entries of the postorder table are consulted.
+fn classify(s: []u8, tree: []u8, types: []u8, i: u64) -> u8
+where tree.len <= 4194304, i < 262144 {
+    let at = i * 16;
+    if at > tree.len or tree.len - at < 16 { return 0u8; }
+    let k = tree[at];
+    if k == 9u8 { return 1u8; }
+    if k == 80u8 { return 12u8; }
+    if k == 10u8 { return 2u8; }
+    if k == 5u8 { return 3u8; }
+    if k == 6u8 { return 4u8; }
+    if k == 2u8 { return 8u8; }
+    if k == 21u8 and at >= 32 and tree[at - 16] == 3u8 and tree[at - 32] == 4u8 and
+        little_u32(tree,at + 12) == i -% 2 { return 14u8; }
+    if k == 4u8 or k == 12u8 or k == 13u8 or k == 21u8 { return 9u8; }
+    if k == 14u8 { return 23u8; }
+    if k == 16u8 { return 24u8; }
+    if k == 15u8 { return 10u8; }
+    if k == 57u8 { return 2u8; }
+    let a = little_u32(tree,at + 4);
+    let b = little_u32(tree,at + 8);
+    let first = little_u32(tree,at + 12);
+    if not (a <= b and b <= s.len) { return 0u8; }
+    if first == i {
+        if k == 25u8 or k == 17u8 or k == 19u8 { return 5u8; }
+        return 0u8;
+    }
+    if first >= i or i > types.len or at < 16 { return 0u8; }
+    let right = operand(tree[at - 16],types[i - 1]);
+    if k == 30u8 and right == 1u8 { return 1u8; }
+    let start = little_u32(tree,at - 4);
+    // A tagged template can be represented as sibling tag and template
+    // nodes. Only forward an expression that covers the entire wrapper.
+    if (k == 11u8 or k == 25u8 or k == 32u8) and start != first { return 9u8; }
+    if k == 11u8 or k == 25u8 or k == 32u8 or k == 55u8 { return right; }
+    if k == 17u8 {
+        if start != first { return 7u8; }
+        if tree[at - 16] == 25u8 { return right; }
+        if tree[at - 16] == 32u8 and scalar(right) { return if peek(s,a) == '{' { 5u8 } else { right }; }
+        return 7u8;
+    }
+    if k == 29u8 { return unary_type(s[a..b],right); }
+    if start <= first or start >= i { return 0u8; }
+    let prev = (start - 1) * 16;
+    if prev > tree.len or 16 > tree.len - prev { return 0u8; }
+    let left = operand(tree[prev],types[start - 1]);
+    if k == 33u8 or k == 37u8 {
+        if b - a >= 5 and equal(s[a..a + 5],"async") { return 11u8; }
+        if k == 33u8 and wrapped_result(s,tree,at,a,little_u32(tree,prev + 4)) { return 11u8; }
+        if tree[prev] != 19u8 or left != 5u8 { return 6u8; }
+        if right == 15u8 or right == 16u8 {
+            if k != 33u8 or not plain_method(s,tree,at) { return 9u8; }
+            return if right == 15u8 { 3u8 } else { 1u8 };
+        }
+        return right;
+    }
+    if k == 26u8 {
+        let x = little_u32(tree,prev + 8);
+        let y = little_u32(tree,at - 12);
+        if x <= y and y <= s.len { return binary_type(s[x..y],left,right); }
+    }
+    if (k == 28u8 or k == 31u8) and left == right and known_kind(left) { return left; }
+    if (k == 28u8 or k == 31u8) and (left == 19u8 or right == 19u8) { return 19u8; }
+    if (k == 28u8 or k == 31u8) and (left >= 14u8 or right >= 14u8) { return 12u8; }
+    if (k == 28u8 or k == 31u8) and scalar(left) and scalar(right) and left != right { return 19u8; }
+    if k == 28u8 and left == right { return left; }
+    0u8
+}
+
+pub fn type_report(file: []u8, s: []u8, tree: []u8) -> unit / {HostIO}
+where tree.len <= 4194304 {
+    let mut empty = [1]0u8;
+    let unused = visit_module(file,s,tree,mut empty,true,false);
+}
+
+fn report_types(file: []u8, s: []u8, tree: []u8, types: []u8, results: []u8, project: bool, nominal: []u64) -> unit / {HostIO}
+where tree.len <= 4194304, results.len == 262144 {
+    let mut total = 0;
+    let mut full = 0;
+    let mut partial = 0;
+    let mut unresolved_end = 0;
+    for block in 0..(tree.len + 1023) / 1024 {
+        pause();
+        for j in 0..64 {
+            let i = block *% 64 +% j;
+            if i < types.len {
+                let at = i * 16;
+                if at <= tree.len and 16 <= tree.len - at {
+                    let k = tree[at];
+                    if i < 262144 and (tree[at] == 33u8 or tree[at] == 37u8) {
+                        let t = if scalar(types[i]) { types[i] } else { results[i] };
+                        total = total +% 1;
+
+                        print_text(file);
+                        print_text("\t");
+                        report_number(little_u32(tree,at + 4));
+                        print_text("\t");
+                        report_number(little_u32(tree,at + 8));
+                        print_text("\t");
+                        print_text(type_name(t));
+                        if known_kind(t) {
+                            if scalar(types[i]) and i > 0 and at >= 16 and tree[at - 16] == 17u8 and
+                                unresolved_end <= subtree(tree,i - 1) {
+                                full = full +% 1;
+                                print_text("\tfully-typed");
+                            } else {
+                                partial = partial +% 1;
+                                print_text("\tresult-only");
+                            }
+                        }
+                        if t == 14u8 and at >= 80 and tree[at - 16] == 17u8 and tree[at - 32] == 25u8 and
+                            tree[at - 48] == 21u8 and tree[at - 64] == 3u8 and tree[at - 80] == 4u8 {
+                            let field = spelling(s,tree,i -% 4);
+                            if field.len > 0 and field.len <= 64 {
+                                print_text(" for this.");
+                                print_text(field);
+                            }
+                        }
+                        if project and i > 0 { report_parameters(s,tree,types,i - 1,nominal); }
+                        print_text("\n");
+                        unresolved_end = i +% 1;
+                    } else if k != 17u8 and k != 23u8 and k != 24u8 and k != 25u8 and
+                        k != 32u8 and k != 27u8 and types[i] != 30u8 and not scalar(types[i]) {
+                        unresolved_end = i +% 1;
+                    }
+                }
+            }
+        }
+    }
+    print_text("fully-typed\t");
+    report_number(full);
+    print_text("\tresult-only\t");
+    report_number(partial);
+    print_text("\ttotal\t");
+    report_number(total);
+    print_text("\n");
+}
+
+// Emit only proven positions. Source byte offsets keep destructuring,
+// defaults and unobserved parameters from shifting the remaining entries.
+fn report_parameters(s: []u8, tree: []u8, types: []u8, body: u64, nominal: []u64) -> unit / {HostIO} {
+    let params = subtree(tree,body) -% 1;
+    if params >= 262144 or peek(tree,params * 16) != 19u8 { return (); }
+    let first = subtree(tree,params);
+    if first >= params or params - first > 32 { return (); }
+    pause();
+    for j in first..params {
+        if j < nominal.len and nominal[j] != 0 and j > 0 {
+            print_text("\t");
+            report_number(node_start(tree,j - 1));
+            print_text("=class:");
+            print_text(spelling(s,tree,nominal[j] -% 1));
+        } else if j < types.len and peek(tree,j * 16) == 22u8 and known_kind(types[j]) and
+            peek(tree,subtree(tree,j) *% 16) == 8u8 {
+            print_text("\t");
+            report_number(node_start(tree,subtree(tree,j)));
+            print_text("=");
+            print_text(type_name(types[j]));
+        }
+    }
+}
+
+// A byte per postorder node in --nodes order. Internal bookkeeping
+// (including a consumed reference) is never an expression type.
+fn expression_report(s: []u8, tree: []u8, mut types: []u8, seeds: []u8, edges: []u64) -> unit / {HostIO}
+where tree.len <= 4194304, edges.len == 262144 {
+    let n = tree.len / 16;
+    for block in 0..(n + 255) / 256 {
+        pause();
+        for j in 0..256 {
+            let i = block *% 256 +% j;
+            if i < n and i < types.len and i < 262144 {
+                let k = peek(tree,i * 16);
+                let t = types[i];
+                let expression = k == 2u8 or k >= 4u8 and k <= 6u8 or k >= 9u8 and k <= 16u8 or
+                    k == 21u8 or k >= 26u8 and k <= 31u8 or k == 55u8 or k == 57u8;
+                let seed = peek(seeds,i);
+                if seed == 255u8 { types[i] = 0u8; }
+                else if seed != 0u8 and k != 22u8 and k != 33u8 { types[i] = seed; }
+                else if k == 33u8 or k == 37u8 { types[i] = 25u8; }
+                else if k == 8u8 and peek(tree,i * 16 + 16) == 22u8 and known_kind(peek(types,i + 1)) {
+                    types[i] = peek(types,i + 1);
+                } else if not expression or not known_kind(t) { types[i] = 0u8; }
+            }
+        }
+    }
+    pause();
+    propagate_expressions(s,tree,mut types,edges);
+    if n <= types.len { print_text(types[0..n]); }
+}

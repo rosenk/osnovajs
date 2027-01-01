@@ -1,0 +1,92 @@
+use diagnostics { CompileError, reject }
+use lexer { equal }
+use std/fail { Fail }
+use std/host { HostIO, pause }
+
+// Safe integers end at 2^53 - 1. During folding, a larger value names
+// the opening brace token of a validated record. It never enters Core.
+fn field_token(src: []u8, tokens: []u8, fields: []u64, owner: u64, name: []u8) -> u64 / {HostIO}
+where fields.len <= 256, name.len <= 64 {
+    let mut found = 4096;
+    for j in 0..fields.len {
+        pause();
+        let entry = fields[j];
+        if entry / 4096 == owner and matches(src,tokens,entry % 4096,name) {
+            found = entry % 4096;
+        }
+    }
+    found
+}
+
+// Each entry packs the parent brace index and the key token. Validate
+// every leaf in source order before looking up any return operand.
+pub fn record_argument(file: []u8, src: []u8, tokens: []u8, begin: u64, end: u64, mut fields: []u64, used: u64, allow_bool: bool)
+    -> size: u64 / {HostIO, Fail[CompileError]}
+where src.len <= 4096, begin < end, end <= 4096, fields.len == 256, used <= 256, size <= 256 {
+    let mut stack = [32]0;
+    let mut depth = 0;
+    let mut count = used;
+    // 0 value, 1 key, 2 colon, 3 comma or closing brace, 4 finished.
+    let mut state = 0;
+    for i in begin..end {
+        pause();
+        let a = offset(tokens,i);
+        let b = token_end(tokens,i);
+        let d = depth;
+        let n = count;
+        if a < b and b <= src.len and b - a <= 64 {
+            let t = src[a..b];
+            if state == 0 and equal(t,"{") {
+                if d < 32 {
+                    stack[d] = i;
+                    depth = d + 1;
+                    state = 1;
+                } else { reject(file,src,a,"[capacity]: record nesting exceeds 32 levels"); }
+            } else if state == 1 and d > 0 and d <= 32 {
+                if not binding_name(t) or equal(t,"__proto__") {
+                    reject(file,src,a,"[binding]: expected a plain record field name");
+                }
+                let parent = stack[d - 1];
+                if n < 256 {
+                    if field_token(src,tokens,fields[0..n],parent,t) != 4096 {
+                        reject(file,src,a,"[binding]: duplicate record field");
+                    }
+                    fields[n] = parent *% 4096 +% i;
+                    count = n + 1;
+                } else { reject(file,src,a,"[capacity]: more than 256 record fields"); }
+                state = 2;
+            } else if state == 2 and equal(t,":") { state = 0; }
+            else if state == 0 and d > 0 {
+                if not (allow_bool and (equal(t,"true") or equal(t,"false"))) {
+                    let value = decimal_literal(file,src,a,b);
+                }
+                state = 3;
+            } else if state == 3 and equal(t,",") { state = 1; }
+            else if state == 3 and equal(t,"}") and d > 0 {
+                depth = d - 1;
+                if d == 1 { state = 4; }
+            } else { reject(file,src,a,"[unsupported]: expected a closed numeric record"); }
+        } else { reject(file,src,if a <= src.len { a } else { src.len },"[unsupported]: invalid record token"); }
+    }
+    if state != 4 or depth != 0 { reject(file,src,src.len,"[unsupported]: incomplete record argument"); }
+    if count <= 256 { count } else { 0 }
+}
+
+fn read_constant_field(file: []u8, src: []u8, tokens: []u8, fields: []u64, record: u64, key: u64)
+    -> u64 / {HostIO, Fail[CompileError]}
+where src.len <= 4096, fields.len <= 256 {
+    let a = offset(tokens,key);
+    let b = token_end(tokens,key);
+    if a < b and b <= src.len and b - a <= 64 and record >= 9007199254740992 {
+        let id = field_token(src,tokens,fields,record - 9007199254740992,src[a..b]);
+        if id < 4096 {
+            let v = id + 2;
+            if matches(src,tokens,v,"{") { return 9007199254740992 + v; }
+            let x = offset(tokens,v);
+            let y = token_end(tokens,v);
+            if x < y and y <= src.len { return decimal_literal(file,src,x,y); }
+        }
+    }
+    reject(file,src,if a <= src.len { a } else { src.len },"[binding]: cannot infer a constant value for this field");
+    0
+}

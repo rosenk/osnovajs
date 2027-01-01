@@ -1,0 +1,3 @@
+pub fn blank(c: u8) -> bool { c == ' ' or c == '\n' or c == 13u8 or c == 9u8 }
+
+pub fn digit(c: u8) -> bool { '0' <= c and c <= '9' }

@@ -1,0 +1,174 @@
+use analysis { contract, field_gap }
+use fold { binding_name }
+use lexer { equal }
+use numbers { byte, peek, raw, read_number }
+use osnc { binding, fill_bytes, location, name, word }
+use syntax { node_end, node_start, same_key, spelling, subtree }
+use std/host { HostIO, pause }
+
+// Each postorder node has a Core expression and an exit kind. Joining
+// two assignments is safe only when both define the same local. A return
+// cannot join an assignment, even if the types of their values agree.
+fn export_type(mut buf: []u8, at: u64, kind: u8) -> u64 {
+    if kind == 3u8 { return byte(mut buf,at,1); }
+    let p = byte(mut buf,at,3);
+    byte(mut buf,p,1)
+}
+
+pub fn export_package(mut buf: []u8, file: []u8, s: []u8, tree: []u8) -> u64 / {HostIO}
+where s.len <= 4096, tree.len <= 65536 {
+    let n = tree.len / 16;
+    if n < 8 or n > 4096 { return 0; }
+    let decl = n - 2;
+    let body = n - 4;
+    let params = subtree(tree,body) -% 1;
+    if params == 0 or params >= body { return 0; }
+    if peek(tree,decl * 16) != 40u8 or subtree(tree,decl) != 0 or peek(tree,(body + 1) * 16) != 33u8 or
+        peek(tree,body * 16) != 17u8 or peek(tree,params * 16) != 19u8 or subtree(tree,params) != 1 or
+        peek(tree,0) != 8u8 or params > 33 or params % 2 == 0 { return 0; }
+    let start = node_start(tree,body + 1);
+    if start > s.len or s.len - start < 8 or not equal(s[start..start + 8],"function") { return 0; }
+    let label = spelling(s,tree,0);
+    if not binding_name(label) or not field_gap(s,start + 8,node_start(tree,0),false) { return 0; }
+    let arity = params / 2;
+    let mut p = raw(mut buf,0,"OSNC\x01\0\0\0DATA");
+    p = fill_bytes(mut buf,p,24,0);
+    p = word(mut buf,p,1);
+    p = word(mut buf,p,0);
+    p = name(mut buf,p,label);
+    pause();
+    p = word(mut buf,p,0);
+    p = word(mut buf,p,arity);
+    let mut types = [4096]0u8;
+    let mut valid = true;
+    for j in 0..arity {
+        pause();
+        let id = j * 2 + 1;
+        let key = spelling(s,tree,id);
+        let kind = contract(s,node_start(tree,decl),"@param {",key,false);
+        if peek(tree,id * 16) != 8u8 or peek(tree,(id + 1) * 16) != 22u8 or
+            not binding_name(key) or kind != 1u8 and kind != 3u8 { valid = false; }
+        for earlier in 0..j {
+            if same_key(s,tree,id,earlier * 2 + 1) { valid = false; }
+        }
+        types[id] = kind;
+        p = byte(mut buf,p,u8(j));
+        p = fill_bytes(mut buf,p,3,0);
+        p = export_type(mut buf,p,kind);
+    }
+    let mut code = [32768]0u8;
+    let mut offsets = [4096]0;
+    let mut ends = [4096]0;
+    let mut exits = [4096]0u8;
+    let mut used = 0;
+    let mut local = 0;
+    let answer = body - 1;
+    // Source order differs from postorder. Cache positions once.
+    let mut lines = [4096]0;
+    let mut bases = [4096]0;
+    let mut line = 1;
+    let mut base = 0;
+    for index in 0..s.len {
+        lines[index] = line;
+        bases[index] = base;
+        if s[index] == 10u8 { line = line +% 1; base = index + 1; }
+    }
+    for i in params + 1..body {
+        pause();
+        let k = peek(tree,i * 16);
+        let f = subtree(tree,i);
+        let r = i - 1;
+        let a = node_start(tree,i);
+        let row = if a < 4096 { lines[a] } else { 1 };
+        let col = if a < 4096 { a -% bases[a] +% 1 } else { 1 };
+        offsets[i] = used;
+        if k == 8u8 and i == params + 1 and binding_name(spelling(s,tree,i)) {
+            local = i;
+            for j in 0..arity {
+                if same_key(s,tree,i,j * 2 + 1) { valid = false; }
+            }
+        } else if k == 24u8 and r == local and f == local { () }
+        else if k == 23u8 and i == local +% 2 and f == local and peek(s,a) == 'l' { () }
+        else if k == 2u8 and local != 0 and same_key(s,tree,local,i) { exits[i] = 3u8; }
+        else if k == 2u8 or k == 5u8 or k == 9u8 {
+            used = byte(mut code,used,0);
+            if k == 2u8 {
+                for j in 0..arity {
+                    let id = j * 2 + 1;
+                    if same_key(s,tree,id,i) {
+                        types[i] = types[id];
+                        used = binding(mut code,used,0,u8(j));
+                    }
+                }
+            } else if k == 5u8 {
+                types[i] = 3u8;
+                used = byte(mut code,used,4);
+                used = byte(mut code,used,if equal(spelling(s,tree,i),"true") { 1u8 } else { 0u8 });
+            } else {
+                let v = read_number(spelling(s,tree,i));
+                if v == v { types[i] = 1u8; }
+                used = byte(mut code,used,3);
+                used = word(mut code,used,v.bits());
+                used = byte(mut code,used,1);
+            }
+            if types[i] == 0u8 { valid = false; }
+            used = location(mut code,used,row,col);
+        } else if k == 27u8 and f < r and exits[f] == 3u8 and subtree(tree,r) == f + 1 and
+            field_gap(s,node_end(tree,f),node_start(tree,r),true) and exits[r] == 0u8 {
+            exits[i] = 2u8; types[i] = types[r]; offsets[i] = offsets[r];
+        } else if k == 25u8 and subtree(tree,r) == f and exits[r] == 3u8 and f > 0 and f < i and exits[f - 1] == 2u8 {
+            let from = f - 1;
+            exits[i] = 1u8; types[i] = types[from]; offsets[i] = offsets[from];
+            if subtree(tree,from) != local +% 3 { valid = false; }
+        } else if subtree(tree,r) == f and (k == 25u8 and exits[r] == 0u8 or k == 32u8 and exits[r] == 2u8 or k == 18u8 and exits[r] != 0u8) {
+            exits[i] = if k == 25u8 { 1u8 } else { exits[r] };
+            types[i] = types[r]; offsets[i] = offsets[r];
+        } else if k == 47u8 or k == 31u8 {
+            let yes = subtree(tree,r) -% 1;
+            if yes < r and f < yes and subtree(tree,yes) == f + 1 and types[f] == 3u8 and exits[f] == 0u8 and
+                types[yes] == types[r] and exits[yes] == exits[r] and (k == 31u8) == (exits[r] == 0u8) {
+                types[i] = types[r]; exits[i] = exits[r];
+                let lo = offsets[f];
+                let end = ends[f];
+                let left = offsets[yes];
+                let mid = ends[yes];
+                let right = offsets[r];
+                let hi = ends[r];
+                if lo < end and end >= 13 and end <= code.len and left < mid and mid <= code.len and right < hi and hi <= code.len {
+                    used = byte(mut code,used,2);
+                    // If takes the condition atom without its expression tag and span.
+                    for j in lo + 1..end - 12 { used = byte(mut code,used,code[j]); }
+                    for j in left..mid { used = byte(mut code,used,code[j]); }
+                    for j in right..hi { used = byte(mut code,used,code[j]); }
+                    used = location(mut code,used,row,col);
+                } else { valid = false; }
+            } else { valid = false; }
+        } else { valid = false; }
+        ends[i] = used;
+
+    }
+    if not valid or exits[answer] != 1u8 or types[answer] == 0u8 or used >= code.len { return 0; }
+    let begin = subtree(tree,answer);
+    if begin != params + 1 and (local == 0 or begin == 0 or begin >= answer or exits[begin - 1] != 2u8 or peek(tree,(answer - 1) * 16) != 2u8) { return 0; }
+    p = export_type(mut buf,p,types[answer]);
+    p = fill_bytes(mut buf,p,64,0);
+    p = fill_bytes(mut buf,p,11,0);
+    let off = offsets[answer];
+    if off >= used { return 0; }
+    p = raw(mut buf,p,code[off..used]);
+    pause();
+    if start >= 4096 { return 0; }
+    p = location(mut buf,p,lines[start],start -% bases[start] +% 1);
+    p = word(mut buf,p,arity);
+    for j in 0..arity { pause(); p = name(mut buf,p,spelling(s,tree,j * 2 + 1)); }
+    // Empty declaration spans, no entry point, one public function.
+    p = fill_bytes(mut buf,p,28,0);
+    p = fill_bytes(mut buf,p,62,0);
+    p = for j in 0..3 with q = p { fill_bytes(mut buf,q,48,0) };
+    p = fill_bytes(mut buf,p,4,0);
+    p = word(mut buf,p,1);
+    p = fill_bytes(mut buf,p,24,0);
+    p = word(mut buf,p,1);
+    p = name(mut buf,p,file);
+    fill_bytes(mut buf,p,16,0)
+}

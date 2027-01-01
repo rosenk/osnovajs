@@ -1,0 +1,81 @@
+use diagnostics { CompileError, reject }
+use std/fail { Fail }
+use std/host { HostIO, pause }
+
+fn array_number(file: []u8, src: []u8, tokens: []u8, i: u64) -> u64 / {HostIO, Fail[CompileError]}
+where src.len <= 4096 {
+    let a = offset(tokens,i);
+    let b = token_end(tokens,i);
+    if a < b and b <= src.len { return decimal_literal(file,src,a,b); }
+    reject(file,src,src.len,"[unsupported]: missing integer in array");
+    0
+}
+
+// Array handles follow record handles. The low twelve bits hold the
+// length, the next twelve the first token of the complete argument.
+fn array_argument(file: []u8, src: []u8, tokens: []u8, begin: u64, end: u64, fn_name: []u8)
+    -> u64 / {HostIO, Fail[CompileError]}
+where src.len <= 4096, begin < end, end <= 4096, fn_name.len <= 64 {
+    let typed = matches(src,tokens,begin,"new");
+    let float = matches(src,tokens,begin + 1,"Float32Array");
+    let base = 9007199254745088 + begin * 4096;
+    if typed {
+        let at = offset(tokens,begin + 1);
+        if not (float or matches(src,tokens,begin + 1,"Uint16Array")) or matches(src,tokens,begin + 1,fn_name) {
+            reject(file,src,if at <= src.len { at } else { src.len },"[binding]: expected an unshadowed typed array constructor");
+        }
+        expect_token(file,src,tokens,begin + 2,"(");
+        expect_token(file,src,tokens,end - 1,")");
+        if end == begin + 5 {
+            let count = array_number(file,src,tokens,begin + 3);
+            if count > 4095 {
+                let pos = offset(tokens,begin + 3);
+                reject(file,src,if pos <= src.len { pos } else { src.len },"[capacity]: array length exceeds 4095");
+            }
+            return base +% count;
+        }
+    }
+    let open = if typed { begin + 3 } else { begin };
+    let close = if typed { end -% 2 } else { end - 1 };
+    if open >= close or close >= 4096 {
+        reject(file,src,src.len,"[unsupported]: incomplete array argument");
+        return 0;
+    }
+    expect_token(file,src,tokens,open,"[");
+    expect_token(file,src,tokens,close,"]");
+    let mut count = 0;
+    for i in open + 1..close {
+        pause();
+        if (i -% open) % 2 == 1 {
+            let value = array_number(file,src,tokens,i);
+            if typed and float and value > 16777216 {
+                let at = offset(tokens,i);
+                reject(file,src,if at <= src.len { at } else { src.len },"[precision]: Float32Array integer exceeds the exact subset");
+            }
+            count = count +% 1;
+        } else { expect_token(file,src,tokens,i,","); }
+    }
+    base +% count
+}
+
+fn read_array(file: []u8, src: []u8, tokens: []u8, array_ref: u64, i: u64, end: u64)
+    -> u64 / {HostIO, Fail[CompileError]}
+where src.len <= 4096, i < end, end <= 4096, 9007199254745088 <= array_ref {
+    let start = (array_ref - 9007199254745088) / 4096;
+    let count = array_ref % 4096;
+    if matches(src,tokens,i,".") and i + 1 < end and matches(src,tokens,i + 1,"length") { return count; }
+    expect_token(file,src,tokens,i,"[");
+    if i + 2 >= end { reject(file,src,src.len,"[unsupported]: incomplete array access"); }
+    expect_token(file,src,tokens,i + 2,"]");
+    let index = array_number(file,src,tokens,i + 1);
+    if index >= count {
+        let at = offset(tokens,i + 1);
+        reject(file,src,if at <= src.len { at } else { src.len },"[bounds]: array index exceeds the known length");
+        return 0;
+    }
+    let typed = matches(src,tokens,start,"new");
+    if typed and not matches(src,tokens,start +% 3,"[") { return 0; }
+    let first = if typed { start +% 4 } else { start +% 1 };
+    let value = array_number(file,src,tokens,first +% 2 *% index);
+    if typed and matches(src,tokens,start +% 1,"Uint16Array") { value % 65536 } else { value }
+}

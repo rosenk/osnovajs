@@ -307,6 +307,29 @@ the execution limit, `trust` reports the package diagnostic on stderr
 while still issuing the certificate on stdout. Source paths in Core
 are diagnostic labels and never grant permission to read source files.
 
+## Compiler packages
+
+[main.osn](src/main.osn) handles the CLI and coordinates compilation.
+Build or test from the repository root with `src` as the package root.
+Each subdirectory is an Osnova package. Its `pub` declarations are the
+interface used by other packages through explicit `use` lists.
+
+`osnova test src` includes the package tests. For the compiler certificate,
+use `osnova trust --json src/main.osn`. Its test section covers only
+the entry package. The lexer, syntax and OSNC tests live in their own
+packages.
+
+| Package | Responsibility |
+|---|---|
+| [numbers](src/numbers/number_text.osn) | Decimal parsing, formatting and bounded byte operations shared with the runtime |
+| [diagnostics](src/diagnostics/diagnostics.osn) | Compile errors, source locations and messages |
+| [lexer](src/lexer/lexer.osn) | Tokens, operators and module outlines |
+| [syntax](src/syntax/nodes.osn) | Syntax nodes and shared tree traversal |
+| [analysis](src/analysis/types.osn) | Bindings, types, calls, ownership constraints and module analysis |
+| [fold](src/fold/fold.osn) | Evaluation of closed expressions and control flow |
+| [lower](src/lower/lower.osn) | Translation of runtime expressions, statements and exports to Core |
+| [osnc](src/osnc/package.osn) | Binary encoding of Core values and packages |
+
 ## Build and run
 
 Use an Osnova compiler that includes the nested return fix from
@@ -447,7 +470,7 @@ The inputs below are external fixtures. Use Three.js 0.186.0 and set
 python3 tests/compare.py --strict "$GAME"/src/*.js \
   "$GAME"/node_modules/three/build/three.core.js \
   "$GAME"/node_modules/three/build/three.module.js
-osnova trust --json src
+osnova trust --json src/main.osn
 ```
 
 Each run regenerates OXC visitor records under `target/refs`, checks

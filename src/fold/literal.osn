@@ -1,0 +1,24 @@
+use diagnostics { CompileError, reject }
+use lexer { digit }
+use std/fail { Fail }
+use std/host { HostIO }
+
+pub fn decimal_literal(file: []u8, src: []u8, a: u64, b: u64) -> u64 / {HostIO, Fail[CompileError]}
+where a < b, b <= src.len, src.len <= 4096 {
+    if not digit(src[a]) or src[a] == '0' and a + 1 < b {
+        reject(file, src, a, "[unsupported]: expected a decimal integer");
+    }
+    if b - a > 16 { reject(file, src, a, "[precision]: integer exceeds the safe range"); }
+    let mut value = 0;
+    for j in 0..16 {
+        let i = a + j;
+        if i < b {
+            let d = u64(src[i]) -% 48;
+            if d > 9 { reject(file, src, i, "[unsupported]: expected a decimal digit"); }
+            else if value <= 900719925474099 and (value < 900719925474099 or d <= 1) {
+                value = value * 10 + d;
+            } else { reject(file, src, i, "[precision]: integer exceeds the safe range"); }
+        }
+    }
+    value
+}

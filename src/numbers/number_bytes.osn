@@ -1,0 +1,24 @@
+use std/text { copy }
+
+pub fn decimal(mut buf: []u8, n: u64) -> start: u64 where 20 <= buf.len, start < 20 {
+    let mut rest = n;
+    for i in 0..20 with first = 19 where first < 20 {
+        let digit_byte = u8(rest % 10) + '0';
+        buf[19 - i] = digit_byte;
+        rest = rest / 10;
+        if digit_byte != '0' { 19 - i } else { first }
+    }
+}
+
+pub fn peek(s: []u8, i: u64) -> u8 { if i < s.len { s[i] } else { 0u8 } }
+
+pub fn byte(mut buf: []u8, at: u64, x: u8) -> u64 {
+    if at < buf.len { buf[at] = x; at + 1 } else { buf.len }
+}
+
+pub fn raw(mut buf: []u8, at: u64, data: []u8) -> u64 {
+    if at <= buf.len and data.len <= buf.len - at {
+        copy(mut buf[at..at + data.len], data);
+        at + data.len
+    } else { buf.len }
+}

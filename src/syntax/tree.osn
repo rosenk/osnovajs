@@ -1,0 +1,56 @@
+use lexer { equal }
+use std/bytes { little_u32 }
+use std/host { HostIO, pause }
+
+pub fn subtree(tree: []u8, i: u64) -> u64 {
+    let at = i *% 16;
+    if i < 262144 and at <= tree.len and 16 <= tree.len - at { little_u32(tree,at + 12) } else { 262144 }
+}
+
+pub fn node_start(tree: []u8, i: u64) -> u64 {
+    let at = i *% 16;
+    if i < 262144 and at <= tree.len and 16 <= tree.len - at { little_u32(tree,at + 4) } else { 2097153 }
+}
+
+pub fn node_end(tree: []u8, i: u64) -> u64 {
+    let at = i *% 16;
+    if i < 262144 and at <= tree.len and 16 <= tree.len - at { little_u32(tree,at + 8) } else { 2097153 }
+}
+
+pub fn spelling(s: []u8, tree: []u8, i: u64) -> []u8 {
+    let at = i *% 16;
+    if i < 262144 and at <= tree.len and 16 <= tree.len - at {
+        let a = little_u32(tree,at + 4);
+        let b = little_u32(tree,at + 8);
+        if a < b and b <= s.len {
+            let word = s[a..b];
+            if word.len <= 64 { return word; }
+        }
+    }
+    ""
+}
+
+pub fn same_key(s: []u8, tree: []u8, a: u64, b: u64) -> bool {
+    let x = spelling(s,tree,a);
+    let y = spelling(s,tree,b);
+    x.len > 0 and x.len <= 64 and y.len <= 64 and equal(x,y)
+}
+
+pub fn record_field(s: []u8, tree: []u8, root: u64, key: u64) -> u64 / {HostIO} {
+    let first = subtree(tree,root);
+    let mut cursor = root;
+    let mut found = 262144;
+    for j in 0..32 {
+        let current = cursor;
+        if current > first and current > 0 {
+            pause();
+            let prop = current - 1;
+            let name = subtree(tree,prop);
+            if same_key(s,tree,name,key) {
+                found = if found == 262144 { prop -% 1 } else { 262145 };
+            }
+            cursor = name;
+        }
+    }
+    if cursor == first { found } else { 262145 }
+}

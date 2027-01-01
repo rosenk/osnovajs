@@ -1,0 +1,874 @@
+use analysis { binary_type, binding_edges, bucket, class_binding, class_index, expression_parents, field_gap, instance_literal, resolve_binding, wrapped_result }
+use diagnostics { CompileError, reject }
+use lexer { blank, equal }
+use numbers { byte, number_text, peek, raw, read_number }
+use syntax { node_end, node_start, same_key, spelling, subtree }
+use std/fail { Fail }
+use std/host { HostIO, pause }
+
+// Record slots hold syntax keys. Values use the same handles as array
+// elements so copies of a reference observe each other's field writes.
+fn slot_kind(k: u8) -> bool { k == 1u8 or k == 3u8 or k == 23u8 or k == 24u8 }
+
+fn field_slot(s: []u8, tree: []u8, keys: []u64, h: u64, count: u64, key: u64) -> u64 / {HostIO}
+where keys.len == 16384 {
+    if h >= 128 or key >= 4096 or count > 128 { return 16384; }
+    let name = spelling(s,tree,key);
+    if peek(tree,key * 16) != 3u8 and peek(tree,key * 16) != 82u8 or name.len == 0 or name.len > 64 or equal(name,"__proto__") { return 16384; }
+    let mut slot = if count < 128 { h * 128 + count } else { 16384 };
+    for j in 0..count {
+        pause();
+        let pos = h * 128 + j;
+        if same_key(s,tree,keys[pos],key) { slot = pos; }
+    }
+    slot
+}
+
+pub fn scalar_op(s: []u8, a: u64, b: u64) -> []u8 {
+    if b > s.len or a >= b or b - a > 64 { return ""; }
+    let start = for i in a..b with p = a { if i == p and blank(s[i]) { i + 1 } else { p } };
+    let end = for i in a..b with p = a { if blank(s[i]) { p } else { i + 1 } };
+    if start < end and end <= b { s[start..end] } else { "" }
+}
+
+pub fn trunc_number(x: f64) -> f64 {
+    let a = f64::from_bits(x.bits() & 9223372036854775807);
+    if a != a or a >= 4503599627370496.0 { return x; }
+    let n = f64(u64(a));
+    let sign = x.bits() & 9223372036854775808;
+    f64::from_bits(n.bits() | sign)
+}
+
+fn js_word(x: f64) -> u64 {
+    let a = f64::from_bits(x.bits() & 9223372036854775807);
+    if a != a or a >= 9007199254740992.0 { return 4294967296; }
+    let w = u64(a) % 4294967296;
+    if x < 0.0 { (4294967296 -% w) % 4294967296 } else { w }
+}
+
+fn arithmetic(op: []u8, x: f64, y: f64) -> f64 {
+    if op.len > 3 { return 0.0; }
+    if equal(op,"+") { return x + y; }
+    if equal(op,"-") { return x - y; }
+    if equal(op,"*") { return x * y; }
+    if equal(op,"/") { return x / y; }
+    if equal(op,"**") {
+        let n = u64(y);
+        return for j in 0..64 with v = 1.0 { if j < n { v * x } else { v } };
+    }
+    if equal(op,"%") {
+        let a = u64(f64::from_bits(x.bits() & 9223372036854775807));
+        let b = u64(f64::from_bits(y.bits() & 9223372036854775807));
+        if b == 0 { return f64::from_bits(9221120237041090560); }
+        let v = f64(a % b);
+        let sign = x.bits() & 9223372036854775808;
+        return f64::from_bits(v.bits() | sign);
+    }
+    let a = js_word(x);
+    let b = js_word(y);
+    if equal(op,">>>") { let shift = b % 32; return f64(a >> shift); }
+    let v = a | b;
+    if v >= 2147483648 { -f64(4294967296 -% v) } else { f64(v) }
+}
+
+fn numeric_op(op: []u8, x: f64, y: f64) -> bool {
+    if op.len > 3 { return false; }
+    if equal(op,"**") {
+        if y != y or y < 0.0 or y > 64.0 or trunc_number(y) != y or trunc_number(x) != x { return false; }
+        let mag = f64::from_bits(x.bits() & 9223372036854775807);
+        if mag > 9007199254740992.0 { return false; }
+        let mantissa = mag.bits() & 4503599627370495;
+        if mantissa == 0 { return true; }
+        return arithmetic(op,mag,y) < 9007199254740992.0;
+    }
+    if equal(op,"%") or equal(op,"|") or equal(op,">>>") {
+        if js_word(x) > 4294967295 or js_word(y) > 4294967295 { return false; }
+        return not equal(op,"%") or trunc_number(x) == x and trunc_number(y) == y;
+    }
+    equal(op,"+") or equal(op,"-") or equal(op,"*") or equal(op,"/")
+}
+
+fn scalar_text(mut dest: []u8, at: u64, kind: u8, value: f64, pool: []u8, a: u64, b: u64, log: bool) -> u64 / {HostIO} {
+    if kind == 1u8 { return number_text(mut dest,at,value,log); }
+    if kind == 3u8 { return raw(mut dest,at,if value == 0.0 { "false" } else { "true" }); }
+    if kind == 2u8 and a <= b and b <= pool.len { return raw(mut dest,at,pool[a..b]); }
+    dest.len
+}
+
+// Evaluate only fully recognized closed operands. No statement has
+// external effects during compilation. Unhandled trees fall back to
+// the previous checked grammar and its source diagnostics.
+pub fn scalar_logs(file: []u8, s: []u8, tree: []u8, mut out: []u8, mut fault: []u64) -> u64 / {HostIO, Fail[CompileError]}
+where s.len <= 4096, tree.len <= 65536, fault.len == 2 {
+    let size = tree.len;
+    let mut tags = [4096]0u8;
+    let mut values = [4096]0;
+    let mut starts = [4096]0;
+    let mut ends = [4096]0;
+    let mut pool = [8192]0u8;
+    let mut temp = [8192]0u8;
+    let mut used = 0;
+    let mut written = 0;
+    let mut parent = [262144]0;
+    let mut edges = [262144]0;
+    let mut scopes = [262144]0;
+    pause();
+    expression_parents(tree,mut parent);
+    pause();
+    expression_parents(tree,mut scopes);
+    let mut valid = true;
+    pause();
+    let mut declared = [65536]0;
+    pause();
+    let mut functions = [65536]0;
+    let mut arrows = [4096]0;
+    let mut arity = [4096]0;
+    let mut class_at = [4096]0;
+    let mut occupied = [65536]false;
+    for i in 0..size / 16 {
+        pause();
+        if i < 4096 {
+            let k = peek(tree,i * 16);
+            let owner = peek(tree,parent[i] *% 16);
+            // Reject an unknown node even when it is a single unbraced
+            // branch. No unhandled statement may turn into fallthrough.
+            if not foldable_node(k) or k == 63u8 and owner != 16u8 { valid = false; }
+            if k != 1u8 and (owner == 1u8 or owner == 18u8) and k != 32u8 and k != 18u8 and k != 23u8 and k != 47u8 and k != 48u8 and k != 50u8 and k != 52u8 and k != 53u8 and k != 33u8 and k != 34u8 and k != 25u8 { valid = false; }
+            if k == 37u8 {
+                let first = subtree(tree,i);
+                arity[i] = callback_arity(s,tree,i);
+                if owner != 12u8 or first >= i or arity[i] == 0 { valid = false; }
+                else { arrows[first] = i; }
+            }
+            if k == 34u8 and owner != 1u8 and owner != 24u8 { valid = false; }
+            if k == 8u8 {
+                let name = spelling(s,tree,i);
+                let d = parent[i];
+                let group = if d < 4096 { parent[d] } else { 0 };
+                let scope = if group < parent.len { parent[group] } else { 0 };
+                let c = if owner == 34u8 { d } else if owner == 24u8 and d > i and peek(tree,(d - 1) *% 16) == 34u8 { d - 1 } else { 0 };
+                if c != 0 {
+                    if not simple_class(s,tree,c,i) or
+                        (if owner == 34u8 { peek(tree,group *% 16) != 1u8 }
+                         else { peek(tree,scope *% 16) != 1u8 or subtree(tree,c) != i + 1 or subtree(tree,group) != i or group != d +% 1 }) {
+                        valid = false;
+                    }
+                    class_at[i] = c;
+                }
+                let iterator = d == i + 1 and peek(tree,scope *% 16) == 50u8;
+                if name.len == 0 or name.len > 64 { valid = false; }
+                else {
+                    let h = bucket(name);
+                    if c != 0 {
+                        if occupied[h] or not binding_name(name) or equal(name,"console") or equal(name,"Math") or equal(name,"NaN") { valid = false; }
+                        functions[h] = c;
+                    } else if owner == 33u8 {
+                        if occupied[h] or peek(tree,group *% 16) != 1u8 or not binding_name(name) or
+                            equal(name,"console") or equal(name,"Math") or equal(name,"NaN") or
+                            wrapped_result(s,tree,d *% 16,node_start(tree,d),node_start(tree,i)) { valid = false; }
+                        functions[h] = d;
+                    } else if functions[h] != 0 { valid = false; }
+                    occupied[h] = true;
+                }
+                if owner == 33u8 or c != 0 { () }
+                else if owner == 22u8 and d == i + 1 and scope < 4096 and name.len > 0 and name.len <= 64 {
+                    let slot = (scope *% 131 +% bucket(name)) % 65536;
+                    if declared[slot] != 0 or equal(name,"console") or equal(name,"Math") or equal(name,"NaN") { valid = false; }
+                    declared[slot] = i + 1;
+                    edges[i] = i + 1;
+                } else if owner != 24u8 or not binding_name(name) or equal(name,"Math") or equal(name,"NaN") or
+                    equal(name,"console") or d >= 4096 or not iterator and (d <= i + 1 or subtree(tree,d - 1) != i + 1) { valid = false; }
+                else if name.len > 0 and name.len <= 64 and parent[d] < 4096 {
+                    let slot = (scope *% 131 +% bucket(name)) % 65536;
+                    if declared[slot] != 0 { valid = false; }
+                    declared[slot] = i + 1;
+                    edges[i] = d;
+                } else { valid = false; }
+            }
+        }
+    }
+    if not valid { return 0; }
+    pause();
+    binding_edges(s,tree,mut scopes,mut edges);
+    let mut next = [4096]0;
+    let mut yes = [4096]0;
+    let mut no = [4096]0;
+    if not control_edges(s,tree,parent,mut next,mut yes,mut no) { return 0; }
+    // A reference carries an allocation index, never a copy of the
+    // element list. Fresh literals in separate iterations stay distinct.
+    pause();
+    let mut origins = [128]0;
+    let mut widths = [128]0u8;
+    let mut lengths = [128]0;
+    let mut keys = [16384]0;
+    let mut items = [16384]0;
+    let mut kinds = [16384]0u8;
+    let mut allocated = 0;
+    let mut iteration = [4096]0;
+    // A direct call enters its body after evaluating the arguments.
+    // The saved continuation bypasses all enclosing loop back edges.
+    // Each function owns its parameter slots. Only distinct functions
+    // may be active at the same time.
+    let mut classes = [128]0;
+    let mut private = [4096]false;
+    let mut prototypes = [4096]128;
+    let mut bases = [4096]0;
+    let mut constructors = [4096]0;
+    let mut ready = [4096]false;
+    let mut active = [4096]false;
+    let mut previous = [4096]0;
+    let mut invoked = [4096]0;
+    let mut resumes = [4096]0;
+    let mut receivers = [4096]128;
+    let mut caller = 4096;
+    let mut progress = [4096]0;
+    let mut outputs = [4096]0;
+    let mut pc = 0;
+    for step in 0..65536 {
+        if step % 128 == 0 { pause(); }
+        let i = pc;
+        if valid and i < 4096 and i < size / 16 {
+            pause();
+            pc = if next[i] != 0 { next[i] } else { i + 1 };
+            tags[i] = 0u8;
+            let k = peek(tree,i * 16);
+            let f = subtree(tree,i);
+            let a = node_start(tree,i);
+            let b = node_end(tree,i);
+            let r = i -% 1;
+            let name = spelling(s,tree,i);
+            let mut access = 0;
+            let mut subject = 128;
+            // Resolve the binding even when a write bars propagation.
+            // Only direct reads and assignments in straight-line code
+            // can establish an unconditional exception here.
+            if k == 2u8 and valid and name.len > 0 and name.len <= 64 {
+                let id = resolve_binding(s,tree,scopes,declared,i,bucket(name)) -% 1;
+                let owner = parent[i];
+                let kind = peek(tree,owner *% 16);
+                if id < 4096 and owner < 4096 {
+                    edges[i] = if id < i { edges[id] } else { 0 };
+                    let group = parent[id];
+                    let decl = if group < 4096 { parent[group] } else { 0 };
+                    let keyword = peek(s,node_start(tree,decl));
+                    let direct = kind == 12u8 and subtree(tree,owner) +% 3 == i and owner == i + 1 and
+                        equal(spelling(s,tree,i -% 3),"console") and equal(spelling(s,tree,i -% 2),"log") and
+                        peek(tree,parent[owner] *% 16) == 32u8;
+                    let assignment = kind == 27u8 and subtree(tree,owner) == i and owner == i + 2 and
+                        instance_literal(tree,i + 1) != 0u8 and field_gap(s,b,node_start(tree,i + 1),true) and
+                        peek(tree,parent[owner] *% 16) == 32u8;
+                    if written == 0 and (keyword == 'l' or keyword == 'c') and (direct or assignment) and
+                        (id > i or assignment and keyword == 'c') {
+                        fault[0] = if id > i { 1 } else { 2 };
+                        fault[1] = a;
+                        valid = false;
+                    }
+                }
+            }
+            let init = edges[i] -% 1;
+            let symbol = if k == 2u8 and name.len > 0 and name.len <= 64 { functions[bucket(name)] } else { 0 };
+            let enclosing = parent[i];
+            if arrows[i] != 0 {
+                pc = arrows[i] +% 1;
+            } else if k == 17u8 and enclosing < 4096 and arity[enclosing] > 0 {
+                pc = parent[enclosing];
+            } else if class_at[i] != 0 {
+                let c = class_at[i];
+                if c > 0 and c < 4096 {
+                    for member in i..c {
+                        pause();
+                        if peek(tree,member * 16) == 71u8 { private[c] = true; }
+                    }
+                    if subtree(tree,c - 1) == i + 2 {
+                        let base = class_index(s,tree,functions,i + 1);
+                        if base > 0 and base < c and ready[base] and not private[base] {
+                            bases[c] = base;
+                            let ctor = closed_method(s,tree,c,4096,false,false);
+                            if ctor > 0 and ctor < 4096 {
+                                let start = subtree(tree,ctor - 1);
+                                if peek(tree,start *% 16) != 7u8 { valid = false; }
+                                constructors[ctor] = base;
+                            }
+                        } else { valid = false; }
+                    }
+                    ready[c] = true;
+                    pc = if peek(tree,parent[i] *% 16) == 34u8 { c + 1 } else { c + 3 };
+                } else { valid = false; }
+            } else if k == 8u8 and peek(tree,parent[i] *% 16) == 33u8 {
+                pc = parent[i] +% 1;
+            } else if k == 2u8 and symbol > 0 and symbol < 4096 and peek(tree,symbol * 16) == 34u8 {
+                if ready[symbol] and same_key(s,tree,class_binding(tree,symbol),i) {
+                    tags[i] = 25u8; values[i] = symbol;
+                } else { valid = false; }
+            } else if k == 4u8 {
+                let call = caller;
+                if call < 4096 and receivers[call] < 128 {
+                    tags[i] = 24u8; values[i] = receivers[call];
+                } else {
+                    if call < 4096 and receivers[call] == 128 and written == 0 and peek(tree,parent[i] *% 16) == 21u8 {
+                        fault[0] = 2; fault[1] = a;
+                    }
+                    valid = false;
+                }
+            } else if k == 33u8 or k == 34u8 {
+                valid = false;
+            } else if k == 25u8 or k == 17u8 {
+                let target = caller;
+                if target < 4096 {
+                    if (peek(tree,target * 16) == 15u8 or peek(tree,subtree(tree,target) *% 16) == 7u8) and k == 17u8 {
+                        tags[target] = 24u8; values[target] = receivers[target];
+                    } else if k == 17u8 and peek(tree,target * 16) == 27u8 and target > 0 {
+                        tags[target] = tags[target - 1]; values[target] = values[target - 1];
+                    } else if k == 25u8 and r < 4096 and f == subtree(tree,r) and tags[r] != 0u8 and tags[r] != 4u8 and
+                        (peek(tree,target * 16) == 12u8 or peek(tree,target * 16) == 21u8) {
+                        tags[target] = tags[r]; values[target] = values[r];
+                        starts[target] = starts[r]; ends[target] = ends[r];
+                    } else { valid = false; }
+                    active[invoked[target] % 4096] = false;
+                    pc = resumes[target];
+                    caller = previous[target];
+                } else { valid = false; }
+            } else if k == 2u8 and init < i and init < 4096 {
+                tags[i] = tags[init]; values[i] = values[init]; starts[i] = starts[init]; ends[i] = ends[init];
+            } else if k == 16u8 {
+                let h = allocated;
+                if h < 128 {
+                    allocated = h + 1;
+                    tags[i] = 24u8;
+                    values[i] = h;
+                    let mut cursor = i;
+                    // A single spread copies own slots and preserves nested handles.
+                    if i >= 2 and peek(tree,(i - 1) * 16) == 63u8 and subtree(tree,i - 1) == f and
+                        tags[i - 2] == 24u8 and subtree(tree,i - 2) == f {
+                        let source = values[i - 2];
+                        if source < 128 {
+                            if private[classes[source] % 4096] { valid = false; }
+                            for n in 0..128 {
+                                if n < lengths[source] {
+                                    let dst = h * 128 + n;
+                                    let src = source * 128 + n;
+                                    keys[dst] = keys[src]; kinds[dst] = kinds[src]; items[dst] = items[src];
+                                }
+                            }
+                            lengths[h] = lengths[source];
+                            cursor = f;
+                        } else { valid = false; }
+                    }
+                    for j in 0..128 {
+                        let current = cursor;
+                        if current > f and current <= i and current > 0 {
+                            pause();
+                            let prop = current - 1;
+                            let key = subtree(tree,prop);
+                            let v = prop -% 1;
+                            let slot = field_slot(s,tree,keys,h,j,key);
+                            if peek(tree,prop *% 16) != 38u8 or v >= i or key >= v or subtree(tree,v) != key + 1 or
+                                node_start(tree,prop) != node_start(tree,key) or not slot_kind(tags[v]) or
+                                slot >= 16384 or slot != h * 128 + j { valid = false; }
+                            else {
+                                keys[slot] = key; kinds[slot] = tags[v]; items[slot] = values[v];
+                                lengths[h] = j + 1;
+                            }
+                            cursor = key;
+                        }
+                    }
+                    if cursor != f { valid = false; }
+                } else { valid = false; }
+            } else if k == 14u8 {
+                let h = allocated;
+                if h < 128 {
+                    allocated = h + 1;
+                    tags[i] = 23u8;
+                    origins[h] = h * 128 + 127;
+                    values[i] = h;
+                    let mut cursor = i;
+                    let mut count = 0;
+                    for j in 0..128 {
+                        if cursor > f and cursor <= i {
+                            let child = cursor - 1;
+                            if child < 4096 {
+                                let kind = tags[child];
+                                if not slot_kind(kind) { valid = false; }
+                                let slot = h * 128 + 127 - j;
+                                items[slot] = values[child];
+                                kinds[slot] = kind;
+                                cursor = subtree(tree,child);
+                                count = count +% 1;
+                            }
+                        }
+                    }
+                    if cursor != f { valid = false; }
+                    // The backward sibling walk visits the last element first.
+                    for j in 0..64 {
+                        if j < count / 2 and count <= 128 {
+                            let left = h * 128 + 127 - j;
+                            let right = h * 128 + 128 - count + j;
+                            if right < 16384 {
+                                let v = items[left];
+                                let t = kinds[left];
+                                items[left] = items[right]; kinds[left] = kinds[right];
+                                items[right] = v; kinds[right] = t;
+                            }
+                        }
+                    }
+                    lengths[h] = count;
+                } else { valid = false; }
+            } else if k == 5u8 {
+                tags[i] = 3u8;
+                values[i] = if equal(name,"true") { 4607182418800017408 } else { 0 };
+            } else if k == 9u8 {
+                let v = read_number(name);
+                if v == v { values[i] = v.bits(); tags[i] = 1u8; }
+            } else if k == 2u8 and equal(name,"NaN") {
+                tags[i] = 1u8; values[i] = 9221120237041090560;
+            } else if k == 10u8 and a < b and b <= s.len and b - a >= 2 {
+                let plain = for j in a..b with ok = true { ok and s[j] != 92u8 };
+                if plain {
+                    tags[i] = 2u8; starts[i] = used;
+                    used = raw(mut pool,used,s[a + 1..b - 1]); ends[i] = used;
+                }
+            } else if r < i and r < 4096 {
+                let y = f64::from_bits(values[r]);
+                let h = if f < 4096 and tags[f] == 23u8 { values[f] } else { 128 };
+                let lhs = subtree(tree,r) -% 1;
+                if k == 21u8 and f < r and tags[r - 1] == 25u8 {
+                    let cls = values[r - 1];
+                    if cls < 4096 and equal(spelling(s,tree,r),"prototype") {
+                        if prototypes[cls] == 128 and allocated < 128 {
+                            prototypes[cls] = allocated;
+                            allocated = allocated +% 1;
+                        }
+                        if prototypes[cls] < 128 { tags[i] = 24u8; values[i] = prototypes[cls]; }
+                        else { valid = false; }
+                    } else {
+                        let method = inherited_method(s,tree,bases,cls,r,true,false);
+                        if method > 0 and method < 4096 { tags[i] = 26u8; values[i] = method; }
+                        else { valid = false; }
+                    }
+                } else if (k == 21u8 or k == 83u8) and f < r and tags[r - 1] == 24u8 {
+                    let obj = values[r - 1];
+                    if obj < 128 {
+                        let slot = field_slot(s,tree,keys,obj,lengths[obj],r);
+                        if k == 83u8 and (peek(tree,(r - 1) * 16) != 4u8 or slot >= obj * 128 +% lengths[obj]) { valid = false; }
+                        if slot < 16384 and slot < obj * 128 +% lengths[obj] {
+                            tags[i] = kinds[slot]; values[i] = items[slot];
+                        } else {
+                            let owner = parent[i];
+                            let key = node_start(tree,r);
+                            if key < s.len and (peek(tree,owner *% 16) != 27u8 or subtree(tree,owner -% 1) != i + 1) {
+                                let method = inherited_method(s,tree,bases,classes[obj],r,false,false);
+                                let inherited = prototype_slot(s,tree,keys,lengths,prototypes,bases,classes[obj],r);
+                                if method >= 4096 or method != 0 and inherited < 16384 { valid = false; }
+                                else if inherited < 16384 { tags[i] = kinds[inherited]; values[i] = items[inherited]; }
+                                else if is_accessor(s,tree,method) { access = method; subject = obj; }
+                                else if method > 0 { tags[i] = 26u8; values[i] = method; }
+                                else { reject(file,s,key,"[unsupported]: no such field in the closed record"); }
+                            }
+                        }
+                    }
+                } else if k == 27u8 and lhs >= 2 and lhs < i and tags[lhs - 2] == 24u8 and
+                    (peek(tree,lhs * 16) == 21u8 or peek(tree,lhs * 16) == 83u8) and slot_kind(tags[r]) {
+                    let obj = values[lhs - 2];
+                    let op = scalar_op(s,node_end(tree,lhs),node_start(tree,r));
+                    if obj < 128 {
+                        let n = lengths[obj];
+                        let slot = field_slot(s,tree,keys,obj,n,lhs - 1);
+                        let method = inherited_method(s,tree,bases,classes[obj],lhs - 1,false,true);
+                        if method >= 4096 { valid = false; }
+                        else if is_accessor(s,tree,method) {
+                            if equal(op,"=") { access = method; subject = obj; }
+                            else { valid = false; }
+                        } else if slot < 16384 {
+                            let mut value = values[r];
+                            if equal(op,"=") {
+                                if slot == obj * 128 +% n { lengths[obj] = n +% 1; }
+                            } else if lhs == f +% 2 and peek(tree,f *% 16) == 4u8 and tags[r] == 1u8 and kinds[slot] == 1u8 and
+                                (equal(op,"+=") or equal(op,"-=") or equal(op,"*=")) {
+                                let x = f64::from_bits(items[slot]);
+                                value = (if equal(op,"+=") { x + y } else if equal(op,"*=") { x * y } else { x - y }).bits();
+                            } else { valid = false; }
+                            keys[slot] = lhs - 1; kinds[slot] = tags[r]; items[slot] = value;
+                            tags[i] = tags[r]; values[i] = value;
+                        } else { valid = false; }
+                    }
+                } else if k == 13u8 and tags[r] == 1u8 {
+                    let obj = subtree(tree,r) -% 1;
+                    if obj < r and obj < 4096 and tags[obj] == 23u8 {
+                        let array_id = values[obj];
+                        if array_id < 128 and y >= 0.0 and y < 128.0 and y == trunc_number(y) and u64(y) < lengths[array_id] {
+                            let slot = origins[array_id] -% u64(y);
+                            if slot < 16384 { tags[i] = kinds[slot]; values[i] = items[slot]; }
+                        }
+                    }
+                } else if k == 21u8 and f < r and tags[r - 1] == 23u8 and equal(spelling(s,tree,r),"length") {
+                    let array_id = values[r - 1];
+                    if array_id < 128 { tags[i] = 1u8; values[i] = f64(lengths[array_id]).bits(); }
+                } else if k == 27u8 and h < 128 and subtree(tree,r) == f +% 3 and
+                    peek(tree,f *% 16 +% 32) == 13u8 and slot_kind(tags[r]) and
+                    field_gap(s,node_end(tree,f +% 2),node_start(tree,r),true) {
+                    let ix = f +% 1;
+                    if ix < 4096 and tags[ix] == 1u8 {
+                        let index = f64::from_bits(values[ix]);
+                        if index >= 0.0 and index < 128.0 and index == trunc_number(index) and u64(index) < lengths[h] {
+                            let slot = origins[h] -% u64(index);
+                            if slot < 16384 {
+                                if widths[h] == 0u8 { items[slot] = values[r]; kinds[slot] = tags[r]; }
+                                else if tags[r] == 1u8 { items[slot] = stored_number(widths[h],values[r]); }
+                                else { valid = false; }
+                                tags[i] = tags[r]; values[i] = values[r];
+                            }
+                        }
+                    }
+                    if tags[i] == 0u8 { valid = false; }
+                } else if k == 27u8 and h < 128 and subtree(tree,r) == f +% 3 and
+                    peek(tree,f *% 16 +% 32) == 21u8 and
+                    widths[h] == 0u8 and equal(spelling(s,tree,f +% 1),"length") and tags[r] == 1u8 and y >= 0.0 and
+                    y <= f64(lengths[h]) and y == trunc_number(y) and
+                    field_gap(s,node_end(tree,f +% 2),node_start(tree,r),true) {
+                    lengths[h] = u64(y);
+                    tags[i] = 1u8; values[i] = values[r];
+                } else if (k == 27u8 or k == 30u8) and f < i and peek(tree,f * 16) == 2u8 {
+                    let dest = edges[f] -% 1;
+                    let group = if dest < 4096 { parent[dest + 1] } else { 0 };
+                    let op = scalar_op(s,node_end(tree,f),node_start(tree,r));
+                    if dest < f and dest < 4096 and tags[f] == 1u8 and tags[r] == 1u8 and peek(s,node_start(tree,group)) == 'l' {
+                        let x = f64::from_bits(values[f]);
+                        let mut v = y;
+                        if k == 30u8 and r == f {
+                            let prefix = a < node_start(tree,f);
+                            let sign = if prefix { peek(s,a) } else { peek(s,b -% 1) };
+                            v = if sign == '+' { x + 1.0 } else { x - 1.0 };
+                            values[i] = if prefix { v.bits() } else { x.bits() };
+                        } else if k == 27u8 and subtree(tree,r) == f + 1 and op.len <= 2 {
+                            if equal(op,"+=") { v = x + y; }
+                            else if equal(op,"-=") { v = x - y; }
+                            else if equal(op,"*=") { v = x * y; }
+                            else if not equal(op,"=") { valid = false; }
+                            values[i] = v.bits();
+                        } else { valid = false; }
+                        tags[i] = 1u8;
+                        values[dest] = v.bits();
+                    } else { valid = false; }
+                } else if k == 11u8 and subtree(tree,r) == f {
+                    tags[i] = tags[r]; values[i] = values[r]; starts[i] = starts[r]; ends[i] = ends[r];
+                } else if k == 29u8 and tags[r] == 1u8 and peek(s,a) == '-' {
+                    tags[i] = 1u8; values[i] = y.bits() ^ 9223372036854775808;
+                } else if k == 26u8 {
+                    let l = subtree(tree,r) -% 1;
+                    if l < r and l < 4096 and subtree(tree,l) == f {
+                        let x = f64::from_bits(values[l]);
+                        let op = scalar_op(s,node_end(tree,l),node_start(tree,r));
+                        let result = binary_type(op,tags[l],tags[r]);
+                        let instance = values[l];
+                        if tags[l] == 3u8 and tags[r] == 3u8 and (equal(op,"===") or equal(op,"!==")) {
+                            tags[i] = 3u8;
+                            values[i] = if (values[l] == values[r]) == equal(op,"===") { 4607182418800017408 } else { 0 };
+                        } else if tags[l] == 24u8 and instance < 128 and tags[r] == 25u8 and equal(op,"instanceof") {
+                            tags[i] = 3u8;
+                            values[i] = if derives_from(bases,classes[instance],values[r]) { 4607182418800017408 } else { 0 };
+                        } else if tags[l] == 1u8 and tags[r] == 1u8 {
+                            if op.len == 2 and equal(op,"**") and peek(tree,l * 16) == 29u8 {
+                                if a <= s.len { reject(file,s,a,"[syntax]: parenthesize the unary operand before **"); }
+                                valid = false;
+                            } else if result == 1u8 and numeric_op(op,x,y) {
+                                tags[i] = 1u8; values[i] = arithmetic(op,x,y).bits();
+                            } else if result == 3u8 and op.len <= 3 and (equal(op,"===") or equal(op,"!==") or equal(op,"<") or equal(op,">") or equal(op,"<=") or equal(op,">=")) {
+                                let test = comparison(op,x,y);
+                                tags[i] = 3u8; values[i] = if test { 4607182418800017408 } else { 0 };
+                            }
+                        } else if result == 2u8 and tags[l] > 0u8 and tags[r] > 0u8 and op.len == 1 and op[0] == '+' and
+                            (tags[l] == 2u8 or tags[r] == 2u8) {
+                            let p = scalar_text(mut temp,0,tags[l],x,pool,starts[l],ends[l],false);
+                            let q = scalar_text(mut temp,p,tags[r],y,pool,starts[r],ends[r],false);
+                            if q < temp.len {
+                                starts[i] = used; used = raw(mut pool,used,temp[0..q]); ends[i] = used; tags[i] = 2u8;
+                            }
+                        }
+                    }
+                } else if k == 12u8 and f < r and subtree(tree,r) == f + 3 and
+                    peek(tree,f * 16 + 32) == 21u8 and peek(tree,f * 16 + 16) == 3u8 and peek(tree,f * 16) == 2u8 {
+                    let obj = spelling(s,tree,f);
+                    let key = spelling(s,tree,f + 1);
+                    if h < 128 and widths[h] == 0u8 and equal(key,"push") and slot_kind(tags[r]) {
+                        let len = lengths[h];
+                        if len < 128 {
+                            let slot = h * 128 + 127 - len;
+                            items[slot] = values[r]; kinds[slot] = tags[r];
+                            lengths[h] = len + 1;
+                            tags[i] = 1u8; values[i] = f64(len + 1).bits();
+                        } else { valid = false; }
+                    } else if equal(obj,"Math") and tags[r] == 1u8 and (equal(key,"round") or equal(key,"trunc") or equal(key,"floor")) {
+                        let t = trunc_number(y);
+                        let v = if equal(key,"floor") and y < t { t - 1.0 }
+                            else if equal(key,"round") and y - t >= 0.5 { t + 1.0 }
+                            else if equal(key,"round") and y - t < -0.5 { t - 1.0 } else { t };
+                        values[i] = v.bits(); tags[i] = 1u8;
+                    } else if peek(tree,parent[i] *% 16) == 32u8 and equal(obj,"console") and equal(key,"log") and tags[r] > 0u8 and tags[r] <= 3u8 {
+                        let pos = scalar_text(mut out,written,tags[r],y,pool,starts[r],ends[r],true);
+                        written = byte(mut out,pos,'\n');
+                        tags[i] = 4u8;
+                    }
+                } else if k == 32u8 {
+                    if tags[r] == 0u8 or subtree(tree,r) != f { valid = false; }
+                } else if k == 24u8 {
+                    let loop_node = if parent[i] < 4096 { parent[parent[i] % 4096] } else { 0 };
+                    if peek(tree,loop_node *% 16) == 50u8 and f == r { iteration[loop_node % 4096] = 0; }
+                    else if tags[r] == 0u8 or tags[r] != 2u8 and tags[r] != 26u8 and not slot_kind(tags[r]) or peek(tree,f *% 16) != 8u8 or f >= 4096 or edges[f] != i { valid = false; }
+                } else if k == 23u8 {
+                    if peek(s,a) != 'l' and peek(s,a) != 'c' { valid = false; }
+                }
+            }
+            let owner = parent[i];
+            if owner > i and owner < 4096 and peek(tree,owner * 16) == 50u8 and
+                subtree(tree,owner - 1) == i + 1 {
+                pc = owner;
+            }
+            if k == 50u8 {
+                let array = subtree(tree,r) -% 1;
+                let id = subtree(tree,i);
+                let array_id = if array < i and tags[array] == 23u8 { values[array] } else { 128 };
+                let j = iteration[i];
+                if array_id >= 128 or id >= i or subtree(tree,array) != id + 3 { valid = false; }
+                else if j < lengths[array_id] and j < 128 {
+                    let slot = origins[array_id] -% j;
+                    if slot < 16384 { tags[id] = kinds[slot]; values[id] = items[slot]; }
+                    else { valid = false; }
+                    iteration[i] = j + 1;
+                    pc = array + 1;
+                }
+            }
+            if k == 15u8 and f < i and peek(tree,f * 16) == 2u8 and tags[f] == 0u8 and allocated < 128 {
+                let label = spelling(s,tree,f);
+                let width = element_width(label);
+                let obj = allocated;
+                if width != 0u8 and label.len <= 64 and not occupied[bucket(label)] and obj < 128 and
+                    (r == f or subtree(tree,r) == f + 1) {
+                    let origin = obj * 128 + 127;
+                    origins[obj] = origin;
+                    widths[obj] = width;
+                    allocated = obj + 1;
+                    tags[i] = 23u8; values[i] = obj;
+                    let arg = values[i - 1];
+                    let n = f64::from_bits(arg);
+                    if r == f or tags[i - 1] == 1u8 and n >= 0.0 and n <= 128.0 and n == trunc_number(n) {
+                        let count = if r == f { 0 } else { u64(n) };
+                        lengths[obj] = count;
+                        for j in 0..128 {
+                            if j < count { kinds[origin - j] = 1u8; }
+                        }
+                    } else if tags[i - 1] == 23u8 and arg < 128 {
+                        lengths[obj] = lengths[arg];
+                        if not typed_copy(mut items,mut kinds,width,origin,origins[arg],lengths[arg]) { valid = false; }
+                    } else { valid = false; }
+                }
+            }
+            if k == 12u8 and tags[i] == 0u8 and i > 0 {
+                let method = closed_callee(tree,i);
+                if method >= 2 and method < i and peek(tree,method * 16) == 21u8 and tags[method - 2] == 23u8 {
+                    let obj = values[method - 2];
+                    let key = spelling(s,tree,method - 1);
+                    let last = i - 1;
+                    let arg = subtree(tree,last) -% 1;
+                    let one = subtree(tree,last) == method + 1;
+                    let two = arg > method and arg < last and subtree(tree,arg) == method + 1;
+                    if obj < 128 {
+                        let width = widths[obj];
+                        let count = lengths[obj];
+                        let origin = origins[obj];
+                        let v = f64::from_bits(values[last]);
+                        let arrow = if one { last } else if two { arg } else { 4096 };
+                        let reduce = equal(key,"reduce") and two;
+                        let filter = equal(key,"filter") and one;
+                        let map = equal(key,"map") and one;
+                        if width == 0u8 and one and equal(key,"sort") and arity[last] == 2 and
+                            numeric_sort(s,tree,last,mut items,kinds,origin,count) {
+                            tags[i] = 23u8; values[i] = obj;
+                        } else if width == 0u8 and arrow >= 3 and arrow < i and arity[arrow] > 0 and
+                            (reduce and arity[arrow] == 2 and tags[last] == 1u8 or filter or map) {
+                            // Return here after each expression. Each visit uses
+                            // the same instruction budget as the surrounding code.
+                            let cursor = progress[i];
+                            let result = arrow - 3;
+                            if cursor == 0 {
+                                let h = allocated;
+                                if reduce { outputs[i] = values[last]; }
+                                else if h < 128 {
+                                    allocated = h + 1;
+                                    origins[h] = h * 128 + 127;
+                                    outputs[i] = h;
+                                } else { valid = false; }
+                            } else if reduce {
+                                if tags[result] != 1u8 { valid = false; }
+                                outputs[i] = values[result];
+                            } else {
+                                let h = outputs[i];
+                                if filter and tags[result] != 3u8 or map and tags[result] != 1u8 and tags[result] != 3u8 { valid = false; }
+                                else if map or values[result] != 0 {
+                                    let len = if h < 128 { lengths[h] } else { 128 };
+                                    if h < 128 and len < 128 and origin < 16384 and cursor <= origin + 1 {
+                                        let dst = h * 128 + 127 - len;
+                                        let src = origin + 1 - cursor;
+                                        kinds[dst] = if map { tags[result] } else { kinds[src] };
+                                        items[dst] = if map { values[result] } else { items[src] };
+                                        lengths[h] = lengths[h] +% 1;
+                                    } else { valid = false; }
+                                }
+                            }
+                            if cursor == count {
+                                progress[i] = 0;
+                                values[i] = outputs[i];
+                                tags[i] = if reduce { 1u8 } else { 23u8 };
+                            } else {
+                                let formal = subtree(tree,arrow);
+                                if formal < 4094 and cursor <= origin and origin < 16384 {
+                                    let slot = origin - cursor;
+                                    if kinds[slot] != 1u8 and kinds[slot] != 3u8 { valid = false; }
+                                    tags[formal] = if reduce { 1u8 } else { kinds[slot] };
+                                    values[formal] = if reduce { outputs[i] } else { items[slot] };
+                                    if arity[arrow] == 2 {
+                                        tags[formal + 2] = if reduce { kinds[slot] } else { 1u8 };
+                                        values[formal + 2] = if reduce { items[slot] } else { f64(cursor).bits() };
+                                    }
+                                    progress[i] = cursor + 1;
+                                    pc = subtree(tree,arrow - 1);
+                                    tags[i] = 4u8;
+                                } else { valid = false; }
+                            }
+                        } else if equal(key,"join") and (last == method or one and tags[last] == 2u8) {
+                            let a0 = starts[last];
+                            let b0 = ends[last];
+                            let size0 = if last == method { joined_array(mut temp,",",items,kinds,origin,count) }
+                                else if a0 <= b0 and b0 <= pool.len { joined_array(mut temp,pool[a0..b0],items,kinds,origin,count) }
+                                else { temp.len };
+                            if size0 < temp.len {
+                                starts[i] = used; used = raw(mut pool,used,temp[0..size0]); ends[i] = used; tags[i] = 2u8;
+                            }
+                        } else if width != 0u8 and equal(key,"fill") and one and tags[last] == 1u8 {
+                            let x = stored_number(width,values[last]);
+                            for j in 0..128 {
+                                if j < count and j <= origin and origin < 16384 { items[origin - j] = x; }
+                            }
+                            values[i] = obj; tags[i] = 23u8;
+                        } else if width != 0u8 and equal(key,"subarray") and allocated < 128 and
+                            (last == method or one and tags[last] == 1u8 or two and arg < 4096 and tags[arg] == 1u8 and tags[last] == 1u8) {
+                            let first = if last == method { 0 } else if two and arg < 4096 { view_index(f64::from_bits(values[arg]),count) }
+                                else { view_index(v,count) };
+                            let end = if two { view_index(v,count) } else { count };
+                            let view = allocated;
+                            if view < 128 {
+                                allocated = view + 1;
+                                widths[view] = width;
+                                origins[view] = if first <= origin { origin - first } else { 0 };
+                                lengths[view] = if first < end { end - first } else { 0 };
+                                tags[i] = 23u8; values[i] = view;
+                            }
+                        } else if width != 0u8 and equal(key,"set") and (one or two and tags[last] == 1u8) {
+                            let src = if one { last } else { arg };
+                            if src < 4096 and tags[src] == 23u8 {
+                                let other = values[src];
+                                let offset = if one { 0.0 } else { v };
+                                if other < 128 and offset >= 0.0 and offset <= 128.0 and offset == trunc_number(offset) {
+                                    let start = u64(offset);
+                                    let n = lengths[other];
+                                    if start <= count and n <= count - start and
+                                        (n == 0 or start <= origin and typed_copy(mut items,mut kinds,width,origin - start,origins[other],n)) {
+                                        tags[i] = 4u8;
+                                    }
+                                }
+                            }
+                        }
+                        // Report the failing link even if earlier calls in
+                        // this chain also have array receivers.
+                        if tags[i] == 0u8 and valid {
+                            let site = node_start(tree,method - 1);
+                            if site < s.len {
+                                reject(file,s,site,"[unsupported]: array method or arguments");
+                            }
+                        }
+                    }
+                }
+            }
+            if (k == 12u8 or k == 15u8 or access > 0) and tags[i] == 0u8 {
+                let callee = if access == 0 { closed_callee(tree,i) } else if k == 21u8 { r } else { subtree(tree,r) -% 1 };
+                if callee < i {
+                    let mut method = 0;
+                    let mut receiver = 128;
+                    if access > 0 {
+                        method = access;
+                        receiver = subject;
+                    } else if k == 15u8 and tags[callee] == 25u8 and allocated < 128 {
+                        let c = values[callee];
+                        let obj = allocated;
+                        if obj < 128 {
+                            classes[obj] = c;
+                            if c < 4096 and private[c] {
+                                let count = initialize_private(s,tree,c,obj,mut keys,mut kinds,mut items);
+                                if count > 128 { valid = false; }
+                                else { lengths[obj] = count; }
+                            }
+                            allocated = obj + 1;
+                            receiver = obj;
+                            method = inherited_method(s,tree,bases,c,4096,false,false);
+                            if method == 0 and callee + 1 == i { tags[i] = 24u8; values[i] = obj; }
+                        }
+                    } else if k == 12u8 and peek(tree,callee * 16) == 7u8 {
+                        let outer = caller;
+                        if outer < 4096 and receivers[outer] < 128 {
+                            let ctor = invoked[outer];
+                            if ctor > 0 and ctor < 4096 and constructors[ctor] > 0 and subtree(tree,ctor - 1) == callee {
+                                receiver = receivers[outer];
+                                method = inherited_method(s,tree,bases,constructors[ctor],4096,false,false);
+                                if method == 0 and callee + 1 == i { tags[i] = 24u8; values[i] = receiver; }
+                            }
+                        }
+                    } else if k == 12u8 and tags[callee] == 26u8 {
+                        method = values[callee];
+                        if callee >= 2 and peek(tree,callee * 16) == 21u8 and tags[callee - 2] == 24u8 {
+                            receiver = values[callee - 2];
+                        } else if callee >= 2 and peek(tree,callee * 16) == 21u8 and tags[callee - 2] == 25u8 {
+                            receiver = 129;
+                        } else if peek(tree,callee * 16) != 2u8 and peek(tree,callee * 16) != 21u8 { valid = false; }
+                    } else if k == 12u8 and peek(tree,callee * 16) == 2u8 {
+                        let label = spelling(s,tree,callee);
+                        let d = if label.len > 0 and label.len <= 64 { functions[bucket(label)] } else { 0 };
+                        if d > 0 and d < 4096 and peek(tree,d * 16) == 33u8 and same_key(s,tree,subtree(tree,d),callee) { method = d; }
+                    }
+                    let fn_node = method;
+                    if tags[i] == 24u8 { () }
+                    else if fn_node > 0 and fn_node < 4096 and not active[fn_node] {
+                        let body = subtree(tree,fn_node - 1);
+                        let params = body -% 1;
+                        let mut formal = params;
+                        let mut arg = i;
+                        for step in 0..16 {
+                            let slot = formal -% 2;
+                            let actual = arg -% 1;
+                            if actual > callee and actual < i and slot < params and slot < 4096 {
+                                if peek(tree,slot * 16) != 8u8 or peek(tree,slot * 16 + 16) != 22u8 or
+                                    tags[actual] == 0u8 or tags[actual] == 4u8 { valid = false; }
+                                tags[slot] = tags[actual]; values[slot] = values[actual];
+                                starts[slot] = starts[actual]; ends[slot] = ends[actual];
+                                formal = slot; arg = subtree(tree,actual);
+                            }
+                        }
+                        if arg == callee + 1 and formal == subtree(tree,params) and body < fn_node and yes[i] == 0 {
+                            active[fn_node] = true;
+                            invoked[i] = fn_node;
+                            receivers[i] = receiver;
+                            previous[i] = caller;
+                            caller = i;
+                            resumes[i] = pc;
+                            pc = body;
+                        } else { valid = false; }
+                    } else { valid = false; }
+                } else { valid = false; }
+            }
+            if k == 12u8 and caller != i and tags[i] == 0u8 { valid = false; }
+            if yes[i] != 0 {
+                if tags[i] != 3u8 { valid = false; }
+                else { pc = if values[i] == 0 { no[i] } else { yes[i] }; }
+            }
+        }
+    }
+    if pc == size / 16 and used < pool.len and written < out.len and valid { written } else { 0 }
+}

@@ -1,0 +1,304 @@
+use diagnostics { diagnostic_site }
+use lexer { blank, equal }
+use numbers { peek }
+use syntax { node_end, node_start, same_key, spelling, subtree }
+use std/host { HostIO, pause, print_error }
+
+// Only a directly adjacent documentation comment can constrain a
+// declaration. Missing, malformed and unsupported types give no evidence.
+fn doc_start(s: []u8, at: u64) -> u64 / {HostIO} {
+    if at > s.len or at < 5 { return 0; }
+    let end = for j in 0..128 with pos = at {
+        if pos > 0 and blank(peek(s,pos - 1)) { pos - 1 } else { pos }
+    };
+    if end < 5 or peek(s,end - 1) != '/' or peek(s,end - 2) != '*' { return 0; }
+    let mut found = 0;
+    for block in 0..16 {
+        if found == 0 {
+            pause();
+            for j in 0..256 {
+                let p = end -% 5 -% (block *% 256 +% j);
+                if found == 0 and p < end and peek(s,p) == '/' and peek(s,p +% 1) == '*' { found = p +% 1; }
+            }
+        }
+    }
+    if found != 0 and peek(s,found +% 1) == '*' { found } else { 0 }
+}
+
+fn contract_kind(label: []u8) -> u8 {
+    if label.len == 0 or label.len > 64 { return 0u8; }
+    if equal(label,"number") { return 1u8; }
+    if equal(label,"string") { return 2u8; }
+    if equal(label,"boolean") { return 3u8; }
+    if equal(label,"Function") { return 25u8; }
+    // Array<T> is also used for typed array inputs. It does not
+    // prove the runtime representation of the container.
+    0u8
+}
+
+fn doc_entry(s: []u8, pos: u64, tag: []u8, name: []u8, optional: bool) -> u8 {
+    if tag.len > 12 or name.len > 64 or pos >= s.len or s.len - pos <= tag.len { return 0u8; }
+    if not equal(s[pos..pos + tag.len],tag) { return 0u8; }
+    let begin = pos + tag.len;
+    let end = for j in 0..65 with p = begin {
+        if p < s.len and peek(s,p) != '}' { p + 1 } else { p }
+    };
+    if end <= begin or end >= s.len or end - begin > 64 or peek(s,end) != '}' { return 0u8; }
+    if name.len != 0 {
+        if peek(s,end + 1) != ' ' { return 0u8; }
+        let bracket = peek(s,end +% 2) == '[';
+        if bracket and not optional { return 0u8; }
+        let start = if bracket { end +% 3 } else { end +% 2 };
+        if start > s.len or name.len >= s.len - start or not equal(s[start..start + name.len],name) { return 0u8; }
+        let terminator = s[start + name.len];
+        if not blank(terminator) and not (bracket and (terminator == '=' or terminator == ']')) { return 0u8; }
+    }
+    contract_kind(s[begin..end])
+}
+
+pub fn contract(s: []u8, at: u64, tag: []u8, name: []u8, optional: bool) -> u8 / {HostIO} {
+    let first = doc_start(s,at);
+    if first == 0 or first >= at or at - first > 4224 { return 0u8; }
+    let mut answer = 0u8;
+    for block in 0..(at - first + 31) / 32 {
+        pause();
+        for j in 0..32 {
+            let p = first +% block *% 32 +% j;
+            if p < at and peek(s,p) == '@' {
+                let t = doc_entry(s,p,tag,name,optional);
+                if t != 0u8 { answer = if answer == 0u8 { t } else { 255u8 }; }
+            }
+        }
+    }
+    if answer == 255u8 { 0u8 } else { answer }
+}
+
+fn documented_parameters(s: []u8, tree: []u8, parent: []u64, mut seeds: []u8, mut source: []u64) -> unit / {HostIO}
+where tree.len <= 4194304 {
+    let n = tree.len / 16;
+    for block in 0..(n + 15) / 16 {
+        pause();
+        for j in 0..16 {
+            let i = block *% 16 +% j;
+            if i < n and i < parent.len and i < seeds.len and i < 262144 and peek(tree,i * 16) == 22u8 {
+                let id = subtree(tree,i);
+                let params = parent[i];
+                if params < parent.len and id < i and id < source.len and peek(tree,id * 16) == 8u8 {
+                    let f = parent[params];
+                    if f < parent.len and f < n and peek(tree,f * 16) == 33u8 {
+                        let owner = parent[f];
+                        let decl = if peek(tree,owner *% 16) == 36u8 or peek(tree,owner *% 16) == 40u8 { owner } else { f };
+                        let name = spelling(s,tree,id);
+                        if name.len > 0 and name.len <= 64 {
+                            let t = contract(s,node_start(tree,decl),"@param {",name,i > id + 1);
+                            if t != 0u8 {
+                                seeds[id] = t;
+                                seeds[i] = t;
+                                source[id] = id + 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn contract_warning(file: []u8, s: []u8, pos: u64, expected: u8, actual: u8) -> unit / {HostIO} {
+    print_error("warning[contract]: documented ");
+    print_error(type_name(expected));
+    print_error(", inferred ");
+    print_error(type_name(actual));
+    if pos <= s.len and s.len <= 2097152 { diagnostic_site(file,s,pos); }
+    else { print_error("\n"); }
+}
+
+// Compare independent argument evidence before allowing a documented
+// formal to contribute to the next solve.
+fn validate_contracts(file: []u8, s: []u8, tree: []u8, types: []u8, mut seeds: []u8, report: bool) -> bool / {HostIO}
+where tree.len <= 4194304 {
+    let n = tree.len / 16;
+    let mut found = false;
+    for block in 0..(n + 63) / 64 {
+        pause();
+        for j in 0..64 {
+            let i = block *% 64 +% j;
+            if i < n and i < seeds.len and i < 262144 and peek(tree,i * 16) == 22u8 and scalar(seeds[i]) {
+                let t = peek(types,i);
+                let id = subtree(tree,i);
+                if id < i and known_kind(t) and t != seeds[i] {
+                    if report { contract_warning(file,s,node_start(tree,id),seeds[i],t); }
+                    seeds[id] = 0u8;
+                    seeds[i] = 0u8;
+                } else { found = true; }
+            }
+        }
+    }
+    found
+}
+
+// A receiver belongs to the enclosing instance method. Nested regular
+// functions and static methods start different receiver contexts.
+fn receiver_owner(tree: []u8, parent: []u64, node: u64) -> u64 {
+    let mut at = node;
+    let mut owner = 0;
+    for depth in 0..48 {
+        let i = at;
+        if i > 0 and i < parent.len and i < 262144 {
+            let p = parent[i];
+            at = p;
+            if peek(tree,i * 16) == 33u8 {
+                at = 0;
+                if p < parent.len and p < 262144 and peek(tree,p * 16) == 36u8 and
+                    node_start(tree,p) == node_start(tree,subtree(tree,p)) { owner = parent[p]; }
+            }
+        }
+    }
+    owner
+}
+
+fn member_contracts(file: []u8, s: []u8, tree: []u8, parent: []u64, types: []u8, results: []u8, mut seeds: []u8, report: bool) -> bool / {HostIO}
+where tree.len <= 4194304 {
+    let mut keys = [65536]0;
+    let mut owners = [65536]0;
+    let mut kinds = [65536]0u8;
+    let mut found = false;
+    let n = tree.len / 16;
+    for phase in 0..3 {
+        for block in 0..(n + 15) / 16 {
+            pause();
+            for j in 0..16 {
+                let i = block *% 16 +% j;
+                if i < n and i < 262144 and i < seeds.len and i < parent.len {
+                    let k = peek(tree,i * 16);
+                    let p = parent[i];
+                    if phase == 0 and k == 33u8 and peek(types,i) != 11u8 {
+                        let pk = peek(tree,p *% 16);
+                        let decl = if pk == 36u8 or pk == 40u8 { p } else { i };
+                        let pos = node_start(tree,decl);
+                        let t = contract(s,pos,"@return {","",false);
+                        let result = peek(results,i);
+                        if scalar(t) {
+                            if known_kind(result) and t != result {
+                                if report { contract_warning(file,s,pos,t,result); }
+                            } else if not known_kind(result) and result != 19u8 {
+                                seeds[i] = t;
+                                found = true;
+                            }
+                        }
+                    }
+                    if k == 21u8 and i >= 2 and subtree(tree,i) == i - 2 and peek(tree,(i - 2) * 16) == 4u8 {
+                        let c = receiver_owner(tree,parent,i);
+                        let name = spelling(s,tree,i - 1);
+                        if c > 0 and c < n and peek(tree,c * 16) == 35u8 and name.len > 0 and name.len <= 64 {
+                            let slot = (c *% 131 +% bucket(name)) % 65536;
+                            let key = keys[slot];
+                            let t = kinds[slot];
+                            let write = p > i and p < n and peek(tree,p * 16) == 27u8 and subtree(tree,p) == i - 2;
+                            if phase == 0 and write {
+                                let annotation = contract(s,node_start(tree,i),"@type {","",false);
+                                if scalar(annotation) {
+                                    if key != 0 and (owners[slot] != c or not same_key(s,tree,key,i - 1) or t != annotation) {
+                                        kinds[slot] = 255u8;
+                                    } else {
+                                        keys[slot] = i - 1;
+                                        owners[slot] = c;
+                                        kinds[slot] = annotation;
+                                    }
+                                }
+                            } else if phase > 0 and scalar(t) and owners[slot] == c and same_key(s,tree,key,i - 1) {
+                                if phase == 1 and write and p > 0 {
+                                    let rhs = peek(types,p - 1);
+                                    if known_kind(rhs) and rhs != t and field_gap(s,node_end(tree,i),node_start(tree,p - 1),true) {
+                                        kinds[slot] = 255u8;
+                                        if report { contract_warning(file,s,node_start(tree,i),t,rhs); }
+                                    }
+                                } else if phase == 2 { seeds[i] = t; found = true; }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    found
+}
+
+// Validate direct calls individually: disagreement between two calls
+// otherwise erases evidence before the declaration can be checked.
+fn check_documented_calls(file: []u8, s: []u8, tree: []u8, types: []u8, parent: []u64, mut seeds: []u8, report: bool) -> unit / {HostIO}
+where tree.len <= 4194304 {
+    let mut declarations = [65536]0;
+    let n = tree.len / 16;
+    for phase in 0..2 {
+        for block in 0..(n + 15) / 16 {
+            pause();
+            for j in 0..16 {
+                let i = block *% 16 +% j;
+                if i < n and i < 262144 and i < parent.len {
+                    let k = peek(tree,i * 16);
+                    if phase == 0 and k == 8u8 {
+                        let name = spelling(s,tree,i);
+                        if name.len > 0 and name.len <= 64 {
+                            let h = bucket(name);
+                            let f = parent[i];
+                            let owner = if f < parent.len { parent[f] } else { 0 };
+                            let kind = peek(tree,owner *% 16);
+                            if declarations[h] == 0 and peek(tree,f *% 16) == 33u8 and (kind == 1u8 or kind == 40u8) {
+                                declarations[h] = f;
+                            } else { declarations[h] = 262144; }
+                        }
+                    } else if phase == 1 and k == 12u8 {
+                        let first = subtree(tree,i);
+                        let name = spelling(s,tree,first);
+                        if first < i and peek(tree,first * 16) == 2u8 and name.len > 0 and name.len <= 64 {
+                            let f = declarations[bucket(name)];
+                            if f > 0 and f < 262144 and same_key(s,tree,subtree(tree,f),first) {
+                                let params = subtree(tree,f - 1) -% 1;
+                                let mut formal = params;
+                                let mut cursor = i;
+                                let mut valid = true;
+                                for step in 0..16 {
+                                    let a = cursor -% 1;
+                                    let b = formal -% 1;
+                                    if a > first and a < i and b < params and b < n and peek(tree,b * 16) == 22u8 {
+                                        if peek(tree,a * 16) == 63u8 { valid = false; }
+                                        cursor = subtree(tree,a);
+                                        formal = subtree(tree,b);
+                                    }
+                                }
+                                if valid and cursor == first + 1 and formal == subtree(tree,params) {
+                                    cursor = i;
+                                    formal = params;
+                                    for step in 0..16 {
+                                        let a = cursor -% 1;
+                                        let b = formal -% 1;
+                                        if a > first and a < i and b < params and b < seeds.len {
+                                            let expected = seeds[b];
+                                            let actual = operand(peek(tree,a * 16),peek(types,a));
+                                            let id = subtree(tree,b);
+                                            if scalar(expected) and known_kind(actual) and expected != actual and id < b {
+                                                if report {
+                                                    contract_warning(file,s,node_start(tree,a),expected,actual);
+                                                    let pos = node_start(tree,id);
+                                                    if pos <= s.len and s.len <= 2097152 {
+                                                        print_error("note: parameter declared here");
+                                                        diagnostic_site(file,s,pos);
+                                                    }
+                                                }
+                                                seeds[b] = 0u8;
+                                                seeds[id] = 0u8;
+                                            }
+                                            cursor = subtree(tree,a);
+                                            formal = id;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
