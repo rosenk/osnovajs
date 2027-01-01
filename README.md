@@ -73,32 +73,78 @@ first descendant index. Stop at the parent's subtree boundary.
 
 | ID | Kind | ID | Kind |
 |---:|---|---:|---|
-| 1 | Program | 14 | ArrayExpression |
-| 2 | IdentifierReference | 15 | NewExpression |
-| 3 | IdentifierName | 16 | ObjectExpression |
-| 4 | ThisExpression | 17 | FunctionBody |
-| 5 | BooleanLiteral | 18 | BlockStatement |
-| 6 | NullLiteral | 19 | FormalParameters |
-| 7 | Super | 20 | RegExpLiteral |
-| 8 | BindingIdentifier | 21 | StaticMemberExpression |
-| 9 | NumericLiteral | 22 | FormalParameter |
-| 10 | StringLiteral | 23 | VariableDeclaration |
-| 11 | ParenthesizedExpression | 24 | VariableDeclarator |
-| 12 | CallExpression | 25 | ReturnStatement |
-| 13 | ComputedMemberExpression | | |
+| 1 | Program | 31 | ConditionalExpression |
+| 2 | IdentifierReference | 32 | ExpressionStatement |
+| 3 | IdentifierName | 33 | Function |
+| 4 | ThisExpression | 34 | Class |
+| 5 | BooleanLiteral | 35 | ClassBody |
+| 6 | NullLiteral | 36 | MethodDefinition |
+| 7 | Super | 37 | ArrowFunctionExpression |
+| 8 | BindingIdentifier | 38 | ObjectProperty |
+| 9 | NumericLiteral | 39 | ImportDeclaration |
+| 10 | StringLiteral | 40 | ExportNamedDeclaration |
+| 11 | ParenthesizedExpression | 41 | ImportSpecifier |
+| 12 | CallExpression | 42 | ExportSpecifier |
+| 13 | ComputedMemberExpression | 43 | ObjectPattern |
+| 14 | ArrayExpression | 44 | BindingProperty |
+| 15 | NewExpression | 45 | StaticBlock |
+| 16 | ObjectExpression | 46 | ArrayPattern |
+| 17 | FunctionBody | 47 | IfStatement |
+| 18 | BlockStatement | 48 | ForStatement |
+| 19 | FormalParameters | 49 | ForInStatement |
+| 20 | RegExpLiteral | 50 | ForOfStatement |
+| 21 | StaticMemberExpression | 51 | WhileStatement |
+| 22 | FormalParameter | 52 | BreakStatement |
+| 23 | VariableDeclaration | 53 | ContinueStatement |
+| 24 | VariableDeclarator | 54 | ThrowStatement |
+| 25 | ReturnStatement | 55 | SequenceExpression |
+| 26 | BinaryExpression | 56 | TemplateElement |
+| 27 | AssignmentExpression | 57 | TemplateLiteral |
+| 28 | LogicalExpression | 58 | SwitchStatement |
+| 29 | UnaryExpression | 59 | SwitchCase |
+| 30 | UpdateExpression |  | |
 
-On three.core.js 0.186.0 the first implementation matched 111580 of
-142369 OXC visitor nodes by kind and byte range, with 827 extra records.
-This comparison does not certify parent relationships. Binary operators,
-function declarations, control flow and templates still lack complete
-nodes. The scan took 0.08 seconds with 8448 KiB peak RSS on Linux x86-64.
-The node buffer holds 262144 records including the root. A file above
-2097152 bytes fails with sourceBytes. Exhausting nodeCount fails before
-any records are printed.
+The node buffer holds 262144 records including the root. The nesting and
+operator stacks each hold 1024 entries. Input above 2097152 bytes fails
+with sourceBytes. Exhausting nodeCount fails before any records are printed.
 
+## Reproduce the syntax checks
+
+The optional development tests require Python 3.10+ and a Rust toolchain
+compatible with the locked OXC 0.137.0 dependencies. The compiler in
+`src/` uses neither. From the repository root with Osnova on PATH, run
+
+```sh
+mkdir -p target
+osnova build --forbid-busy -o target/osnovajs src
+osnova test src
+python3 tests/edges.py
+cargo build --locked --manifest-path tests/oxc/Cargo.toml --target-dir target
+python3 tests/compare.py --strict tests/operators.js tests/pattern.js tests/templates.js
+```
+
+For a larger comparison supply local ES modules with distinct basenames.
+The inputs below are external fixtures. Use Three.js 0.186.0 and set
+`GAME` to the directory containing the game sources and node_modules.
+
+```sh
+python3 tests/compare.py "$GAME"/src/*.js \
+  "$GAME"/node_modules/three/build/three.core.js \
+  "$GAME"/node_modules/three/build/three.module.js
+osnova trust --json src
+```
+
+Each run regenerates OXC visitor records under `target/refs`, checks
+subtree boundaries, compares multisets of (kind, start, end), and writes
+differences with byte columns to `target/mismatches.tsv`. Use `--strict`
+to fail on missing or extra nodes. Matching spans alone do not prove
+that parent relationships or JavaScript semantics agree.
+
+On three.core.js the current tree matches 141994 of 142369 records with
+246 extras. A Linux x86-64 run took 0.13 seconds with 8708 KiB peak RSS.
 The [compiler trust report](docs/trust.json) gives a stack bound of
-3872 bytes, no Grow or Busy, and an unknown region payload for ring.
-RSS is a measurement on this input, not a proven total memory bound.
+6624 bytes, zero Grow and Busy, and an unknown region payload for
+`ring`. RSS is a measurement on this input, not a proven total bound.
 
 ## License
 

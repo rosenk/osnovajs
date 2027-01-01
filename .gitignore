@@ -2,3 +2,4 @@
 /osnovajs
 /target/
 *.osnc
+/tests/oxc/target/

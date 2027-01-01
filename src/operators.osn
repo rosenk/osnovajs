@@ -1,0 +1,36 @@
+use std/text { equal }
+
+// Increasing binding strength. 0 flushes the current expression, 99
+// continues an operand (including property access and invocation).
+fn binding_power(t: []u8, lhs: bool) -> u64 {
+    if t.len == 0 { return 0; }
+    let c = t[0];
+    if c == ';' or c == ',' or c == ')' or c == ']' or c == '}' or c == ':' { return 0; }
+    if t.len > 10 { return 99; }
+    if equal(t,"++") or equal(t,"--") { return if lhs { 17 } else { 16 }; }
+    if not lhs {
+        if equal(t,"!") or equal(t,"~") or equal(t,"+") or equal(t,"-") or
+            equal(t,"typeof") or equal(t,"delete") or equal(t,"void") { return 15; }
+        return 99;
+    }
+    if equal(t,"==") or equal(t,"!=") or equal(t,"===") or equal(t,"!==") { return 9; }
+    if equal(t,"<=") or equal(t,">=") or equal(t,"<") or equal(t,">") or equal(t,"in") or equal(t,"instanceof") { return 10; }
+    if equal(t,"=>") { return 0; }
+    if t[t.len - 1] == '=' and not letter(c) { return 2; }
+    if equal(t,"?") { return 3; }
+    if equal(t,"||") or equal(t,"??") { return 4; }
+    if equal(t,"&&") { return 5; }
+    if equal(t,"|") { return 6; }
+    if equal(t,"^") { return 7; }
+    if equal(t,"&") { return 8; }
+    if equal(t,"<<") or equal(t,">>") or equal(t,">>>") { return 11; }
+    if equal(t,"+") or equal(t,"-") { return 12; }
+    if equal(t,"*") or equal(t,"/") or equal(t,"%") { return 13; }
+    if equal(t,"**") { return 14; }
+    99
+}
+
+fn operator_kind(power: u64) -> k: u64 where k <= 255 {
+    if power == 2 { 27 } else if power == 3 { 31 } else if power == 4 or power == 5 { 28 }
+    else if power == 15 { 29 } else if power >= 16 { 30 } else { 26 }
+}
