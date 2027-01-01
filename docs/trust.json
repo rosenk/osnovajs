@@ -88,7 +88,7 @@
           "io_call: region here payload: at most 8 bytes (0.0078125 KiB)",
           "io_output: region here payload: at most 8 bytes (0.0078125 KiB)",
           "io_record: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "lower_package: region here payload: at most 1245488 bytes (1216.296875 KiB)",
+          "lower_package: region here payload: at most 1245520 bytes (1216.328125 KiB)",
           "number_binding: region here payload: at most 8 bytes (0.0078125 KiB)",
           "math_extreme: region here payload: at most 32 bytes (0.03125 KiB)",
           "lower_loop: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -97,7 +97,8 @@
           "lower_increment: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower_member: region here payload: at most 16 bytes (0.015625 KiB)",
           "lower_args: region here payload: at most 160 bytes (0.15625 KiB)",
-          "lower: region here payload: at most 1015928 bytes (992.1171875 KiB)",
+          "lower: region here payload: at most 1085560 bytes (1060.1171875 KiB)",
+          "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 24 bytes (0.0234375 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 24 bytes (0.0234375 KiB)",
@@ -110,8 +111,16 @@
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "runtime_route: region here payload: at most 0 bytes (0 KiB)",
           "unsupported_node: region here payload: at most 16 bytes (0.015625 KiB)",
+          "map_keys: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "map_keys: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "map_entry: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "map_read: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "map_guard: region here payload: at most 0 bytes (0 KiB)",
+          "unchecked_map_read: region here payload: at most 0 bytes (0 KiB)",
+          "unchecked_map_read: region here payload: at most 8 bytes (0.0078125 KiB)",
           "method_fields: region here payload: at most 8 bytes (0.0078125 KiB)",
           "method_fields: region here payload: at most 8 bytes (0.0078125 KiB)",
           "method_call: region here payload: at most 16 bytes (0.015625 KiB)",
@@ -283,7 +292,7 @@
       {
         "title": "program",
         "lines": [
-          "version 55dd3532430c875576faf10bbe200835",
+          "version b03eb30f875613dec7e4b41f82b5f162",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -298,7 +307,7 @@
         ]
       }
     ],
-    "version": "55dd3532430c875576faf10bbe200835",
+    "version": "b03eb30f875613dec7e4b41f82b5f162",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 7968,
@@ -637,7 +646,7 @@
       {
         "function": "lower_package",
         "region": "here",
-        "bytes": 1245488
+        "bytes": 1245520
       },
       {
         "function": "number_binding",
@@ -682,7 +691,12 @@
       {
         "function": "lower",
         "region": "here",
-        "bytes": 1015928
+        "bytes": 1085560
+      },
+      {
+        "function": "lower",
+        "region": "here",
+        "bytes": 8
       },
       {
         "function": "lower",
@@ -745,6 +759,11 @@
         "bytes": 8
       },
       {
+        "function": "lower",
+        "region": "here",
+        "bytes": 8
+      },
+      {
         "function": "runtime_route",
         "region": "here",
         "bytes": 0
@@ -753,6 +772,41 @@
         "function": "unsupported_node",
         "region": "here",
         "bytes": 16
+      },
+      {
+        "function": "map_keys",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "map_keys",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "map_entry",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "map_read",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "map_guard",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "unchecked_map_read",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "unchecked_map_read",
+        "region": "here",
+        "bytes": 8
       },
       {
         "function": "method_fields",

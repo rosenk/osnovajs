@@ -112,7 +112,7 @@ fn main() {
     slots.push(p.fns.iter().position(|f| f.name == "js_matches").unwrap() as u64);
     slots.push(p.fns.iter().position(|f| f.name == "js_radix").unwrap() as u64);
     slots.push(p.fns.iter().position(|f| f.name == "js_integer").unwrap() as u64);
-    for label in ["js_fixed", "js_fixed_input", "js_decimal", "js_decimal_length", "js_char_code", "js_set_match", "js_set_count"] {
+    for label in ["js_fixed", "js_fixed_input", "js_decimal", "js_decimal_length", "js_char_code", "js_set_match", "js_set_count", "js_map_hit", "js_map_pick", "js_map_found", "js_map_size"] {
         slots.push(p.fns.iter().position(|f| f.name == label).unwrap() as u64);
     }
     slots.extend(patches);

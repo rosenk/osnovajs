@@ -7,7 +7,7 @@ use std/host { HostIO, pause }
 fn set_query(mut buf: []u8, at: u64, first: u64, count: u64, query: u64,
     links: []u64, values: []u64, ids: []u64, start: u64, row: u64, col: u64,
     mut out: []u64) -> u64 / {HostIO}
-where links.len == 4096, values.len == 4096, ids.len == 31, out.len == 1 {
+where links.len == 4096, values.len == 4096, ids.len == 35, out.len == 1 {
     if count > 64 { return 0; }
     let mut p = at;
     let mut next = first;

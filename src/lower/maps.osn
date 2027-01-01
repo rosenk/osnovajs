@@ -1,0 +1,157 @@
+use fold { closed_callee, scalar_op }
+use lexer { equal }
+use numbers { byte, peek }
+use osnc { integer_atom, name }
+use syntax { node_start, node_end, spelling, subtree, same_key }
+use std/host { HostIO, pause }
+
+fn map_label(s: []u8, tree: []u8, key: u64) -> []u8 {
+    let literal = spelling(s,tree,key);
+    if literal.len >= 2 { return literal[1..literal.len - 1]; }
+    ""
+}
+
+// Reserve a presence cell and a value cell for each possible key before
+// entering any conditional writes. Only direct named receivers can set.
+fn map_keys(s: []u8, tree: []u8, root: u64, first: u64, mut keys: []u64,
+    mut initial: []u64) -> u64 / {HostIO}
+where tree.len <= 65536, keys.len == 4096, initial.len == 4096 {
+    let n = tree.len / 16;
+    let ctor = subtree(tree,root);
+    if ctor == 0 or ctor >= root or root >= n or first >= 4096 { return 4097; }
+    let mut end = first;
+    for j in ctor + 1..n {
+        pause();
+        if peek(tree,j * 16) == 10u8 and (j < root and peek(tree,(j + 2) * 16) == 14u8 or
+            j > root and j >= 3 and peek(tree,(j - 1) * 16) == 21u8 and
+            same_key(s,tree,j - 3,ctor - 1) and equal(spelling(s,tree,j - 2),"set")) {
+            let text = map_label(s,tree,j);
+            if text.len > 256 { return 4097; }
+            let mut slot = end;
+            let limit = end;
+            if first <= limit and limit <= 4096 {
+                for k in first..limit {
+                    pause();
+                    if equal(text,map_label(s,tree,keys[k])) { slot = k; }
+                }
+            }
+            let at = slot;
+            if at < 4096 and at < first + 64 {
+                if at == end { keys[at] = j; end = at + 1; }
+                if j < root { initial[at] = j + 1; }
+            } else { return 4097; }
+        }
+    }
+    end
+}
+
+fn map_entry(mut buf: []u8, at: u64, cell: u64, region_id: u64, label: []u8,
+    value: u64, file: u64, row: u64, col: u64) -> u64 {
+    let mut p = io_var(mut buf,at,1,cell +% 8192);
+    p = byte(mut buf,p,8);
+    p = name(mut buf,p,label);
+    p = io_span(mut buf,p,file,row,col);
+    if value == 0 { return optional_cells(mut buf,p,cell,region_id,file,row,col); }
+    p = io_var(mut buf,p,1,cell +% 4096);
+    p = byte(mut buf,p,12);
+    p = io_var(mut buf,p,0,region_id);
+    p = byte(mut buf,p,4);
+    p = byte(mut buf,p,1);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_var(mut buf,p,1,cell);
+    p = byte(mut buf,p,12);
+    p = io_var(mut buf,p,0,region_id);
+    io_var(mut buf,p,0,value)
+}
+
+// Each step snapshots both the selected number and its presence bit.
+// A later set must never change a previously returned value.
+fn map_read(mut buf: []u8, at: u64, cell: u64, id: u64, key: u64, arg: bool,
+    ids: []u64, row: u64, col: u64) -> u64 where ids.len == 35 {
+    let mut p = io_var(mut buf,at,1,id +% 8192);
+    p = io_var(mut buf,p,22,cell +% 4096);
+    p = io_span(mut buf,p,ids[10],row,col);
+    if key == 0 {
+        p = io_var(mut buf,p,1,id);
+        p = io_call(mut buf,p,ids[34],2);
+        p = io_var(mut buf,p,0,id -% 2);
+        return io_var(mut buf,p,0,id +% 8192);
+    }
+    p = io_var(mut buf,p,1,id +% 12288);
+    p = io_call(mut buf,p,ids[31],4);
+    p = integer_atom(mut buf,p,if arg { key } else { 0 },64);
+    p = io_var(mut buf,p,0,if arg { cell +% 8192 } else { key });
+    p = io_var(mut buf,p,0,cell +% 8192);
+    p = io_var(mut buf,p,0,id +% 8192);
+    p = io_span(mut buf,p,ids[10],row,col);
+    p = io_var(mut buf,p,1,id +% 4096);
+    p = io_call(mut buf,p,ids[33],2);
+    p = io_var(mut buf,p,0,id +% 12288);
+    p = io_var(mut buf,p,0,id +% 4094);
+    p = io_span(mut buf,p,ids[10],row,col);
+    p = io_var(mut buf,p,1,id -% 1);
+    p = io_var(mut buf,p,22,cell);
+    p = io_span(mut buf,p,ids[10],row,col);
+    p = io_var(mut buf,p,1,id);
+    p = io_call(mut buf,p,ids[32],3);
+    p = io_var(mut buf,p,0,id +% 12288);
+    p = io_var(mut buf,p,0,id -% 1);
+    io_var(mut buf,p,0,id -% 2)
+}
+
+fn map_guard(tree: []u8, read: u64, binding: u64, s: []u8) -> bool / {HostIO}
+where tree.len <= 65536 {
+    let n = tree.len / 16;
+    if read >= n { return false; }
+    for j in read + 1..n {
+        pause();
+        if peek(tree,j * 16) == 31u8 and subtree(tree,j - 1) <= read {
+            let f = subtree(tree,j);
+            let yes = subtree(tree,j - 1) -% 1;
+            if f > binding and f < read and yes < read and subtree(tree,yes) == f + 3 and
+                peek(tree,(f + 2) * 16) == 26u8 and same_key(s,tree,f,binding) and
+                equal(spelling(s,tree,f + 1),"undefined") and equal(scalar_op(s,node_end(tree,f),node_start(tree,f + 1)),"===") { return true; }
+        }
+    }
+    false
+}
+
+// An export is skipped by executable lowering. Recover a more specific
+// diagnostic for direct arithmetic on the result of a known Map.get.
+pub fn unchecked_map_read(s: []u8, tree: []u8) -> u64 / {HostIO}
+where tree.len <= 65536 {
+    let n = tree.len / 16;
+    for i in 0..n {
+        pause();
+        if i > 0 and peek(tree,i * 16) == 26u8 {
+            let lhs = subtree(tree,i - 1) -% 1;
+            if lhs < i {
+                let op = scalar_op(s,node_end(tree,lhs),node_start(tree,i - 1));
+                if equal(op,"+") or equal(op,"-") or equal(op,"*") or equal(op,"/") {
+                    for side in 0..2 {
+                        let call = if side == 0 { lhs } else { i - 1 };
+                        let obj = subtree(tree,call);
+                        if obj < call and call < i and peek(tree,call * 16) == 12u8 and
+                            peek(tree,obj * 16) == 2u8 and equal(spelling(s,tree,obj + 1),"get") and
+                            closed_callee(tree,call) == obj + 2 and peek(tree,(obj + 2) * 16) == 21u8 {
+                            let mut known = false;
+                            for j in 0..obj {
+                                pause();
+                                if peek(tree,j * 16) == 8u8 and same_key(s,tree,j,obj) {
+                                    known = false;
+                                }
+                                if j > 0 and peek(tree,j * 16) == 24u8 and peek(tree,(j - 1) * 16) == 15u8 {
+                                    let binding = subtree(tree,j);
+                                    if binding < j and same_key(s,tree,binding,obj) and subtree(tree,j - 1) == binding + 1 and
+                                        equal(spelling(s,tree,binding + 1),"Map") { known = true; }
+                                }
+                            }
+                            if known { return node_start(tree,obj + 1); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    0
+}

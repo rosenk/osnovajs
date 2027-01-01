@@ -7,7 +7,7 @@ aspect examples passed failed unsupported
 06-classes 11 11 0 0
 07-arrays 14 6 4 4
 08-typed-arrays 6 4 1 1
-09-missing-values 7 1 2 4
+09-missing-values 7 2 2 3
 10-folding 5 1 1 3
 11-modules 6 1 0 5
 12-environment 6 2 1 3
@@ -18,13 +18,13 @@ aspect examples passed failed unsupported
 17-math 11 11 0 0
 18-vectors 10 10 0 0
 19-text 10 7 1 2
-20-collections 15 5 0 10
+20-collections 15 6 0 9
 21-simulation 8 8 0 0
 22-patterns 10 2 1 7
-total 204 120 21 63
-runtime 98 60 2 36
+total 204 122 21 61
+runtime 98 61 2 35
 open 0 0 0 0
-decided 204 120 21 63
+decided 204 122 21 61
 failures by first mismatch
 0 wrong output
 14 wrong tool
@@ -48,8 +48,6 @@ unsupported by diagnostic
 1 assignment
 1 cannot compile call to `createTexture()`
 1 cannot compile call to `filter()`
-1 cannot compile call to `get()`
-1 cannot compile call to `has()`
 1 cannot compile call to `join()`
 1 cannot compile call to `log()`
 1 cannot compile call to `now()`
@@ -79,7 +77,6 @@ runtime unsupported by diagnostic
 1 assignment
 1 cannot compile call to `createTexture()`
 1 cannot compile call to `filter()`
-1 cannot compile call to `has()`
 1 cannot compile call to `join()`
 1 cannot compile call to `sort()`
 1 cannot compile call to `toUpperCase()`
@@ -117,7 +114,6 @@ failed 08-typed-arrays/unknown-length.mjs — wrong tool (expected osnova): osno
 failed 09-missing-values/certain-failure.mjs — wrong code (expected A3): osnovajs unsupported at tests/conformance/09-missing-values/certain-failure.mjs:5 — cannot compile call to `find()`
 unsupported 09-missing-values/find-checked.mjs — osnovajs unsupported at tests/conformance/09-missing-values/find-checked.mjs:8 — cannot compile call to `find()`
 failed 09-missing-values/find-unchecked.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/09-missing-values/find-unchecked.mjs:9 — cannot compile call to `find()`
-unsupported 09-missing-values/map-get-checked.mjs — osnovajs unsupported at tests/conformance/09-missing-values/map-get-checked.mjs:7 — cannot compile call to `get()`
 unsupported 09-missing-values/nullish-and-or.mjs — osnovajs unsupported at tests/conformance/09-missing-values/nullish-and-or.mjs:7 — cannot compile call to `log()`
 unsupported 09-missing-values/optional-chaining.mjs — osnovajs unsupported at tests/conformance/09-missing-values/optional-chaining.mjs:5 — record literal
 failed 10-folding/loop-that-never-ends.mjs — wrong code (expected A4): osnovajs unsupported at tests/conformance/10-folding/loop-that-never-ends.mjs:5 — while statement
@@ -157,7 +153,6 @@ failed 19-text/repeat-without-bound.mjs — wrong code (expected A4): osnovajs u
 unsupported 20-collections/binary-search.mjs — osnovajs unsupported at tests/conformance/20-collections/binary-search.mjs:14 — binary expression
 unsupported 20-collections/filter-map-reduce.mjs — osnovajs unsupported at tests/conformance/20-collections/filter-map-reduce.mjs:15 — cannot compile call to `filter()`
 unsupported 20-collections/grid.mjs — osnovajs unsupported at tests/conformance/20-collections/grid.mjs:9 — cannot compile call to `isInteger()`
-unsupported 20-collections/map-with-checked-key.mjs — osnovajs unsupported at tests/conformance/20-collections/map-with-checked-key.mjs:14 — cannot compile call to `has()`
 unsupported 20-collections/queue-drained-by-time.mjs — osnovajs unsupported at tests/conformance/20-collections/queue-drained-by-time.mjs:15 — logical expression
 unsupported 20-collections/remove-at-checked-index.mjs — osnovajs unsupported at tests/conformance/20-collections/remove-at-checked-index.mjs:8 — array literal
 unsupported 20-collections/ring-buffer.mjs — osnovajs unsupported at tests/conformance/20-collections/ring-buffer.mjs:21 — cannot compile call to `join()`

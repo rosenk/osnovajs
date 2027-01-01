@@ -500,3 +500,16 @@ fn js_set_match(hit: bool, a: f64, b: f64) -> bool {
 fn js_set_count(count: f64, duplicate: bool) -> f64 {
     if duplicate { count } else { count + 1.0 }
 }
+
+fn js_map_hit(index: u64, text: []u8, label: []u8, present: bool) -> bool / {HostIO, HostWait} {
+    present and js_matches(index,text,label)
+}
+
+fn js_map_pick(hit: bool, value: f64, previous: f64) -> f64 {
+    if hit { value } else { previous }
+}
+
+fn js_map_found(hit: bool, previous: bool) -> bool { hit or previous }
+fn js_map_size(count: f64, present: bool) -> f64 {
+    if present { count + 1.0 } else { count }
+}

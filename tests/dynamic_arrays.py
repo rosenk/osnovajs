@@ -133,3 +133,39 @@ for count in (64, 65):
     check(f"const s = new Set([{items}]); console.log(s.size);",
           {"0": "7\n"}, reject="frontend" if count > 64 else None)
 print("Numeric Set membership, duplicate keys and insertion limits passed")
+
+check("""
+const m = new Map([["x", 1], ["x", 0]]);
+const old = m.get("x");
+m.set("x", n);
+if (n > 0) m.set("new", 0);
+const v = m.get("new");
+const now = m.get("x");
+console.log(old === undefined ? -1 : old);
+console.log(now === undefined ? -1 : now);
+console.log(v === undefined ? -1 : v);
+console.log(m.has("new"));
+console.log(m.size);
+""", {"2": "0\n2\n0\ntrue\n2\n", "-3": "0\n-3\n-1\nfalse\n1\n"})
+check('const m = new Map(); const v = m.get("x"); console.log(v + n);', reject="frontend")
+check('const m = new Map(); m.set(process.argv[2], n); console.log(m.size);', reject="frontend")
+check("""
+const m = new Map();
+console.log(m.get("x") ?? 7);
+m.set("x", n);
+console.log(m.get("x") ?? 7);
+console.log(m.get("y") ?? n);
+""", {"0": "7\n0\n0\n", "5": "7\n5\n5\n"})
+for count in (64, 65):
+    pairs = ",".join(f'["k{i}",{i}]' for i in range(count))
+    check(f'const keys = new Map([{pairs}]); console.log(keys.size); console.log(keys.get("k63") ?? 7);',
+          {"0": "64\n63\n"}, reject="frontend" if count > 64 else None)
+print("Map reads, conditional writes, missing keys and snapshots passed")
+
+with tempfile.TemporaryDirectory(dir="target") as tmp:
+    src = Path("tests/conformance/09-missing-values/map-get-unchecked.mjs")
+    packet = Path(tmp) / "unchecked.osnc"
+    rejected = subprocess.run(["target/osnovajs", src, packet], env={"PATH": ""}, capture_output=True)
+    assert rejected.returncode and not packet.exists()
+    assert b"map-get-unchecked.mjs:7:12" in rejected.stderr, rejected.stderr
+    assert b"Map.get may return undefined" in rejected.stderr, rejected.stderr

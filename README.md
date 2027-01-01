@@ -112,6 +112,14 @@ is checked by Osnova at the `push` site.
 Run `python3 tests/dynamic_arrays.py` for boundary and rejection cases.
 Run `python3 tests/arrays_reference.py` for an optional comparison with Node.
 
+Maps support up to 64 distinct literal string keys with numeric values.
+Use `new Map()` or initialize from literal pairs such as `[["a", 1]]`.
+A standalone `m.set("a", n)` can update a key conditionally. Reads with
+`has` and `get` accept a string or command-line argument. Check a result
+with `v === undefined ? fallback : v * 10` or use `m.get(key) ?? 0`.
+An absent key and a stored zero are distinct. Replacing a value keeps
+`size` unchanged. Queries scan the known keys in the generated code.
+
 Numeric sets support `new Set()`, a numeric array literal as initializer,
 standalone `add(value)` statements, `has(value)` and `size`. Insertions must
 be unconditional and outside loops and functions. Queries consider up to
