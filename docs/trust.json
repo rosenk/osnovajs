@@ -58,10 +58,13 @@
           "reader_function: region here payload: at most 8 bytes (0.0078125 KiB)",
           "record_main: region here payload: at most 8 bytes (0.0078125 KiB)",
           "export_package: region here payload: at most 172080 bytes (168.046875 KiB)",
+          "direct_body: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "direct_decl: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "direct_call: region here payload: at most 8 bytes (0.0078125 KiB)",
           "io_call: region here payload: at most 8 bytes (0.0078125 KiB)",
           "io_output: region here payload: at most 8 bytes (0.0078125 KiB)",
           "io_record: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "lower_package: region here payload: at most 852128 bytes (832.15625 KiB)",
+          "lower_package: region here payload: at most 1114312 bytes (1088.1953125 KiB)",
           "math_extreme: region here payload: at most 32 bytes (0.03125 KiB)",
           "lower_loop: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower_boolean: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -69,7 +72,7 @@
           "lower_increment: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower_member: region here payload: at most 16 bytes (0.015625 KiB)",
           "lower_args: region here payload: at most 160 bytes (0.15625 KiB)",
-          "lower: region here payload: at most 708688 bytes (692.078125 KiB)",
+          "lower: region here payload: at most 749672 bytes (732.1015625 KiB)",
           "lower: region here payload: at most 16 bytes (0.015625 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -233,7 +236,7 @@
       {
         "title": "program",
         "lines": [
-          "version 54bac335f69f80d0e2863b165edb0989",
+          "version 585470c8c1b04d2f61428d075f6c5a8a",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -248,7 +251,7 @@
         ]
       }
     ],
-    "version": "54bac335f69f80d0e2863b165edb0989",
+    "version": "585470c8c1b04d2f61428d075f6c5a8a",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 7840,
@@ -435,6 +438,21 @@
         "bytes": 172080
       },
       {
+        "function": "direct_body",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "direct_decl",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "direct_call",
+        "region": "here",
+        "bytes": 8
+      },
+      {
         "function": "io_call",
         "region": "here",
         "bytes": 8
@@ -452,7 +470,7 @@
       {
         "function": "lower_package",
         "region": "here",
-        "bytes": 852128
+        "bytes": 1114312
       },
       {
         "function": "math_extreme",
@@ -492,7 +510,7 @@
       {
         "function": "lower",
         "region": "here",
-        "bytes": 708688
+        "bytes": 749672
       },
       {
         "function": "lower",

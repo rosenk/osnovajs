@@ -58,10 +58,12 @@ Boolean `&&` and `||` and numeric conditional expressions currently require
 safe-to-evaluate operands. Branches with conditional argument length reads
 are supported in statement form.
 
-The runtime translator can expand direct calls to previously declared
-named functions with a final return, including nested calls and numeric
-default parameters. It binds arguments to their evaluated values in
-source order. For simple classes with an explicit constructor, it expands
+The runtime translator emits a separate Core function for eligible
+named declarations with scalar parameters, local constants, and a final
+scalar return. Calls with the same argument types share that body.
+Arguments are evaluated in source order. The translator can still expand
+calls with other signatures, captures, nested calls or numeric defaults
+at the call site. For simple classes with an explicit constructor, it expands
 statically resolved method calls at the call site. Numeric instance
 fields use separate cells per construction. Methods can return `this`
 and call other methods. Recursive method expansion, inheritance, and
@@ -70,7 +72,8 @@ includes expanded function and method bodies.
 
 Run `python3 tests/call_size.py` to [measure package growth](docs/reports/call-size.txt)
 for one and 100 calls. The test builds and runs both variants of each
-function. Expansion currently repeats the body at each call site.
+function. It checks the number of Core declarations and calls and
+requires identical growth for the two different function bodies.
 
 Runtime translation uses the compile command's 4096-node tree storage
 and constant argument indices from 2 through 4096. Osnova provides

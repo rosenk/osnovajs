@@ -15,7 +15,9 @@ library lookup. Osnova supplies the same argument interface on Linux and Windows
 [pack.rs](pack.rs) is a maintainer tool. It decodes a checked Core program,
 finds the helper IDs and reserves local variable IDs. It removes the
 empty entry body and a unique source label, then records section lengths
-and IDs in a private header. [The lowering pass](../src/lower/lower.osn) emits the
+and IDs in a private header. The header also locates the function count
+and the start of the variable table, so the compiler can append function
+declarations while keeping all runtime IDs stable. [The lowering pass](../src/lower/lower.osn) emits the
 new body from the JavaScript tree and supplies the source filename.
 The result is a standalone OSNC v1 program. The private header never
 appears in it.

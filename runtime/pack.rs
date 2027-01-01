@@ -70,6 +70,22 @@ fn main() {
     for label in ["js_math", "js_extreme", "js_finite"] {
         slots.push(p.fns.iter().position(|f| f.name == label).unwrap() as u64);
     }
+    // Locate the two relocation points with the real v1 encoder.
+    // The variable table immediately follows the last function.
+    let first_change = |program: &Program| {
+        let changed = package::encode(program).unwrap();
+        data.iter().zip(&changed).position(|(a,b)| a != b).unwrap()
+    };
+    let count = p.fns.len() as u64;
+    p.fns.push(p.fns[entry].clone());
+    let count_at = first_change(&p);
+    p.fns.pop();
+    p.vars.push("end".into());
+    let vars_at = first_change(&p);
+    assert_eq!(&data[count_at..count_at+8], &count.to_le_bytes());
+    assert_eq!(&data[vars_at..vars_at+8], &((p.vars.len()-1) as u64).to_le_bytes());
+    assert!(count_at < begin && vars_at > begin + key.len() && vars_at < end);
+    slots.extend([count, count_at as u64, (vars_at - begin - key.len()) as u64]);
     let mut out: Vec<_> = slots.into_iter().flat_map(u64::to_le_bytes).collect();
     out.extend(&data[..begin]);
     out.extend(&data[begin + key.len()..end]);
