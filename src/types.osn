@@ -17,6 +17,7 @@ fn type_name(t: u8) -> []u8 {
     if t == 10u8 { return "unknown\taggregate shape unresolved"; }
     if t == 11u8 { return "unknown\tasync or generator result"; }
     if t == 12u8 { return "unknown\toperator or operand type unresolved"; }
+    if t == 13u8 { return "unknown\tambiguous binding or incompatible uses"; }
     "unknown\tunsupported expression"
 }
 
@@ -36,6 +37,7 @@ fn binary_type(src: []u8, lhs: u8, rhs: u8) -> u8 {
     if first < src.len {
         let c = src[first];
         let d = peek(src, first + 1);
+        if c == '/' and (d == '/' or d == '*') { return 12u8; }
         if c == '=' or c == '!' or c == '<' and d != '<' or c == '>' and d != '>' { return 3u8; }
         if c == '+' and (lhs == 2u8 or rhs == 2u8) { return 2u8; }
         if lhs == 1u8 and rhs == 1u8 and not letter(c) { return 1u8; }
@@ -55,6 +57,12 @@ fn unary_type(t: []u8, arg: u8) -> u8 {
     12u8
 }
 
+// A function record describes its return value. The function itself
+// is an object when used in another expression.
+fn operand(kind: u8, tag: u8) -> u8 {
+    if kind == 33u8 or kind == 37u8 { 10u8 } else { tag }
+}
+
 // Read direct children backwards using the first-descendant indices.
 // Only already computed entries of the postorder table are consulted.
 fn classify(s: []u8, tree: []u8, types: []u8, i: u64) -> u8
@@ -62,7 +70,11 @@ where tree.len <= 4194304, i < 262144 {
     let at = i * 16;
     if at > tree.len or tree.len - at < 16 { return 0u8; }
     let k = tree[at];
-    if k == 9u8 { return 1u8; }
+    if k == 9u8 {
+        let end = little_u32(tree,at + 8);
+        if end > 0 and end <= s.len and s[end - 1] == 'n' { return 12u8; }
+        return 1u8;
+    }
     if k == 10u8 { return 2u8; }
     if k == 5u8 { return 3u8; }
     if k == 6u8 { return 4u8; }
@@ -78,7 +90,7 @@ where tree.len <= 4194304, i < 262144 {
         return 0u8;
     }
     if first >= i or i > types.len or at < 16 { return 0u8; }
-    let right = types[i - 1];
+    let right = operand(tree[at - 16],types[i - 1]);
     let start = little_u32(tree,at - 4);
     if k == 11u8 or k == 25u8 or k == 32u8 { return right; }
     if k == 17u8 {
@@ -89,9 +101,9 @@ where tree.len <= 4194304, i < 262144 {
     }
     if k == 29u8 { return unary_type(s[a..b],right); }
     if start <= first or start >= i { return 0u8; }
-    let left = types[start - 1];
     let prev = (start - 1) * 16;
     if prev > tree.len or 16 > tree.len - prev { return 0u8; }
+    let left = operand(tree[prev],types[start - 1]);
     if k == 33u8 or k == 37u8 {
         if b - a >= 5 and equal(s[a..a + 5],"async") { return 11u8; }
         if b - a >= 9 and equal(s[a..a + 9],"function*") { return 11u8; }
@@ -114,6 +126,10 @@ where tree.len <= 4194304, i < 262144 {
 fn type_report(file: []u8, s: []u8, tree: []u8) -> unit / {HostIO}
 where tree.len <= 4194304 {
     let mut types = [262144]0u8;
+    let mut roles = [262144]0u8;
+    let mut args = [65536]0u8;
+    mark_calls(s,tree,mut types,mut roles);
+    let resolve = index_calls(s,tree,mut roles,mut args);
     let mut total = 0;
     let mut known = 0;
     for block in 0..(tree.len + 4095) / 4096 {
@@ -123,8 +139,11 @@ where tree.len <= 4194304 {
             if i < types.len {
                 let at = i * 16;
                 if at <= tree.len and 16 <= tree.len - at {
-                    let t = classify(s, tree, types, i);
-                    types[i] = t;
+                    let mut t = types[i];
+                    if resolve and t == 6u8 and roles[i] == 20u8 {
+                        let result = direct_result(s,tree,mut types,args,i);
+                        if result != 0u8 { t = result; }
+                    }
                     if tree[at] == 33u8 or tree[at] == 37u8 {
                         total = total +% 1;
                         if scalar(t) { known = known +% 1; }

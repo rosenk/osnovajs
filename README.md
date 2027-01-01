@@ -122,6 +122,7 @@ first descendant index. Stop at the parent's subtree boundary.
 | 37 | ArrowFunctionExpression | 76 | MetaProperty |
 | 38 | ObjectProperty | 77 | LabelIdentifier |
 | 39 | ImportDeclaration | 78 | LabeledStatement |
+| | | 79 | ExportDefaultDeclaration |
 
 The node buffer holds 262144 records including the root. The nesting and
 operator stacks each hold 1024 entries. Input above 2097152 bytes fails
@@ -141,7 +142,7 @@ python3 tests/edges.py
 python3 tests/folding.py
 cargo build --locked --manifest-path tests/oxc/Cargo.toml --target-dir target
 python3 tests/compare.py --strict tests/operators.js tests/pattern.js tests/templates.js \
-  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js
+  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js
 ```
 
 For a larger comparison supply local ES modules with distinct basenames.
@@ -179,8 +180,17 @@ python3 tests/type_report.py
 Each tab-separated row gives the source path, start and exclusive end
 byte offsets, and a return type or `unknown` with a reason. The last row
 gives the typed and total function counts. This conservative inventory
-handles closed scalar expressions and empty bodies. It is experimental
-and is never used as proof that a function can be compiled.
+handles closed scalar expressions and empty bodies. It also checks
+ordinary module-local function declarations with one simple parameter.
+For example, `--types tests/twice.js` reports `number` because the only
+call supplies a numeric argument and the body multiplies it by two.
+
+All uses of the name must be direct calls with one independently typed
+argument of the same scalar type. Exports, escaping references, duplicate
+bindings, hash collisions, mixed arguments and unsupported bodies leave
+the result unknown. The index has 65536 slots and compares up to 64 bytes
+per name. A reference to `eval` disables this inference for the module.
+The inventory is experimental and never authorizes code generation.
 
 After the corpus comparison, pass the same paths to
 `python3 tests/type_report.py` to validate all function ranges against

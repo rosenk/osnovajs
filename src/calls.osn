@@ -1,0 +1,141 @@
+use std/bytes { little_u32 }
+use std/host { HostIO, pause }
+use std/text { equal }
+
+fn spelling(s: []u8, tree: []u8, i: u64) -> []u8 {
+    let at = i *% 16;
+    if i < 262144 and at <= tree.len and 16 <= tree.len - at {
+        let a = little_u32(tree,at + 4);
+        let b = little_u32(tree,at + 8);
+        if a < b and b <= s.len {
+            let word = s[a..b];
+            if word.len <= 64 { return word; }
+        }
+    }
+    ""
+}
+
+fn bucket(name: []u8) -> slot: u64 where name.len <= 64, slot < 65536 {
+    let h = for j in 0..name.len with x = 0 { x *% 131 +% u64(name[j]) };
+    h % 65536
+}
+
+// Mark only calls whose callee is a bare reference and whose sole
+// argument already has a scalar type independent of any parameter.
+fn mark_calls(s: []u8, tree: []u8, mut types: []u8, mut roles: []u8) -> unit / {HostIO}
+where tree.len <= 4194304 {
+    for block in 0..(tree.len + 511) / 512 {
+        pause();
+        for j in 0..32 {
+            let i = block *% 32 +% j;
+            if i < tree.len / 16 and i < types.len and i < 262144 {
+                let at = i * 16;
+                if at <= tree.len and 16 <= tree.len - at {
+                    let t = classify(s,tree,types,i);
+                    types[i] = t;
+                    if tree[at] == 12u8 and at >= 16 and i > 0 {
+                        let first = little_u32(tree,at + 12);
+                        let arg = little_u32(tree,at - 4);
+                        if first < i and first < roles.len and arg == first + 1 and scalar(operand(tree[at - 16],types[i - 1])) {
+                            roles[first] = types[i - 1];
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// One slot per hash. A collision, a second binding or any non-call use
+// poisons the slot for the entire module. Store a representative spelling
+// so unrelated names can never supply evidence for each other.
+fn index_calls(s: []u8, tree: []u8, mut roles: []u8, mut args: []u8) -> bool / {HostIO}
+where tree.len <= 4194304, args.len == 65536 {
+    let mut keys = [65536]0;
+    let mut bound = [65536]0u8;
+    let n = tree.len / 16;
+    let mut safe = true;
+    let mut boundary = n -% 1;
+    for block in 0..(n + 63) / 64 {
+        pause();
+        for j in 0..64 {
+            let i = n -% 1 -% (block *% 64 +% j);
+            if i < n and i < roles.len and i < 262144 {
+                let at = i * 16;
+                if at <= tree.len and 16 <= tree.len - at {
+                    let k = tree[at];
+                    if i + 1 == boundary {
+                        boundary = little_u32(tree,at + 12);
+                        if k == 33u8 { roles[i] = 20u8; }
+                    }
+                    if k == 2u8 or k == 8u8 {
+                        let name = spelling(s,tree,i);
+                        if name.len > 64 or equal(name,"eval") { safe = false; }
+                        let h = if name.len <= 64 { bucket(name) } else { 0 };
+                        let key = spelling(s,tree,keys[h] -% 1);
+                        if keys[h] == 0 { keys[h] = i + 1; }
+                        if name.len == 0 or key.len > 64 or name.len > 64 or key.len > 0 and not equal(name,key) {
+                            args[h] = 13u8;
+                        } else if k == 8u8 {
+                            if bound[h] != 0u8 { args[h] = 13u8; }
+                            bound[h] = 1u8;
+                        } else if not scalar(roles[i]) or args[h] != 0u8 and args[h] != roles[i] {
+                            args[h] = 13u8;
+                        } else {
+                            args[h] = roles[i];
+                        }
+                    }
+                }
+            }
+        }
+    }
+    safe
+}
+
+// Only ordinary module declarations with one simple parameter qualify.
+// Revisit disjoint bodies, never nested scopes or mutable expressions.
+fn direct_result(s: []u8, tree: []u8, mut types: []u8, args: []u8, i: u64) -> u8 / {HostIO}
+where tree.len <= 4194304, i < 262144, args.len == 65536 {
+    let at = i * 16;
+    if at < 16 or i < 6 or i >= types.len or at > tree.len or tree.len - at < 16 { return 6u8; }
+    let f = little_u32(tree,at + 12);
+    let body = little_u32(tree,at - 4);
+    if f >= i or body != f + 4 or body >= i { return 6u8; }
+    let p = f * 16;
+    if p > tree.len or tree.len - p < 64 { return 6u8; }
+    if tree[p] != 8u8 or tree[p + 16] != 8u8 or tree[p + 32] != 22u8 or tree[p + 48] != 19u8 { return 6u8; }
+    let a = little_u32(tree,at + 4);
+    let b = little_u32(tree,p + 4);
+    if a >= b or b > s.len or b - a > 64 or b - a < 9 { return 6u8; }
+    if not equal(s[a..a + 8],"function") { return 6u8; }
+    let mut valid = true;
+    for j in 8..b - a {
+        if not blank(s[a + j]) { valid = false; }
+    }
+    let name = spelling(s,tree,f);
+    let param = spelling(s,tree,f + 1);
+    if name.len > 64 or param.len > 64 or not valid or name.len == 0 or param.len == 0 { return 6u8; }
+    let arg = args[bucket(name)];
+    if not scalar(arg) { return arg; }
+    for block in 0..(i - body + 31) / 32 {
+        pause();
+        for j in 0..32 {
+            let x = body +% (block *% 32 +% j);
+            if x < i and x < types.len and x < 262144 {
+                let pos = x * 16;
+                if pos < tree.len {
+                    let k = tree[pos];
+                    let refname = spelling(s,tree,x);
+                    if k == 2u8 and refname.len <= 64 and equal(param,refname) {
+                        types[x] = arg;
+                    } else if k == 5u8 or k == 6u8 or k == 9u8 or k == 10u8 or k == 11u8 or k == 17u8 or
+                        k == 25u8 or k == 26u8 or k == 28u8 or k == 29u8 or k == 31u8 or k == 32u8 {
+                        let t = classify(s,tree,types,x);
+                        types[x] = t;
+                    } else { valid = false; }
+                }
+            }
+        }
+    }
+    if valid { types[i - 1] } else { 8u8 }
+}

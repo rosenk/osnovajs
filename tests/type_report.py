@@ -5,6 +5,7 @@ from collections import Counter
 import json
 from pathlib import Path
 import subprocess
+import tempfile
 
 parser = argparse.ArgumentParser()
 parser.add_argument("sources", type=Path, nargs="*")
@@ -38,6 +39,47 @@ assert [row[3] for row in read(Path("tests/scalars.js"))] == [
     "unknown",
     "unknown",
 ]
+assert read(Path("tests/twice.js"))[0][3] == "number"
+with tempfile.TemporaryDirectory() as directory:
+    case = Path(directory) / "direct.js"
+    identity = "function f(x) { return x; } "
+    for calls, expected in [
+        ("f(1); f(2 + 3);", "number"),
+        ("f('abc');", "string"),
+        ("f(true);", "boolean"),
+        ("f(null);", "null"),
+        ("f(1); f('abc');", "unknown"),
+        ("f(1); f();", "unknown"),
+        ("f(1); f(2, 3);", "unknown"),
+        ("f(1); use(f);", "unknown"),
+        ("f(1); f = other;", "unknown"),
+        ("f(1); export { f };", "unknown"),
+        ("f(1); function other(f) { return f; }", "unknown"),
+        ("f(1); eval(code);", "unknown"),
+        ("nbb(1);", "unknown"),  # Same bucket as f.
+        ("f(1); f(...args);", "unknown"),
+        ("f(() => 3);", "unknown"),
+        ("f((() => 3));", "unknown"),
+        ("f(function() { return 1; });", "unknown"),
+        ("f(123n);", "unknown"),
+        ("f(1 /* comment */ < 2);", "unknown"),
+        ("f(1 < 2);", "boolean"),
+    ]:
+        case.write_text(identity + calls)
+        assert read(case)[0][3] == expected, (calls, read(case))
+    for code in [
+        "export " + identity + "f(1);",
+        "export default " + identity + "f(1);",
+        "function f(x) { return f(x); } f(1);",
+        "function f(x) { return x++; } f(1);",
+        "function f(x) { return x + y; } f(1);",
+        "function f(x = 0) { return x; } f(1);",
+        "function f(x) { x = 's'; return x; } f(1);",
+        "function *f(x) { return x; } f(1);",
+    ]:
+        case.write_text(code)
+        assert read(case)[0][3] == "unknown", (code, read(case))
+print("Direct call inventory checks passed")
 baseline = {}
 if args.baseline:
     baseline = {

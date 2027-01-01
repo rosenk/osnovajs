@@ -33,6 +33,13 @@ fn following(s: []u8, tokens: []u8, at: u64) -> u8 {
     if at <= tokens.len and 4 <= tokens.len - at { peek(s, little_u32(tokens, at)) } else { 0u8 }
 }
 
+fn preceding_word(s: []u8, tokens: []u8, end: u64, word: []u8) -> bool {
+    if end < 8 or end > tokens.len or word.len > 8 { return false; }
+    let a = little_u32(tokens,end - 8);
+    let b = little_u32(tokens,end - 4);
+    a < b and b <= s.len and b - a <= 8 and equal(s[a..b],word)
+}
+
 fn nodes(file: []u8, s: []u8, tokens: []u8, mut out: []u8) -> size: u64 / {HostIO, Fail[CompileError]}
 where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.len {
     let mut marks = [262144]0u8;
@@ -88,6 +95,8 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
     let mut fn_root = [1024]0;
     let mut pending_fn = false;
     let mut fn_at = 0;
+    let mut export_kind = 0;
+    let mut export_start = 0;
     let mut fn_first = 0;
     let mut boundary = true;
     let mut body_at = [1024]0;
@@ -544,6 +553,15 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                             tag = 111;
                             fn_at = if prev == 123 { async_at } else { a };
                             fn_first = pos;
+                            if level == 0 {
+                                let end = if prev == 123 and at >= 8 { at - 8 } else { at };
+                                let def = preceding_word(s,tokens,end,"default");
+                                let head = if def and end >= 8 { end - 8 } else { end };
+                                if head >= 8 and head <= tokens.len and preceding_word(s,tokens,head,"export") {
+                                    export_kind = if def { 79 } else { 40 };
+                                    export_start = little_u32(tokens,head - 8);
+                                }
+                            }
                         }
                         if single and c == ';' or tag == 103 and t.len == 4 and equal(t,"else") { boundary = true; }
                         if tag == 100 and t.len <= 5 and (equal(t,"var") or equal(t,"const") or equal(t,"let")) {
@@ -673,6 +691,18 @@ where s.len <= 2097152, tokens.len <= 2097152, out.len <= 4194304, size <= out.l
                                 root = first;
                             } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
                         }
+                    }
+                    if wrapper == 33 and depth == 0 and export_kind != 0 {
+                        let off = pos;
+                        let start = export_start;
+                        let first = wrapper_root;
+                        let kind = export_kind;
+                        if start <= a and first <= off and kind <= 255 {
+                            if off <= out.len and 16 <= out.len - off {
+                                pos = node(mut out, off, kind, start, b, first);
+                            } else { reject(file, s, a, "[A2]: nodeCount capacity exceeded"); }
+                        }
+                        export_kind = 0;
                     }
                     if wrapper == 33 and depth > 0 and depth <= 1024 and kinds[depth - 1] == 35 {
                         let start = method_at[depth];
