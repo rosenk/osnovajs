@@ -66,17 +66,28 @@ For a rejection, the line that must appear in the diagnostic ends with
 
 A closed program has no input, so a compiler can evaluate it completely
 and emit only the output. Such a compiler passes every closed `run`
-example and still cannot translate a program. The examples in
-`16-input` read `process.argv`, and the `accept` examples export
-functions with unknown arguments. They pass only when the compiler
-emits code that computes at run time.
+example and still cannot translate a program. The examples in the
+directories from `16-input` to `22-patterns` read `process.argv`, and
+the `accept` examples export functions with unknown arguments. They
+pass only when the compiler emits code that computes at run time.
 
-The runner compiles each `16-input` example once, without the
-arguments, and then runs the program with the `args:` line.
+The runner compiles each example that has `args` in its `env:` line
+once, without the arguments, and then runs the program with the
+`args:` line.
 
 The report gives two totals: all examples, and the examples that need
 code at run time. The second total is the `accept` examples together
-with `16-input`.
+with every example that has `args` in its `env:` line.
+
+| Directory | What it asks |
+|---|---|
+| `16-input` | The basic forms with one or two arguments. |
+| `17-math` | The functions of `Math` and the integer conversions. Every result matches Node.js bit for bit. |
+| `18-vectors` | Vector, matrix and quaternion code in the style of a 3D library. |
+| `19-text` | Formatting of numbers and the methods of strings. |
+| `20-collections` | Arrays of records, maps, sets, a ring buffer, a queue and a binary search. |
+| `21-simulation` | Fixed-step integration, an accumulator, a state machine and table lookup. |
+| `22-patterns` | Event handlers, entities, an object pool, options with defaults and timers. |
 
 ## Twins
 
