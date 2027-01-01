@@ -90,3 +90,47 @@ where tree.len <= 65536 {
     }
     0
 }
+
+// Match the common prefix of an allocation or index guard. The two
+// comparisons and the predicate must all refer to the same binding.
+fn integer_guard(s: []u8, tree: []u8, test: u64, name_at: u64) -> bool / {HostIO} {
+    if test < 12 or test >= 4096 or peek(tree,test * 16) != 28u8 { return false; }
+    let upper = test - 1;
+    let high = subtree(tree,upper);
+    if high < 9 or high >= upper or peek(tree,upper * 16) != 26u8 or
+        not same_key(s,tree,high,name_at) or not equal(scalar_op(s,node_end(tree,high - 1),node_start(tree,high)),"&&") { return false; }
+    let prefix = high - 1;
+    let first = subtree(tree,prefix);
+    if first != high - 9 or subtree(tree,test) != first { return false; }
+    let low = high - 4;
+    peek(tree,prefix * 16) == 28u8 and peek(tree,(prefix - 1) * 16) == 26u8 and
+        peek(tree,(low - 1) * 16) == 12u8 and equal(spelling(s,tree,first),"Number") and
+        equal(spelling(s,tree,first + 1),"isInteger") and same_key(s,tree,low - 2,name_at) and
+        same_key(s,tree,low,name_at) and peek(tree,(low + 1) * 16) == 9u8 and
+        equal(scalar_op(s,node_end(tree,low - 1),node_start(tree,low)),"&&") and
+        equal(scalar_op(s,node_end(tree,low),node_start(tree,low + 1)),">=") and
+        read_number(spelling(s,tree,low + 1)) >= 0.0
+}
+
+// A counting-loop bound alone still permits negative lengths and NaN.
+fn allocation_limit(s: []u8, tree: []u8, ctor: u64, name_at: u64) -> u64 / {HostIO} {
+    if ctor < 9 or ctor >= 4096 or peek(tree,(ctor - 1) * 16) != 8u8 { return 0; }
+    let arm = ctor - 2;
+    let limit = clamp_limit(s,tree,arm,name_at);
+    if limit == 0 or peek(tree,(arm - 5) * 16) != 29u8 or peek(tree,(arm - 6) * 16) != 11u8 or
+        not integer_guard(s,tree,arm - 7,name_at) { return 0; }
+    let fallback = read_number(spelling(s,tree,arm - 3));
+    if fallback >= 0.0 and trunc_number(fallback) == fallback { return limit; }
+    0
+}
+
+fn index_guard(s: []u8, tree: []u8, arr: u64, index: u64) -> bool / {HostIO} {
+    if arr < 6 or arr >= 4096 or index != arr + 1 or peek(tree,index * 16) != 2u8 or
+        peek(tree,arr * 16) != 2u8 or not integer_guard(s,tree,arr - 1,index) { return false; }
+    let length = arr - 3;
+    let high = length - 3;
+    peek(tree,length * 16) == 21u8 and subtree(tree,length) == high + 1 and
+        same_key(s,tree,high + 1,arr) and equal(spelling(s,tree,length - 1),"length") and
+        equal(scalar_op(s,node_end(tree,high),node_start(tree,high + 1)),"<") and
+        equal(scalar_op(s,node_end(tree,arr - 1),node_start(tree,arr)),"?")
+}

@@ -387,3 +387,7 @@ fn js_hex(x: f64, width: u64) -> unit / {HostIO} {
     if first < last and last <= out.len { print_text(out[first..last]); }
     print_text("\n")
 }
+
+fn js_integer(x: f64) -> bool {
+    js_finite(x) and js_math(3,x) == x
+}

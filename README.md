@@ -73,6 +73,13 @@ stride. Nested counters support row-major indexing with a positive integer
 literal width (for example `i * 3 + j`). Core checks array bounds at the
 original JavaScript access.
 `Float32Array.fill(value)` rounds once and fills the whole array.
+A directly preceding guard of the form
+`if (!(Number.isInteger(n) && n >= 0 && n <= 64)) n = 64;` can establish
+a bound for `new Float32Array(n)`. The compiler retains the runtime length.
+Numeric arrays support `reduce((s, x) => s + x, initial)` with a numeric
+initial value and conditional reads guarded by
+`Number.isInteger(i) && i >= 0 && i < xs.length ? xs[i] : fallback`.
+Run `python3 tests/dynamic_arrays.py` for boundary and rejection cases.
 Straight-line lists support single-element `push`, `pop`, `shift`, literal
 indices and iteration over records. Membership must be known during
 translation. Element values can depend on input. Empty removals and

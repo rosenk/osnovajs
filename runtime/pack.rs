@@ -111,6 +111,7 @@ fn main() {
     slots.push(p.fns.iter().position(|f| f.name == "js_parse").unwrap() as u64);
     slots.push(p.fns.iter().position(|f| f.name == "js_matches").unwrap() as u64);
     slots.push(p.fns.iter().position(|f| f.name == "js_hex").unwrap() as u64);
+    slots.push(p.fns.iter().position(|f| f.name == "js_integer").unwrap() as u64);
     slots.extend(patches);
     let mut out: Vec<_> = slots.into_iter().flat_map(u64::to_le_bytes).collect();
     out.extend(&data[..begin]);

@@ -3,11 +3,12 @@ use osnc { integer_atom, word }
 
 // Fixed numeric storage. JS evaluates arithmetic in binary64, including
 // values read back from binary32 storage.
-fn array_new(mut buf: []u8, at: u64, id: u64, region_id: u64, size: u64, wide: bool) -> u64 {
+fn array_new(mut buf: []u8, at: u64, id: u64, region_id: u64, size: u64, wide: bool, dynamic: bool) -> u64 {
     let mut p = io_var(mut buf,at,1,id);
     p = byte(mut buf,p,13);
     p = io_var(mut buf,p,0,region_id);
-    p = integer_atom(mut buf,p,size,64);
+    if dynamic { p = io_var(mut buf,p,0,size); }
+    else { p = integer_atom(mut buf,p,size,64); }
     p = byte(mut buf,p,3);
     p = word(mut buf,p,0);
     byte(mut buf,p,if wide { 1u8 } else { 0u8 })
@@ -70,4 +71,91 @@ fn scaled_counter(mut buf: []u8, at: u64, id: u64, base: u64, owner: u64, stride
     p = byte(mut buf,p,2);
     p = io_var(mut buf,p,0,base +% owner +% 4096);
     integer_atom(mut buf,p,stride,64)
+}
+
+// Preserve the bound proved by the JS guard across the float-to-integer
+// conversion. An unbounded length goes straight to the Core checker.
+fn array_length(mut buf: []u8, at: u64, id: u64, source: u64, limit: u64,
+    file: u64, row: u64, col: u64) -> u64 {
+    let raw = id +% 4096;
+    let mut p = array_index(mut buf,at,raw,source);
+    p = io_span(mut buf,p,file,row,col);
+    if limit == 0 { return p; }
+    p = io_var(mut buf,p,1,id +% 8192);
+    p = byte(mut buf,p,3);
+    p = byte(mut buf,p,15);
+    p = io_var(mut buf,p,0,raw);
+    p = integer_atom(mut buf,p,limit,64);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_var(mut buf,p,1,id +% 12288);
+    p = byte(mut buf,p,2);
+    p = io_var(mut buf,p,0,id +% 8192);
+    p = io_ref(mut buf,p,raw,file,row,col);
+    p = byte(mut buf,p,0);
+    p = integer_atom(mut buf,p,limit - 1,64);
+    p = io_span(mut buf,p,file,row,col);
+    io_span(mut buf,p,file,row,col)
+}
+
+// A left fold keeps the initial value on the empty path. Widen each
+// binary32 element before adding it to the binary64 accumulator.
+fn array_sum(mut buf: []u8, at: u64, id: u64, arr: u64, initial: u64, state: u64,
+    narrow: bool, file: u64, row: u64, col: u64) -> u64 {
+    let mut p = io_var(mut buf,at,1,id +% 4096);
+    p = io_var(mut buf,p,14,arr);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_var(mut buf,p,1,id);
+    p = io_var(mut buf,p,38,id +% 8192);
+    p = integer_atom(mut buf,p,0,64);
+    p = io_var(mut buf,p,0,id +% 4096);
+    p = io_id(mut buf,p,state);
+    p = io_var(mut buf,p,0,initial);
+    p = io_id(mut buf,p,state +% 1);
+    p = word(mut buf,p,0);
+    p = byte(mut buf,p,0);
+    p = byte(mut buf,p,0);
+    p = array_access(mut buf,p,id +% 12288,arr,id +% 8192,false,false,0);
+    p = io_span(mut buf,p,file,row,col);
+    if narrow {
+        p = array_round(mut buf,p,state +% 2,id +% 12288,true);
+        p = io_span(mut buf,p,file,row,col);
+    }
+    p = byte(mut buf,p,3);
+    p = byte(mut buf,p,0);
+    p = io_var(mut buf,p,0,state);
+    p = io_var(mut buf,p,0,if narrow { state +% 2 } else { id +% 12288 });
+    p = io_span(mut buf,p,file,row,col);
+    if narrow { p = io_span(mut buf,p,file,row,col); }
+    io_span(mut buf,p,file,row,col)
+}
+
+// The JS test controls evaluation. Recheck the converted index against
+// the same array's length in Core, so the load has a local integer proof.
+fn checked_load(mut buf: []u8, at: u64, id: u64, arr: u64, source: u64, length: u64,
+    fallback: u64, narrow: bool, file: u64, row: u64, col: u64) -> u64 {
+    let index = id +% 4096;
+    let mut p = array_index(mut buf,at,index,source);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_var(mut buf,p,1,id +% 8192);
+    p = byte(mut buf,p,3);
+    p = byte(mut buf,p,15);
+    p = io_var(mut buf,p,0,index);
+    p = io_var(mut buf,p,0,length);
+    p = io_span(mut buf,p,file,row,col);
+    p = byte(mut buf,p,2);
+    p = io_var(mut buf,p,0,id +% 8192);
+    p = array_access(mut buf,p,id +% 12288,arr,index,false,false,0);
+    p = io_span(mut buf,p,file,row,col);
+    if narrow {
+        p = byte(mut buf,p,5);
+        p = byte(mut buf,p,0);
+        p = byte(mut buf,p,1);
+        p = io_var(mut buf,p,0,id +% 12288);
+        p = io_span(mut buf,p,file,row,col);
+    } else { p = io_ref(mut buf,p,id +% 12288,file,row,col); }
+    p = io_span(mut buf,p,file,row,col);
+    p = io_ref(mut buf,p,fallback,file,row,col);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_span(mut buf,p,file,row,col);
+    io_span(mut buf,p,file,row,col)
 }
