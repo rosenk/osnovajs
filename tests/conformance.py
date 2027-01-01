@@ -36,10 +36,13 @@ def check(path, work, lines, expectation):
         if kind == "reject":
             owner, expected = reject
             marked = [i for i, s in enumerate(lines, 1) if s.rstrip().endswith("//!")]
-            if (owner in (tool, "either") and expected in (code, "-")
-                    and Path(source).resolve() == path.resolve() and int(line) in marked):
-                return "passed", ""
-            return "failed", reason
+            if owner not in (tool, "either"):
+                return "failed", f"wrong tool (expected {owner}): {reason}"
+            if expected not in (code, "-"):
+                return "failed", f"wrong code (expected {expected}): {reason}"
+            if Path(source).resolve() != path.resolve() or int(line) not in marked:
+                return "failed", f"wrong location (expected {path}:{marked}): {reason}"
+            return "passed", ""
         if tool == "osnovajs" and code in {"syntax", "unsupported", "infer", "precision", "binding"}:
             return "unsupported", reason
         return "failed", reason
@@ -58,12 +61,13 @@ def check(path, work, lines, expectation):
         want = "".join(s[11:] + "\n" for s in lines if s.startswith("// stdout: ")).encode()
         got = invoke(program)
         if got.returncode or got.stdout != want:
-            return "failed", f"exit {got.returncode}, expected {want!r}, got {got.stdout[:160]!r}"
+            return "failed", f"wrong output: exit {got.returncode}, expected {want!r}, got {got.stdout[:160]!r}"
     return "passed", ""
 
 
 def main():
     total, pending, details = Counter(), Counter(), []
+    failures = Counter()
     print("aspect examples passed failed unsupported")
     for folder in sorted(p for p in ROOT.iterdir() if p.is_dir()):
         counts = Counter()
@@ -79,6 +83,9 @@ def main():
                 except subprocess.TimeoutExpired:
                     status, reason = "failed", "timeout"
             counts[status] += 1
+            if status == "failed":
+                category = reason.partition(":")[0].partition(" (")[0]
+                failures[category] += 1
             if opened:
                 pending[status] += 1
             if reason:
@@ -89,6 +96,11 @@ def main():
             total.update(counts)
     for name, row in [("total", total), ("open", pending), ("decided", total - pending)]:
         print(name, row.total(), row["passed"], row["failed"], row["unsupported"])
+    print("failures by first mismatch")
+    for key in ("wrong output", "wrong tool", "wrong code", "wrong location"):
+        print(failures.pop(key, 0), key)
+    for key, count in sorted(failures.items()):
+        print(count, key)
     missing = Counter(line.rsplit(" — ", 1)[-1] for line in details if line.startswith("unsupported "))
     print("unsupported by diagnostic")
     for message, count in sorted(missing.items(), key=lambda item: (-item[1], item[0])):

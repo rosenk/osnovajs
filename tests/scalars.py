@@ -7,6 +7,12 @@ with tempfile.TemporaryDirectory(dir="target") as folder:
     base = Path(folder)
     source, packet, exe = base / "input.js", base / "out.osnc", base / "out"
     for src, output in [
+        ("const a={v:1,p:{x:2}};const b={...a};b.v=5;const c=b.p;c.x=3;console.log(a.v);console.log(b.v);console.log(a.p.x);", "1\n5\n3\n"),
+        ("const a={v:1};const b=a;b.v=5;console.log(a.v);", "5\n"),
+        ("const a={v:1};const b={v:1};b.v=5;console.log(a.v);", "1\n"),
+        ("const ps=[{v:1},{v:2}];const p=ps[1];p.v=7;console.log(ps[1].v);", "7\n"),
+        ("const a={};a.p={x:4};const b=a.p;b.y=6;console.log(a.p.x+a.p.y);", "10\n"),
+        ("const ps=[];for(let i=0;i<3;i++){ps.push({v:i});}console.log(ps[0].v+ps[2].v);", "2\n"),
         ("function find(xs){for(const x of xs){if(x>2)return x;}return -1;}console.log(find([1,4,8]));console.log(find([]));", "4\n-1\n"),
         ("function pick(n){for(let i=0;i<4;i++){for(let j=0;j<4;j++){if(j===n)return i*10+j;}}return 99;}console.log(pick(2));console.log(pick(6));", "2\n99\n"),
         ("let n=0;for(let i=0;i<5;i++){if(i===2)break;else n+=i;}console.log(n);", "1\n"),
@@ -37,7 +43,10 @@ with tempfile.TemporaryDirectory(dir="target") as folder:
         if got != output:
             raise AssertionError((src, got, output))
         packet.unlink()
-    for src in ["if(true)throw 1;console.log(2)", "if(true)while(true){}console.log(2)",
+    for src in ["const a={__proto__:{v:1}};console.log(a.v);",
+                "const a={v:1};a.v+=3;console.log(a.v);",
+                "const a={get v(){return 1;}};console.log(a.v);",
+                "if(true)throw 1;console.log(2)", "if(true)while(true){}console.log(2)",
                 "for(let i=0;i<5;i++)throw i;console.log(2)","console.log([1,,2].length)", "console.log([1,2][1.5])",
                 "let s=0;for(let i=0;i<5;i++){i=0;s+=1;}console.log(s);",
                 "if(external)console.log(2);console.log(1);", "console.log(-2**2)", "console.log(1.2**11)", "let n=1;let n=2;console.log(2)",

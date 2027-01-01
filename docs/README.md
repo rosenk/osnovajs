@@ -25,7 +25,10 @@ compiler in `target/osnovajs` and Osnova on PATH. The runner builds and
 executes native programs for output cases. It checks acceptance and
 diagnostic ownership, code and marked source line for the other cases.
 A frontend limitation on a positive example counts as unsupported.
-An incorrect rejection diagnostic counts as failed. Open decisions are
+An incorrect rejection diagnostic counts as failed. The report groups
+each rejection by the first mismatch in tool, code or source location.
+Execution failures and output differences appear under `wrong output`.
+Unsupported cases are grouped by diagnostic in descending frequency. Open decisions are
 included in the total and shown separately. Only decided cases affect
 the exit status. See the [fixtures](../tests/conformance/README.md),
 [baseline](reports/conformance-before.txt) and [current report](reports/conformance.txt).

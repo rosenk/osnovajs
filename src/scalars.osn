@@ -2,6 +2,24 @@ use std/fail { Fail }
 use std/host { HostIO, pause }
 use std/text { equal }
 
+// Record slots hold syntax keys. Values use the same handles as array
+// elements so copies of a reference observe each other's field writes.
+fn slot_kind(k: u8) -> bool { k == 1u8 or k == 3u8 or k == 23u8 or k == 24u8 }
+
+fn field_slot(s: []u8, tree: []u8, keys: []u64, h: u64, count: u64, key: u64) -> u64 / {HostIO}
+where keys.len == 16384 {
+    if h >= 128 or key >= 4096 or count > 128 { return 16384; }
+    let name = spelling(s,tree,key);
+    if peek(tree,key * 16) != 3u8 or name.len == 0 or name.len > 64 or equal(name,"__proto__") { return 16384; }
+    let mut slot = if count < 128 { h * 128 + count } else { 16384 };
+    for j in 0..count {
+        pause();
+        let pos = h * 128 + j;
+        if same_key(s,tree,keys[pos],key) { slot = pos; }
+    }
+    slot
+}
+
 fn scalar_op(s: []u8, a: u64, b: u64) -> []u8 {
     if b > s.len or a >= b or b - a > 64 { return ""; }
     let start = for i in a..b with p = a { if i == p and blank(s[i]) { i + 1 } else { p } };
@@ -107,7 +125,7 @@ where s.len <= 4096, tree.len <= 65536, fault.len == 2 {
             let owner = peek(tree,parent[i] *% 16);
             // Reject an unknown node even when it is a single unbraced
             // branch. No unhandled statement may turn into fallthrough.
-            if not foldable_node(k) { valid = false; }
+            if not foldable_node(k) or k == 63u8 and owner != 16u8 { valid = false; }
             if k != 1u8 and (owner == 1u8 or owner == 18u8) and k != 32u8 and k != 18u8 and k != 23u8 and k != 47u8 and k != 48u8 and k != 50u8 and k != 52u8 and k != 53u8 and k != 33u8 and k != 25u8 { valid = false; }
             if k == 8u8 {
                 let name = spelling(s,tree,i);
@@ -154,6 +172,7 @@ where s.len <= 4096, tree.len <= 65536, fault.len == 2 {
     // element list. Fresh literals in separate iterations stay distinct.
     pause();
     let mut lengths = [128]0;
+    let mut keys = [16384]0;
     let mut items = [16384]0;
     let mut kinds = [16384]0u8;
     let mut allocated = 0;
@@ -218,6 +237,49 @@ where s.len <= 4096, tree.len <= 65536, fault.len == 2 {
                 } else { valid = false; }
             } else if k == 2u8 and init < i and init < 4096 {
                 tags[i] = tags[init]; values[i] = values[init]; starts[i] = starts[init]; ends[i] = ends[init];
+            } else if k == 16u8 {
+                let h = allocated;
+                if h < 128 {
+                    allocated = h + 1;
+                    tags[i] = 24u8;
+                    values[i] = h;
+                    let mut cursor = i;
+                    // A single spread copies own slots and preserves nested handles.
+                    if i >= 2 and peek(tree,(i - 1) * 16) == 63u8 and subtree(tree,i - 1) == f and
+                        tags[i - 2] == 24u8 and subtree(tree,i - 2) == f {
+                        let source = values[i - 2];
+                        if source < 128 {
+                            for n in 0..128 {
+                                if n < lengths[source] {
+                                    let dst = h * 128 + n;
+                                    let src = source * 128 + n;
+                                    keys[dst] = keys[src]; kinds[dst] = kinds[src]; items[dst] = items[src];
+                                }
+                            }
+                            lengths[h] = lengths[source];
+                            cursor = f;
+                        } else { valid = false; }
+                    }
+                    for j in 0..128 {
+                        let current = cursor;
+                        if current > f and current <= i and current > 0 {
+                            pause();
+                            let prop = current - 1;
+                            let key = subtree(tree,prop);
+                            let v = prop -% 1;
+                            let slot = field_slot(s,tree,keys,h,j,key);
+                            if peek(tree,prop *% 16) != 38u8 or v >= i or key >= v or subtree(tree,v) != key + 1 or
+                                node_start(tree,prop) != node_start(tree,key) or not slot_kind(tags[v]) or
+                                slot >= 16384 or slot != h * 128 + j { valid = false; }
+                            else {
+                                keys[slot] = key; kinds[slot] = tags[v]; items[slot] = values[v];
+                                lengths[h] = j + 1;
+                            }
+                            cursor = key;
+                        }
+                    }
+                    if cursor != f { valid = false; }
+                } else { valid = false; }
             } else if k == 14u8 {
                 let h = allocated;
                 if h < 128 {
@@ -231,7 +293,7 @@ where s.len <= 4096, tree.len <= 65536, fault.len == 2 {
                             let child = cursor - 1;
                             if child < 4096 {
                                 let kind = tags[child];
-                                if kind != 1u8 and kind != 3u8 and kind != 23u8 { valid = false; }
+                                if not slot_kind(kind) { valid = false; }
                                 let slot = h * 128 + 127 - j;
                                 items[slot] = values[child];
                                 kinds[slot] = kind;
@@ -273,7 +335,34 @@ where s.len <= 4096, tree.len <= 65536, fault.len == 2 {
             } else if r < i and r < 4096 {
                 let y = f64::from_bits(values[r]);
                 let h = if f < 4096 and tags[f] == 23u8 { values[f] } else { 128 };
-                if k == 13u8 and tags[r] == 1u8 {
+                if k == 21u8 and f < r and tags[r - 1] == 24u8 {
+                    let obj = values[r - 1];
+                    if obj < 128 {
+                        let slot = field_slot(s,tree,keys,obj,lengths[obj],r);
+                        if slot < 16384 and slot < obj * 128 +% lengths[obj] {
+                            tags[i] = kinds[slot]; values[i] = items[slot];
+                        } else {
+                            let owner = parent[i];
+                            let key = node_start(tree,r);
+                            if key < s.len and (peek(tree,owner *% 16) != 27u8 or subtree(tree,owner -% 1) != i + 1) {
+                                reject(file,s,key,"[unsupported]: no such field in the closed record");
+                            }
+                        }
+                    }
+                } else if k == 27u8 and f < i and tags[f] == 24u8 and subtree(tree,r) == f + 3 and
+                    peek(tree,f * 16 + 32) == 21u8 and slot_kind(tags[r]) and
+                    field_gap(s,node_end(tree,f + 2),node_start(tree,r),true) {
+                    let obj = values[f];
+                    if obj < 128 {
+                        let n = lengths[obj];
+                        let slot = field_slot(s,tree,keys,obj,n,f + 1);
+                        if slot < 16384 {
+                            if slot == obj * 128 +% n { lengths[obj] = n +% 1; }
+                            keys[slot] = f + 1; kinds[slot] = tags[r]; items[slot] = values[r];
+                            tags[i] = tags[r]; values[i] = values[r];
+                        } else { valid = false; }
+                    }
+                } else if k == 13u8 and tags[r] == 1u8 {
                     let obj = subtree(tree,r) -% 1;
                     if obj < r and obj < 4096 and tags[obj] == 23u8 {
                         let array_id = values[obj];
@@ -286,7 +375,7 @@ where s.len <= 4096, tree.len <= 65536, fault.len == 2 {
                     let array_id = values[r - 1];
                     if array_id < 128 { tags[i] = 1u8; values[i] = f64(lengths[array_id]).bits(); }
                 } else if k == 27u8 and h < 128 and subtree(tree,r) == f +% 3 and
-                    peek(tree,f *% 16 +% 32) == 13u8 and (tags[r] == 1u8 or tags[r] == 3u8 or tags[r] == 23u8) and
+                    peek(tree,f *% 16 +% 32) == 13u8 and slot_kind(tags[r]) and
                     field_gap(s,node_end(tree,f +% 2),node_start(tree,r),true) {
                     let ix = f +% 1;
                     if ix < 4096 and tags[ix] == 1u8 {
@@ -362,7 +451,7 @@ where s.len <= 4096, tree.len <= 65536, fault.len == 2 {
                     peek(tree,f * 16 + 32) == 21u8 and peek(tree,f * 16 + 16) == 3u8 and peek(tree,f * 16) == 2u8 {
                     let obj = spelling(s,tree,f);
                     let key = spelling(s,tree,f + 1);
-                    if h < 128 and equal(key,"push") and (tags[r] == 1u8 or tags[r] == 3u8 or tags[r] == 23u8) {
+                    if h < 128 and equal(key,"push") and slot_kind(tags[r]) {
                         let len = lengths[h];
                         if len < 128 {
                             let slot = h * 128 + 127 - len;
@@ -411,7 +500,7 @@ where s.len <= 4096, tree.len <= 65536, fault.len == 2 {
                 } else if k == 24u8 {
                     let loop_node = if parent[i] < 4096 { parent[parent[i] % 4096] } else { 0 };
                     if peek(tree,loop_node *% 16) == 50u8 and f == r { iteration[loop_node % 4096] = 0; }
-                    else if tags[r] == 0u8 or tags[r] > 3u8 and tags[r] != 23u8 or peek(tree,f *% 16) != 8u8 or f >= 4096 or edges[f] != i { valid = false; }
+                    else if tags[r] == 0u8 or tags[r] != 2u8 and not slot_kind(tags[r]) or peek(tree,f *% 16) != 8u8 or f >= 4096 or edges[f] != i { valid = false; }
                 } else if k == 23u8 {
                     if peek(s,a) != 'l' and peek(s,a) != 'c' { valid = false; }
                 }

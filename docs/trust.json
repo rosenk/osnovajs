@@ -151,6 +151,7 @@
           "mixed_call: region here payload: at most 24 bytes (0.0234375 KiB)",
           "same_arguments: region here payload: at most 24 bytes (0.0234375 KiB)",
           "record_parameters: region here payload: at most 144 bytes (0.140625 KiB)",
+          "field_slot: region here payload: at most 8 bytes (0.0078125 KiB)",
           "integer_atom: region here payload: at most 8 bytes (0.0078125 KiB)",
           "loop_body: region here payload: at most 8 bytes (0.0078125 KiB)",
           "array_body: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -176,7 +177,8 @@
           "compile: region here payload: at most 4112 bytes (4.015625 KiB)",
           "compile: region here payload: at most 1536 bytes (1.5 KiB)",
           "compile: region here payload: at most 6144 bytes (6 KiB)",
-          "scalar_logs: region here payload: at most 7803960 bytes (7621.0546875 KiB)",
+          "scalar_logs: region here payload: at most 7935032 bytes (7749.0546875 KiB)",
+          "scalar_logs: region here payload: at most 8 bytes (0.0078125 KiB)",
           "scalar_logs: region here payload: at most 16 bytes (0.015625 KiB)",
           "scalar_logs: region here payload: at most 8 bytes (0.0078125 KiB)",
           "scalar_logs: region here payload: at most 16 bytes (0.015625 KiB)",
@@ -206,7 +208,7 @@
       {
         "title": "program",
         "lines": [
-          "version b07afe69cc3de663d6e5e8514864217c",
+          "version ecb65c2c293546b2c2494e5f8d3d965d",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -221,7 +223,7 @@
         ]
       }
     ],
-    "version": "b07afe69cc3de663d6e5e8514864217c",
+    "version": "ecb65c2c293546b2c2494e5f8d3d965d",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 7904,
@@ -848,6 +850,11 @@
         "bytes": 144
       },
       {
+        "function": "field_slot",
+        "region": "here",
+        "bytes": 8
+      },
+      {
         "function": "integer_atom",
         "region": "here",
         "bytes": 8
@@ -975,7 +982,12 @@
       {
         "function": "scalar_logs",
         "region": "here",
-        "bytes": 7803960
+        "bytes": 7935032
+      },
+      {
+        "function": "scalar_logs",
+        "region": "here",
+        "bytes": 8
       },
       {
         "function": "scalar_logs",

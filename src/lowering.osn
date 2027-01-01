@@ -24,6 +24,7 @@ fn runtime_route(s: []u8, tree: []u8) -> u64 {
     }
     if first == 23u8 and k == 32u8 and prev >= 2 {
         let init = peek(tree,(prev - 2) * 16);
+        if init == 16u8 and equal(spelling(s,tree,subtree(tree,last)),"console") { return 0; }
         if init == 16u8 or init == 37u8 { return 2; }
         if init == 6u8 or init == 15u8 and last > 0 and peek(tree,(last - 1) * 16) == 13u8 { return 3; }
     }

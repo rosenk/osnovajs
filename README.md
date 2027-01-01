@@ -12,8 +12,16 @@ The closed-expression evaluator follows control flow in the syntax tree.
 It supports boolean branches, simple counted loops with literal bounds,
 dense array iteration, `break`, `continue` and early function returns
 across nested loops. Direct calls accept up to 16 simple parameters and
-one active call at a time. Arrays retain identity across aliases. The
-evaluator allows up to 128 arrays of 128 elements and 65,536 node visits.
+one active call at a time.
+
+Dense arrays and ordinary records retain identity across aliases. For
+example, after `const b = a`, writing `b.v = 5` also changes `a.v`.
+A single spread such as `const b = { ...a }` copies the fields while
+sharing nested objects. The evaluator supports static named fields,
+dot reads, and simple assignments through a name. Slots can hold numbers,
+booleans, arrays and records. Accessors, computed keys and prototype
+changes are outside this subset. The evaluator allows up to 128 arrays
+and records in total, 128 slots per object and 65,536 node visits.
 These limits apply to compile-time evaluation. See the [conformance
 report](docs/reports/conformance.txt) for unsupported cases.
 
