@@ -1,0 +1,17 @@
+use std/test { Test }
+
+fn package_capacity() -> unit / {Test} {
+    let mut small = [128]0u8;
+    let used = package_bytes(mut small, "input.js", 3, 1, 13);
+    Test::equal(used, 128);
+}
+
+fn package_header() -> unit / {Test} {
+    let mut out = [1024]0u8;
+    let used = package_bytes(mut out, "tests/add.js", 3, 1, 13);
+    Test::equal(used, 947);
+    Test::equal(u64(out[4]), 1);
+    Test::equal(u64(out[20]), 0); // no enums
+    Test::equal(u64(out[28]), 0); // no effects
+    Test::equal(u64(out[36]), 2);
+}

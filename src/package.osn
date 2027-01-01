@@ -1,0 +1,157 @@
+// OSNC v1 Core Program. All function and variable IDs are local.
+// Every writer returns the buffer length on overflow. A complete package
+// must leave at least one unused byte, so this sentinel is sticky.
+use std/bytes { put_little_u32, put_little_u64 }
+use std/text { copy }
+
+fn byte(mut buf: []u8, at: u64, x: u8) -> u64 {
+    if at < buf.len { buf[at] = x; at + 1 } else { buf.len }
+}
+
+fn word(mut buf: []u8, at: u64, x: u64) -> u64 {
+    if at <= buf.len and 8 <= buf.len - at {
+        put_little_u64(mut buf, at, x);
+        at + 8
+    } else { buf.len }
+}
+
+fn raw(mut buf: []u8, at: u64, data: []u8) -> u64 {
+    if at <= buf.len and data.len <= buf.len - at {
+        copy(mut buf[at..at + data.len], data);
+        at + data.len
+    } else { buf.len }
+}
+
+fn name(mut buf: []u8, at: u64, data: []u8) -> u64 {
+    let pos = word(mut buf, at, data.len);
+    raw(mut buf, pos, data)
+}
+
+fn fill_bytes(mut buf: []u8, at: u64, size: u64, x: u8) -> u64 where size <= 64 {
+    if at <= buf.len and size <= buf.len - at {
+        for i in 0..size { buf[at + i] = x; }
+        at + size
+    } else { buf.len }
+}
+
+fn location(mut buf: []u8, at: u64, line: u64, col: u64) -> u64 {
+    if at <= buf.len and 12 <= buf.len - at and line <= 4294967295 and col <= 4294967295 {
+        put_little_u32(mut buf, at, 0);
+        put_little_u32(mut buf, at + 4, line);
+        put_little_u32(mut buf, at + 8, col);
+        at + 12
+    } else { buf.len }
+}
+
+// Node::Var(0) - Zero <= n and Zero - Node::Var(0) <= -n.
+fn exact_result(mut buf: []u8, at: u64, n: u64) -> u64 {
+    let mut p = word(mut buf, at, 2);
+    p = byte(mut buf, p, 1);
+    p = fill_bytes(mut buf, p, 6, 0);
+    p = word(mut buf, p, n);
+    p = word(mut buf, p, 0);
+    p = byte(mut buf, p, 0);
+    p = byte(mut buf, p, 1);
+    p = fill_bytes(mut buf, p, 5, 0);
+    p = word(mut buf, p, 0 -% n);
+    fill_bytes(mut buf, p, 8, if n == 0 { 0u8 } else { 255u8 })
+}
+
+fn signature(mut buf: []u8, at: u64, label: []u8, entry: bool) -> u64 {
+    let mut p = word(mut buf, at, 0); // bounds
+    p = name(mut buf, p, label);
+    p = fill_bytes(mut buf, p, 16, 0); // generics and parameters
+    if entry {
+        p = byte(mut buf, p, 0); // unit
+        p = word(mut buf, p, 0); // no effects
+    } else {
+        p = byte(mut buf, p, 2); // Type::Int
+        p = byte(mut buf, p, 64);
+        p = byte(mut buf, p, 0);
+        p = word(mut buf, p, 0); // no effects
+    }
+    // Rest of Row and empty requires.
+    fill_bytes(mut buf, p, 57, 0)
+}
+
+fn constant_fn(mut buf: []u8, at: u64, n: u64, line: u64, col: u64) -> u64 {
+    let mut p = signature(mut buf, at, "main", false);
+    p = exact_result(mut buf, p, n);
+    p = byte(mut buf, p, 1); // result_var = Some(0)
+    p = fill_bytes(mut buf, p, 5, 0); // var id, no decreases
+    p = byte(mut buf, p, 0); // ExprKind::Atom
+    p = byte(mut buf, p, 1); // Atom::Int
+    p = word(mut buf, p, n);
+    p = word(mut buf, p, 0);
+    p = byte(mut buf, p, 64);
+    p = byte(mut buf, p, 0);
+    p = location(mut buf, p, line, col);
+    location(mut buf, p, line, col)
+}
+
+fn binding(mut buf: []u8, at: u64, tag: u8, id: u8) -> u64 {
+    let a = byte(mut buf, at, tag);
+    let b = byte(mut buf, a, id);
+    fill_bytes(mut buf, b, 3, 0)
+}
+
+// Only the entry wrapper may call the host. Core proves the count
+// returned by main is within the length of the literal byte array.
+fn start_fn(mut buf: []u8, at: u64, text: []u8, line: u64, col: u64) -> u64 {
+    let mut p = signature(mut buf, at, "(start)", true);
+    p = fill_bytes(mut buf, p, 10, 0);
+    p = binding(mut buf, p, 1, 1); // let count = main()
+    p = byte(mut buf, p, 30);
+    p = fill_bytes(mut buf, p, 24, 0);
+    p = location(mut buf, p, line, col);
+    p = binding(mut buf, p, 1, 2); // let bytes = Text(text)
+    p = byte(mut buf, p, 8);
+    p = name(mut buf, p, text);
+    p = location(mut buf, p, line, col);
+    p = binding(mut buf, p, 1, 3); // let written = Host(write, 1u32, bytes, count)
+    p = byte(mut buf, p, 27);
+    p = name(mut buf, p, "write");
+    p = word(mut buf, p, 3);
+    p = byte(mut buf, p, 1);
+    p = word(mut buf, p, 1);
+    p = word(mut buf, p, 0);
+    p = byte(mut buf, p, 32);
+    p = byte(mut buf, p, 0);
+    p = binding(mut buf, p, 0, 2);
+    p = binding(mut buf, p, 0, 1);
+    p = location(mut buf, p, line, col);
+    p = byte(mut buf, p, 0);
+    p = byte(mut buf, p, 5); // unit
+    for i in 0..5 with pos = p { location(mut buf, pos, line, col) }
+}
+
+fn package_bytes(mut buf: []u8, file: []u8, n: u64, line: u64, col: u64) -> u64 {
+    let mut digits = [21]0u8;
+    let first = decimal(mut digits, n);
+    digits[20] = '\n';
+    let mut p = raw(mut buf, 0, "OSNC");
+    p = byte(mut buf, p, 1);
+    p = fill_bytes(mut buf, p, 3, 0);
+    p = raw(mut buf, p, "DATA");
+    p = fill_bytes(mut buf, p, 24, 0); // assets, enums, effects
+    p = word(mut buf, p, 2);
+    p = constant_fn(mut buf, p, 21 - first, line, col);
+    p = start_fn(mut buf, p, digits[first..21], line, col);
+    p = word(mut buf, p, 4);
+    p = name(mut buf, p, "n");
+    p = name(mut buf, p, "count");
+    p = name(mut buf, p, "bytes");
+    p = name(mut buf, p, "written");
+    p = word(mut buf, p, 0); // declaration spans
+    p = byte(mut buf, p, 1);
+    p = word(mut buf, p, 0); // main = Some(0)
+    p = fill_bytes(mut buf, p, 18, 0); // library bounds, host bindings, twins, around
+    p = byte(mut buf, p, 1);
+    p = word(mut buf, p, 1); // start = Some(1)
+    p = fill_bytes(mut buf, p, 62, 0); // threads through interrupt
+    p = for i in 0..3 with pos = p { fill_bytes(mut buf, pos, 48, 0) }; // answers through homes
+    p = fill_bytes(mut buf, p, 28, 0); // numbers, public, passed, source paths
+    p = word(mut buf, p, 1);
+    p = name(mut buf, p, file);
+    fill_bytes(mut buf, p, 16, 0) // source map and interfaces
+}

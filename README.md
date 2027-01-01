@@ -1,32 +1,34 @@
 # osnovajs
 
 A static, strict-only JavaScript compiler targeting Osnova Core packages
-(`.osnc`). The compiler is being written in Osnova. This repository is at
-the design stage.
+(`.osnc`). The compiler is written in Osnova. It currently accepts one
+`console.log(...)` statement containing a sum of nonnegative decimal
+integers in the JavaScript safe integer range. Input is limited to 4096
+bytes and paths to 256 bytes. ES modules and general expressions are
+future work.
 
-The frontend reads source files, infers types and bounds, and writes one
-deterministic package. It must work without running JavaScript, invoking
-subprocesses or linking the Osnova compiler. Osnova checks the package
-independently before building the executable.
+The compiler folds the sum and formats it with a trailing newline.
+It writes a self-contained Core v1 program with a checked byte count
+and a direct write to standard output. The package uses no standard
+library functions or imports. The compiler itself uses the standard
+library for its own file and command-line operations.
 
-The first milestone is a program that compiles `console.log(1 + 2)` and
-prints `3`. Later milestones cover ES modules, scalar functions, records,
-arrays and statically bounded initialization.
-
-## Planned workflow
+## Build and run
 
 ```sh
-osnova build -o osnovajs src
-osnova trust --json src
-./osnovajs example.js example.osnc
-osnova build -o example example.osnc
+osnova test src
+osnova build --forbid-busy -o osnovajs src
+./osnovajs tests/add.js example.osnc
+osnova trust --json example.osnc
+osnova build --target linux -o example example.osnc
+osnova build --target windows -o example.exe example.osnc
 ./example
 ```
 
-Both compiler and output must stay within declared capacities, without
-`Grow` or `Busy`. An unproved operation must identify the JavaScript
-location, missing fact and applicable axiom. Constant evaluation requires
-known inputs, purity, proven termination and a deterministic work budget.
+Both builds use the same package. The expected output is `3` followed
+by a newline. The current example issues one write and does not retry
+a short write. The frontend runs no JavaScript and starts no subprocesses.
+Osnova checks the package independently before building the executable.
 
 ## License
 
