@@ -1,9 +1,9 @@
-fully-typed 44  result-only 1332  unknown 1840  total 3216
+fully-typed 44  result-only 1333  unknown 1839  total 3216
 unknown bodies with multiple statements: 1275
 first	only	any	obstacle	examples
 40	40	40	receiver field contract	three.core.js:3096 three.core.js:3113 three.core.js:4061
-31	27	1039	external binding	three.core.js:1843 three.core.js:1871 three.core.js:1886
-13	13	1480	parameter types	three.core.js:1843 three.core.js:1871 three.core.js:1969
+30	27	1038	external binding	three.core.js:1843 three.core.js:1871 three.core.js:1886
+13	13	1479	parameter types	three.core.js:1843 three.core.js:1871 three.core.js:1969
 3	3	3	receiver operator constraints	three.core.js:26597 three.core.js:26609 three.core.js:42472
 1	1	17	receiver value	three.core.js:6211 three.core.js:14634 three.core.js:14686
 786	0	1199	locals or mutation	three.core.js:1886 three.core.js:1969 three.core.js:2631

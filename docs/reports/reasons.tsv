@@ -1,6 +1,6 @@
-fully-typed 44  result-only 1332  unknown 1840  total 3216
+fully-typed 44  result-only 1333  unknown 1839  total 3216
 count	diagnostic	examples
-1397	parameter types need direct call analysis	three.core.js:1843 three.core.js:1969 three.core.js:3073
+1396	parameter types need direct call analysis	three.core.js:1843 three.core.js:1969 three.core.js:3073
 126	callee or receiver type unresolved	three.core.js:1886 three.core.js:3659 three.core.js:4436
 95	cannot infer local declaration or assignment	three.core.js:3528 three.core.js:3542 three.core.js:3556
 61	ambiguous binding or incompatible uses	three.core.js:1871 three.core.js:2126 three.core.js:2631

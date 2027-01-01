@@ -1,6 +1,6 @@
-fully-typed 17  result-only 405  unknown 306  total 728
+fully-typed 17  result-only 406  unknown 305  total 728
 count	diagnostic	examples
-191	parameter types need direct call analysis	animation.js:60 audio.js:3 audio.js:39
+190	parameter types need direct call analysis	animation.js:60 audio.js:3 audio.js:39
 45	ambiguous binding or incompatible uses	animation.js:57 bike.js:19 bridge.js:13
 22	callee or receiver type unresolved	bike.js:60 bike.js:1108 bridge.js:501
 16	cannot infer local declaration or assignment	animation.js:1 bridge.js:43 collectibles.js:143

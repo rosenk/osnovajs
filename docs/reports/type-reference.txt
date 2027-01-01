@@ -167,3 +167,28 @@ baseline game functions 421 fully-typed 4 known result 224
 216 result only, unresolved parameters
 150 parameter types need direct call analysis
 35 ambiguous binding or incompatible uses
+
+osnovajs b420b4e, Nested direct calls by lexical declaration.
+TypeScript only
+expressions 245801
+source functions agree conflict missing no-reference observed-params total-params inferred-all inferred-observed param-agree param-conflict
+game 728 185 0 145 398 0 1476 121 0 0 0
+three.core.js 1944 240 0 989 715 0 2922 913 0 0 0
+three.module.js 544 51 0 72 421 0 882 21 0 0 0
+total 3216 476 0 1206 1534 0 5280 1055 0 0 0
+TypeScript and browser
+expressions 245801
+source functions agree conflict missing no-reference observed-params total-params inferred-all inferred-observed param-agree param-conflict
+game 728 189 0 228 311 1284 1476 121 107 107 0
+three.core.js 1944 242 0 1016 686 685 2922 913 265 265 0
+three.module.js 544 52 0 129 363 480 882 21 2 2 0
+total 3216 483 0 1373 1360 2449 5280 1055 374 374 0
+array contract three.core.js 5958 array class:Float32Array
+array contract three.core.js 9055 array class:Int32Array
+array contract three.core.js 11278 array class:Float32Array
+array contract three.core.js 11298 array class:Float32Array
+array contract three.core.js 14969 array array,class:Float32Array
+baseline game functions 421 fully-typed 4 known result 225
+213 result only, unresolved parameters
+149 parameter types need direct call analysis
+35 ambiguous binding or incompatible uses

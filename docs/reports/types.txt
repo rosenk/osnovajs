@@ -19,10 +19,10 @@ rider.js 0 3 7
 rival.js 0 5 10
 scene.js 0 7 16
 sky.js 1 3 8
-terrain.js 1 44 74
+terrain.js 1 45 74
 vegetation.js 1 18 35
 village.js 1 37 60
 wildlife.js 0 36 70
 three.core.js 26 578 1944
 three.module.js 1 349 544
-total 44 1332 3216
+total 44 1333 3216

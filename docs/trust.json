@@ -118,8 +118,11 @@
           "package_tail: region here payload: at most 8 bytes (0.0078125 KiB)",
           "merge_positions: region here payload: at most 24 bytes (0.0234375 KiB)",
           "join_positions: region here payload: at most 40 bytes (0.0390625 KiB)",
+          "simple_formals: region here payload: at most 24 bytes (0.0234375 KiB)",
           "parameter_facts: region here payload: at most 0 bytes (0 KiB)",
-          "parameter_facts: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "parameter_facts: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "nested_parameters: region here payload: at most 2162696 bytes (2112.0078125 KiB)",
+          "nested_parameters: region here payload: at most 8 bytes (0.0078125 KiB)",
           "plain_method: region here payload: at most 0 bytes (0 KiB)",
           "wrapped_result: region here payload: at most 16 bytes (0.015625 KiB)",
           "same_key: region here payload: at most 0 bytes (0 KiB)",
@@ -181,7 +184,7 @@
       {
         "title": "program",
         "lines": [
-          "version 10ec88af60e8d4165bfe7d2e5de19969",
+          "version 6bfe90a01ada115a43d6adb1b93c44fd",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -196,7 +199,7 @@
         ]
       }
     ],
-    "version": "10ec88af60e8d4165bfe7d2e5de19969",
+    "version": "6bfe90a01ada115a43d6adb1b93c44fd",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 7776,
@@ -658,6 +661,11 @@
         "bytes": 40
       },
       {
+        "function": "simple_formals",
+        "region": "here",
+        "bytes": 24
+      },
+      {
         "function": "parameter_facts",
         "region": "here",
         "bytes": 0
@@ -665,7 +673,17 @@
       {
         "function": "parameter_facts",
         "region": "here",
-        "bytes": 24
+        "bytes": 8
+      },
+      {
+        "function": "nested_parameters",
+        "region": "here",
+        "bytes": 2162696
+      },
+      {
+        "function": "nested_parameters",
+        "region": "here",
+        "bytes": 8
       },
       {
         "function": "plain_method",

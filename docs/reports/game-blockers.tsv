@@ -1,8 +1,8 @@
-fully-typed 17  result-only 405  unknown 306  total 728
+fully-typed 17  result-only 406  unknown 305  total 728
 unknown bodies with multiple statements: 142
 first	only	any	obstacle	examples
-9	9	248	parameter types	animation.js:60 animation.js:57 audio.js:3
-10	7	269	external binding	animation.js:60 animation.js:57 audio.js:39
+9	9	247	parameter types	animation.js:60 animation.js:57 audio.js:3
+9	7	268	external binding	animation.js:60 animation.js:57 audio.js:39
 147	0	171	locals or mutation	animation.js:1 animation.js:60 animation.js:57
 39	0	189	method call	animation.js:60 animation.js:57 audio.js:102
 33	0	156	other call	animation.js:57 audio.js:131 audio.js:134
