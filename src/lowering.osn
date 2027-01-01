@@ -69,9 +69,13 @@ where tree.len <= 65536 {
         pause();
         let k = peek(tree,i * 16);
         let label = missing_rule(k);
+        let method = if k == 12u8 { closed_callee(tree,i) } else { 0 };
+        let member = method > 0 and method < i and peek(tree,method * 16) == 21u8 and
+            not equal(spelling(s,tree,subtree(tree,method)),"console");
         let priority = if k == 39u8 or k == 34u8 or k == 58u8 or k == 60u8 { 5 }
-            else if k == 50u8 or k == 51u8 or k == 54u8 or k == 43u8 or k == 46u8 { 4 }
-            else if k == 15u8 or k == 14u8 or k == 16u8 or k == 57u8 or k == 37u8 { 3 }
+            else if member or k == 50u8 or k == 51u8 or k == 54u8 or k == 43u8 or k == 46u8 { 4 }
+            else if k == 15u8 or k == 13u8 or k == 57u8 or k == 37u8 { 3 }
+            else if k == 14u8 or k == 16u8 { 2 }
             else if k == 12u8 and not equal(spelling(s,tree,subtree(tree,i)),"console") { 2 } else { 1 };
         if label.len > 0 and priority > rank { best = i; rank = priority; }
     }

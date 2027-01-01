@@ -7,7 +7,7 @@
         "lines": [
           "others wait for at most 954429 calls",
           "open at one time: at most 1 File",
-          "stack: at most 7904 bytes",
+          "stack: at most 7840 bytes",
           "asks the system only for: write, read, close, open"
         ]
       },
@@ -26,7 +26,7 @@
         "title": "memory per activation",
         "lines": [
           "target LinuxX86_64",
-          "stack: at most 7904 bytes (7.71875 KiB)",
+          "stack: at most 7840 bytes (7.65625 KiB)",
           "resolve_binding: region here payload: at most 16 bytes (0.015625 KiB)",
           "hoisted_barriers: region here payload: at most 8 bytes (0.0078125 KiB)",
           "hoisted_barriers: region here payload: at most 24 bytes (0.0234375 KiB)",
@@ -35,7 +35,7 @@
           "callback_vector: region here payload: at most 24 bytes (0.0234375 KiB)",
           "callback_vector: region here payload: at most 8 bytes (0.0078125 KiB)",
           "callback_edges: region here payload: at most 16 bytes (0.015625 KiB)",
-          "callback_arity: region here payload: at most 0 bytes (0 KiB)",
+          "[]u8.callback_arity: region here payload: at most 0 bytes (0 KiB)",
           "classify_module: region here payload: at most 0 bytes (0 KiB)",
           "argument_types: region here payload: at most 24 bytes (0.0234375 KiB)",
           "meet_arguments: region here payload: at most 0 bytes (0 KiB)",
@@ -43,6 +43,10 @@
           "direct_result: region here payload: at most 8 bytes (0.0078125 KiB)",
           "publish_returns: region here payload: at most 8 bytes (0.0078125 KiB)",
           "solve_constraints: region here payload: at most 2555912 bytes (2496.0078125 KiB)",
+          "typed_copy: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "joined_array: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "[]u8_[]u8_u64.callback_arity: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "numeric_sort: region here payload: at most 8 bytes (0.0078125 KiB)",
           "simple_class: region here payload: at most 16 bytes (0.015625 KiB)",
           "closed_method: region here payload: at most 24 bytes (0.0234375 KiB)",
           "closed_callee: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -184,7 +188,7 @@
           "compile: region here payload: at most 4112 bytes (4.015625 KiB)",
           "compile: region here payload: at most 1536 bytes (1.5 KiB)",
           "compile: region here payload: at most 6144 bytes (6 KiB)",
-          "scalar_logs: region here payload: at most 8210480 bytes (8018.046875 KiB)",
+          "scalar_logs: region here payload: at most 8342704 bytes (8147.171875 KiB)",
           "scalar_logs: region here payload: at most 16 bytes (0.015625 KiB)",
           "scalar_logs: region here payload: at most 8 bytes (0.0078125 KiB)",
           "scalar_logs: region here payload: at most 16 bytes (0.015625 KiB)",
@@ -218,7 +222,7 @@
       {
         "title": "program",
         "lines": [
-          "version c069f36dc8e01107d261caaba731bf7c",
+          "version fa2f155f799d03b64ec00fea3382465f",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -233,10 +237,10 @@
         ]
       }
     ],
-    "version": "c069f36dc8e01107d261caaba731bf7c",
+    "version": "fa2f155f799d03b64ec00fea3382465f",
     "target": "LinuxX86_64",
     "profile": "default",
-    "stack_bytes": 7904,
+    "stack_bytes": 7840,
     "pace_calls": 954429,
     "regions": [
       {
@@ -280,7 +284,7 @@
         "bytes": 16
       },
       {
-        "function": "callback_arity",
+        "function": "[]u8.callback_arity",
         "region": "here",
         "bytes": 0
       },
@@ -318,6 +322,26 @@
         "function": "solve_constraints",
         "region": "here",
         "bytes": 2555912
+      },
+      {
+        "function": "typed_copy",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "joined_array",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "[]u8_[]u8_u64.callback_arity",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "numeric_sort",
+        "region": "here",
+        "bytes": 8
       },
       {
         "function": "simple_class",
@@ -1027,7 +1051,7 @@
       {
         "function": "scalar_logs",
         "region": "here",
-        "bytes": 8210480
+        "bytes": 8342704
       },
       {
         "function": "scalar_logs",

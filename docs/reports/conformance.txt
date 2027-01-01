@@ -2,54 +2,54 @@ aspect examples passed failed unsupported
 01-numbers 10 10 0 0
 02-scope 6 4 0 2
 03-control 9 3 1 5
-04-functions 10 2 3 5
+04-functions 10 3 3 4
 05-records 11 7 1 3
 06-classes 11 11 0 0
-07-arrays 14 5 4 5
-08-typed-arrays 6 0 1 5
-09-missing-values 7 0 3 4
-10-folding 5 0 1 4
+07-arrays 14 6 4 4
+08-typed-arrays 6 4 1 1
+09-missing-values 7 1 2 4
+10-folding 5 1 1 3
 11-modules 6 1 0 5
 12-environment 6 2 1 3
 13-ownership 9 0 5 4
 14-budget 2 0 0 2
 15-dynamic 8 3 2 3
-total 120 48 22 50
-open 10 2 6 2
-decided 110 46 16 48
+total 120 56 21 43
+open 10 3 5 2
+decided 110 53 16 41
 failures by first mismatch
 0 wrong output
 13 wrong tool
 6 wrong code
-3 wrong location
+2 wrong location
 unsupported by diagnostic
-8 array literal
-8 function call
-6 record literal
-5 constructor call
+15 method call
+4 function call
 4 import declaration
-4 property read
-2 arrow function
+4 indexed read
 2 for-of statement
-2 while statement
+1 arrow function
 1 assignment
 1 binary expression
+1 constructor call
 1 destructuring
 1 expected +, * or )
 1 expected one closed expression per parameter
 1 if statement
+1 property read
+1 record literal
 1 switch statement
 1 template literal
 1 try statement
+1 while statement
 unsupported 02-scope/closure-counter.mjs — osnovajs unsupported at tests/conformance/02-scope/closure-counter.mjs:7 — arrow function
-unsupported 02-scope/loop-closure.mjs — osnovajs unsupported at tests/conformance/02-scope/loop-closure.mjs:5 — array literal
+unsupported 02-scope/loop-closure.mjs — osnovajs unsupported at tests/conformance/02-scope/loop-closure.mjs:6 — method call
 unsupported 03-control/join-branches.mjs — osnovajs unsupported at tests/conformance/03-control/join-branches.mjs:7 — assignment
 unsupported 03-control/optional-result.mjs — osnovajs unsupported at tests/conformance/03-control/optional-result.mjs:6 — if statement
 unsupported 03-control/short-circuit.mjs — osnovajs unsupported at tests/conformance/03-control/short-circuit.mjs:10 — function call
 unsupported 03-control/switch-fallthrough.mjs — osnovajs unsupported at tests/conformance/03-control/switch-fallthrough.mjs:7 — switch statement
 unsupported 03-control/try-catch.mjs — osnovajs unsupported at tests/conformance/03-control/try-catch.mjs:8 — try statement
 failed 03-control/uncaught-throw.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/03-control/uncaught-throw.mjs:5 — throw statement
-unsupported 04-functions/callback.mjs — osnovajs unsupported at tests/conformance/04-functions/callback.mjs:5 — array literal
 unsupported 04-functions/closed-recursion.mjs — osnovajs unsupported at tests/conformance/04-functions/closed-recursion.mjs:5 — expected +, * or )
 failed 04-functions/contract-contradicted.mjs — wrong code (expected infer): osnovajs unsupported at tests/conformance/04-functions/contract-contradicted.mjs:8 — expected a decimal integer
 unsupported 04-functions/default-parameter.mjs — osnovajs unsupported at tests/conformance/04-functions/default-parameter.mjs:8 — function call
@@ -59,33 +59,26 @@ unsupported 04-functions/rest-and-spread.mjs — osnovajs unsupported at tests/c
 failed 04-functions/unbounded-recursion.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/04-functions/unbounded-recursion.mjs:6 — function call
 unsupported 05-records/destructuring.mjs — osnovajs unsupported at tests/conformance/05-records/destructuring.mjs:5 — destructuring
 failed 05-records/key-from-unknown-text.mjs — wrong code (expected infer): osnovajs unsupported at tests/conformance/05-records/key-from-unknown-text.mjs:9 — indexed read
-unsupported 05-records/keys-in-order.mjs — osnovajs unsupported at tests/conformance/05-records/keys-in-order.mjs:6 — record literal
-unsupported 05-records/method-in-literal.mjs — osnovajs unsupported at tests/conformance/05-records/method-in-literal.mjs:4 — record literal
-failed 07-arrays/checked-index-may-be-fraction.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/07-arrays/checked-index-may-be-fraction.mjs:9 — binary expression
-unsupported 07-arrays/checked-integer-index.mjs — osnovajs unsupported at tests/conformance/07-arrays/checked-integer-index.mjs:8 — function call
-failed 07-arrays/constant-index-outside.mjs (open) — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/07-arrays/constant-index-outside.mjs:4 — array literal
-unsupported 07-arrays/loop-index.mjs — osnovajs unsupported at tests/conformance/07-arrays/loop-index.mjs:7 — property read
-unsupported 07-arrays/push-with-clamped-count.mjs — osnovajs unsupported at tests/conformance/07-arrays/push-with-clamped-count.mjs:7 — array literal
-failed 07-arrays/push-without-bound.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/07-arrays/push-without-bound.mjs:6 — array literal
-unsupported 07-arrays/queue-with-shift.mjs — osnovajs unsupported at tests/conformance/07-arrays/queue-with-shift.mjs:7 — while statement
-unsupported 07-arrays/sort-with-comparator.mjs — osnovajs unsupported at tests/conformance/07-arrays/sort-with-comparator.mjs:4 — array literal
+unsupported 05-records/keys-in-order.mjs — osnovajs unsupported at tests/conformance/05-records/keys-in-order.mjs:11 — indexed read
+unsupported 05-records/method-in-literal.mjs — osnovajs unsupported at tests/conformance/05-records/method-in-literal.mjs:11 — method call
+failed 07-arrays/checked-index-may-be-fraction.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/07-arrays/checked-index-may-be-fraction.mjs:9 — indexed read
+unsupported 07-arrays/checked-integer-index.mjs — osnovajs unsupported at tests/conformance/07-arrays/checked-integer-index.mjs:8 — method call
+failed 07-arrays/constant-index-outside.mjs (open) — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/07-arrays/constant-index-outside.mjs:5 — indexed read
+unsupported 07-arrays/loop-index.mjs — osnovajs unsupported at tests/conformance/07-arrays/loop-index.mjs:7 — indexed read
+unsupported 07-arrays/push-with-clamped-count.mjs — osnovajs unsupported at tests/conformance/07-arrays/push-with-clamped-count.mjs:8 — method call
+failed 07-arrays/push-without-bound.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/07-arrays/push-without-bound.mjs:7 — method call
+unsupported 07-arrays/queue-with-shift.mjs — osnovajs unsupported at tests/conformance/07-arrays/queue-with-shift.mjs:7 — method call
 failed 07-arrays/unknown-index.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/07-arrays/unknown-index.mjs:9 — indexed read
-unsupported 08-typed-arrays/checked-length.mjs — osnovajs unsupported at tests/conformance/08-typed-arrays/checked-length.mjs:5 — property read
-unsupported 08-typed-arrays/fill-and-set.mjs — osnovajs unsupported at tests/conformance/08-typed-arrays/fill-and-set.mjs:4 — constructor call
-unsupported 08-typed-arrays/float32-precision.mjs — osnovajs unsupported at tests/conformance/08-typed-arrays/float32-precision.mjs:5 — constructor call
-unsupported 08-typed-arrays/uint8-wraps.mjs — osnovajs unsupported at tests/conformance/08-typed-arrays/uint8-wraps.mjs:5 — constructor call
+unsupported 08-typed-arrays/checked-length.mjs — osnovajs unsupported at tests/conformance/08-typed-arrays/checked-length.mjs:6 — indexed read
 failed 08-typed-arrays/unknown-length.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/08-typed-arrays/unknown-length.mjs:6 — indexed read
-unsupported 08-typed-arrays/view-shares-memory.mjs — osnovajs unsupported at tests/conformance/08-typed-arrays/view-shares-memory.mjs:5 — array literal
-failed 09-missing-values/certain-failure.mjs — wrong code (expected A3): osnovajs unsupported at tests/conformance/09-missing-values/certain-failure.mjs:4 — record literal
-unsupported 09-missing-values/find-checked.mjs — osnovajs unsupported at tests/conformance/09-missing-values/find-checked.mjs:8 — arrow function
-failed 09-missing-values/find-unchecked.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/09-missing-values/find-unchecked.mjs:9 — arrow function
-unsupported 09-missing-values/map-get-checked.mjs — osnovajs unsupported at tests/conformance/09-missing-values/map-get-checked.mjs:5 — array literal
-failed 09-missing-values/map-get-unchecked.mjs (open) — wrong location (expected tests/conformance/09-missing-values/map-get-unchecked.mjs:[7]): osnovajs unsupported at tests/conformance/09-missing-values/map-get-unchecked.mjs:4 — array literal
+failed 09-missing-values/certain-failure.mjs — wrong code (expected A3): osnovajs unsupported at tests/conformance/09-missing-values/certain-failure.mjs:5 — method call
+unsupported 09-missing-values/find-checked.mjs — osnovajs unsupported at tests/conformance/09-missing-values/find-checked.mjs:8 — method call
+failed 09-missing-values/find-unchecked.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/09-missing-values/find-unchecked.mjs:9 — method call
+unsupported 09-missing-values/map-get-checked.mjs — osnovajs unsupported at tests/conformance/09-missing-values/map-get-checked.mjs:7 — method call
 unsupported 09-missing-values/nullish-and-or.mjs — osnovajs unsupported at tests/conformance/09-missing-values/nullish-and-or.mjs:7 — property read
 unsupported 09-missing-values/optional-chaining.mjs — osnovajs unsupported at tests/conformance/09-missing-values/optional-chaining.mjs:5 — record literal
 failed 10-folding/loop-that-never-ends.mjs — wrong code (expected A4): osnovajs unsupported at tests/conformance/10-folding/loop-that-never-ends.mjs:5 — while statement
-unsupported 10-folding/sine-table.mjs — osnovajs unsupported at tests/conformance/10-folding/sine-table.mjs:7 — constructor call
-unsupported 10-folding/size-from-closed-code.mjs — osnovajs unsupported at tests/conformance/10-folding/size-from-closed-code.mjs:5 — array literal
+unsupported 10-folding/sine-table.mjs — osnovajs unsupported at tests/conformance/10-folding/sine-table.mjs:8 — method call
 unsupported 10-folding/table-then-unknown-input.mjs — osnovajs unsupported at tests/conformance/10-folding/table-then-unknown-input.mjs:4 — constructor call
 unsupported 10-folding/text-built-in-a-loop.mjs — osnovajs unsupported at tests/conformance/10-folding/text-built-in-a-loop.mjs:5 — template literal
 unsupported 11-modules/cycle/main.mjs — osnovajs unsupported at tests/conformance/11-modules/cycle/main.mjs:5 — import declaration
@@ -93,23 +86,23 @@ unsupported 11-modules/default-export/main.mjs — osnovajs unsupported at tests
 unsupported 11-modules/live-binding/main.mjs — osnovajs unsupported at tests/conformance/11-modules/live-binding/main.mjs:6 — import declaration
 unsupported 11-modules/named-import/main.mjs — osnovajs unsupported at tests/conformance/11-modules/named-import/main.mjs:4 — import declaration
 unsupported 11-modules/same-name-in-two-modules/main.mjs — osnovajs unsupported at tests/conformance/11-modules/same-name-in-two-modules/main.mjs:5 — import declaration
-unsupported 12-environment/clock.mjs — osnovajs unsupported at tests/conformance/12-environment/clock.mjs:7 — function call
-failed 12-environment/module-without-contract.mjs — wrong location (expected tests/conformance/12-environment/module-without-contract.mjs:[4]): osnovajs unsupported at tests/conformance/12-environment/module-without-contract.mjs:5 — function call
-unsupported 12-environment/random.mjs — osnovajs unsupported at tests/conformance/12-environment/random.mjs:7 — function call
-unsupported 12-environment/timer-runs-after-the-loop.mjs — osnovajs unsupported at tests/conformance/12-environment/timer-runs-after-the-loop.mjs:7 — array literal
-unsupported 13-ownership/borrowed-twice.mjs — osnovajs unsupported at tests/conformance/13-ownership/borrowed-twice.mjs:9 — record literal
-failed 13-ownership/buffer-not-released.mjs (open) — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/13-ownership/buffer-not-released.mjs:9 — record literal
-unsupported 13-ownership/buffer-released.mjs — osnovajs unsupported at tests/conformance/13-ownership/buffer-released.mjs:8 — record literal
-unsupported 13-ownership/other-names.mjs — osnovajs unsupported at tests/conformance/13-ownership/other-names.mjs:9 — record literal
-failed 13-ownership/released-on-one-path.mjs (open) — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/13-ownership/released-on-one-path.mjs:9 — record literal
-failed 13-ownership/released-twice.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/13-ownership/released-twice.mjs:8 — record literal
-failed 13-ownership/stored-and-still-used.mjs (open) — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/13-ownership/stored-and-still-used.mjs:9 — record literal
-unsupported 13-ownership/texture-released.mjs — osnovajs unsupported at tests/conformance/13-ownership/texture-released.mjs:7 — function call
-failed 13-ownership/used-after-release.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/13-ownership/used-after-release.mjs:9 — record literal
+unsupported 12-environment/clock.mjs — osnovajs unsupported at tests/conformance/12-environment/clock.mjs:7 — method call
+failed 12-environment/module-without-contract.mjs — wrong location (expected tests/conformance/12-environment/module-without-contract.mjs:[4]): osnovajs unsupported at tests/conformance/12-environment/module-without-contract.mjs:5 — method call
+unsupported 12-environment/random.mjs — osnovajs unsupported at tests/conformance/12-environment/random.mjs:7 — method call
+unsupported 12-environment/timer-runs-after-the-loop.mjs — osnovajs unsupported at tests/conformance/12-environment/timer-runs-after-the-loop.mjs:9 — method call
+unsupported 13-ownership/borrowed-twice.mjs — osnovajs unsupported at tests/conformance/13-ownership/borrowed-twice.mjs:6 — method call
+failed 13-ownership/buffer-not-released.mjs (open) — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/13-ownership/buffer-not-released.mjs:6 — method call
+unsupported 13-ownership/buffer-released.mjs — osnovajs unsupported at tests/conformance/13-ownership/buffer-released.mjs:5 — method call
+unsupported 13-ownership/other-names.mjs — osnovajs unsupported at tests/conformance/13-ownership/other-names.mjs:6 — method call
+failed 13-ownership/released-on-one-path.mjs (open) — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/13-ownership/released-on-one-path.mjs:6 — method call
+failed 13-ownership/released-twice.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/13-ownership/released-twice.mjs:5 — method call
+failed 13-ownership/stored-and-still-used.mjs (open) — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/13-ownership/stored-and-still-used.mjs:6 — method call
+unsupported 13-ownership/texture-released.mjs — osnovajs unsupported at tests/conformance/13-ownership/texture-released.mjs:7 — method call
+failed 13-ownership/used-after-release.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/13-ownership/used-after-release.mjs:6 — method call
 unsupported 14-budget/long-closed-loop.mjs — osnovajs unsupported at tests/conformance/14-budget/long-closed-loop.mjs:6 — binary expression
-unsupported 14-budget/work-follows-the-input.mjs (open) — osnovajs unsupported at tests/conformance/14-budget/work-follows-the-input.mjs:7 — property read
+unsupported 14-budget/work-follows-the-input.mjs (open) — osnovajs unsupported at tests/conformance/14-budget/work-follows-the-input.mjs:7 — indexed read
 unsupported 15-dynamic/arguments-object.mjs (open) — osnovajs binding at tests/conformance/15-dynamic/arguments-object.mjs:8 — expected one closed expression per parameter
 failed 15-dynamic/delete-field.mjs (open) — wrong location (expected tests/conformance/15-dynamic/delete-field.mjs:[5]): osnovajs unsupported at tests/conformance/15-dynamic/delete-field.mjs:4 — record literal
 unsupported 15-dynamic/key-from-closed-list.mjs — osnovajs unsupported at tests/conformance/15-dynamic/key-from-closed-list.mjs:7 — for-of statement
-failed 15-dynamic/method-chosen-by-text.mjs — wrong code (expected infer): osnovajs unsupported at tests/conformance/15-dynamic/method-chosen-by-text.mjs:3 — record literal
+failed 15-dynamic/method-chosen-by-text.mjs — wrong code (expected infer): osnovajs unsupported at tests/conformance/15-dynamic/method-chosen-by-text.mjs:13 — indexed read
 unsupported 15-dynamic/typeof-narrowing.mjs — osnovajs unsupported at tests/conformance/15-dynamic/typeof-narrowing.mjs:8 — function call

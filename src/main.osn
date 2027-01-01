@@ -146,6 +146,13 @@ where src.len <= 4096 {
                 return reject(file,src,at,"[syntax]: named import is absent from the source module");
             }
         }
+        if kind == 12u8 {
+            let method = closed_callee(tree,missing);
+            if method > 0 and method < 4096 and method < missing and peek(tree,method * 16) == 21u8 {
+                let key = node_start(tree,method - 1);
+                if key < src.len { return reject(file,src,key,"[unsupported]: method call"); }
+            }
+        }
         let label = missing_rule(kind);
         if label.len > 0 and at < src.len { return reject(file,src,at,label); }
         return reject(file,src,0,"[unsupported]: statement");

@@ -24,6 +24,21 @@ The subset includes named base classes, leading `super(...)` calls,
 classes without subclasses. Class lookup is bounded to 16 levels and
 64 members per class. These operations are folded during compilation.
 
+For dense arrays, the evaluator supports numeric and boolean `join`,
+`map`, boolean predicates in `filter`, and numeric `reduce` with an
+explicit initial value. Callbacks are expression arrows with one or
+two simple parameters. Their arithmetic and comparisons use the same
+evaluation budget as the surrounding code. Numeric `sort` accepts
+`(a, b) => a - b` and the reverse difference and updates the array in place.
+
+Closed `Uint8Array`, `Uint16Array` and `Float32Array` constructors
+accept a bounded integer length or a dense numeric array to copy.
+Integer writes truncate and wrap to the element width. Float writes
+round to binary32. A `subarray` shares storage with its source, including
+through nested views. The evaluator handles one-argument `fill` and
+`set(source, offset)` with an optional integer offset and overlapping
+views. These rules require known inputs during compilation.
+
 Dense arrays and ordinary records retain identity across aliases. For
 example, after `const b = a`, writing `b.v = 5` also changes `a.v`.
 A single spread such as `const b = { ...a }` copies the fields while
@@ -31,7 +46,7 @@ sharing nested objects. The evaluator supports static named fields,
 dot reads, and simple assignments through a name. Slots can hold numbers,
 booleans, arrays and records. Object literal accessors, computed keys
 and replacing an object's prototype are outside this subset. The evaluator
-allows 128 allocations in total across arrays, records, class instances
+allows 128 allocations in total across arrays, views, records, class instances
 and prototype objects, 128 slots per object and 65,536 node visits.
 These limits apply to compile-time evaluation. See the [conformance
 report](docs/reports/conformance.txt) for unsupported cases.
@@ -370,7 +385,7 @@ operator values or JavaScript semantics.
 On three.core.js the current tree matches 142369 of 142369 records with
 0 extras. A Linux x86-64 run took 0.19 seconds with 8860 KiB peak RSS.
 The [compiler trust report](docs/trust.json) gives a stack bound of
-7904 bytes, zero Grow and Busy, and finite per-region bounds.
+7840 bytes, zero Grow and Busy, and finite per-region bounds.
 RSS is a measurement on this input, not a proven total bound.
 
 ## Expression inventory

@@ -7,6 +7,20 @@ with tempfile.TemporaryDirectory(dir="target") as folder:
     base = Path(folder)
     source, packet, exe = base / "input.js", base / "out.osnc", base / "out"
     for src, output in [
+        ('const a=new Uint8Array([1,2,3,4]);a.set(a.subarray(0,3),1);console.log(a.join(","));', "1,1,2,3\n"),
+        ("const a=new Uint16Array([1,2,3,4]);a.set(a.subarray(1),0);console.log(a.join());", "2,3,4,4\n"),
+        ("const a=new Float32Array(2);a[0]=0.1;a[1]=16777217;console.log(a[0]);console.log(a[1]);",
+         "0.10000000149011612\n16777216\n"),
+        ('const a=new Uint8Array([300,-1,257.99,-1.7]);console.log(a.join(":"));', "44:255:1:255\n"),
+        ("const a=new Uint8Array([1,2,3,4]);const b=a.subarray(-3).subarray(1,2);b.fill(8);console.log(a.join());", "1,2,8,4\n"),
+        ("const a=new Uint8Array([1]);const b=new Uint8Array(a);b[0]=9;console.log(a[0]);", "1\n"),
+        ("const a=new Uint16Array([65537,-1]);console.log(a.join());", "1,65535\n"),
+        ("console.log(new Uint8Array(2)[0]);", "0\n"),
+        ("const x=9;const k=4;console.log([1,2].map((x,i)=>x*k+i).join());console.log(x);", "4,9\n9\n"),
+        ("console.log([1,2,3].filter((x)=>x>1).reduce((a,b)=>a+b,10));", "15\n"),
+        ("console.log([].reduce((a,b)=>a+b,7));console.log([].map((a)=>a+1).length);", "7\n0\n"),
+        ("const a=[2,-1,7,2];const b=a.sort((x,y)=>y-x);console.log(a.join());console.log(b.join());",
+         "7,2,2,-1\n7,2,2,-1\n"),
         ("class C{get x(){return 3;}}console.log(new C().x);", "3\n"),
         ("class C{#x=1;bump(){this.#x+=1;return this.#x;}}const a=new C();const b=new C();"
          "console.log(a.bump());console.log(a.bump());console.log(b.bump());", "2\n3\n2\n"),
@@ -59,7 +73,14 @@ with tempfile.TemporaryDirectory(dir="target") as folder:
         if got != output:
             raise AssertionError((src, got, output))
         packet.unlink()
-    for src in ["class C{f(){return this.f();}}console.log(new C().f());",
+    for src in ["const a=new Uint8Array(1);a.push(1);console.log(a.length);",
+                "const a=new Uint8Array(2);a.set([2,3],1);console.log(a.join());",
+                "const Uint8Array=2;console.log(new Uint8Array(1).length);",
+                "console.log([1].map(async (x)=>x).length);",
+                "console.log([1].map((x)=>x++).length);",
+                "console.log([1].map((x)=>{x+1;}).join());",
+                "console.log([1,2].sort((a,b)=>a+b).join());",
+                "class C{f(){return this.f();}}console.log(new C().f());",
                 "class C{get x(){return 3;}}const c=new C();c.x=7;console.log(c.x);",
                 "class C{#n=2;get(){return this.#m;}}console.log(new C().get());",
                 "class C{constructor(x){this.x=x;}}console.log(new C().x);",
@@ -76,6 +97,14 @@ with tempfile.TemporaryDirectory(dir="target") as folder:
         result = subprocess.run(["target/osnovajs", source, packet], capture_output=True)
         if not result.returncode or packet.exists() or b"error[" not in result.stderr:
             raise AssertionError(src)
+    for expr, key in [("[1,2].sort((a,b)=>a+b).join()", "sort"),
+                      ("[1,2].map((x)=>x*2).reverse().join()", "reverse")]:
+        src = f"console.log({expr});"
+        source.write_text(src)
+        result = subprocess.run(["target/osnovajs", source, packet], text=True, capture_output=True)
+        if (not result.returncode or packet.exists() or "error[unsupported]" not in result.stderr
+                or f"input.js:1:{src.index(key) + 1}" not in result.stderr):
+            raise AssertionError((src, result.stderr))
 print("Closed scalars and lexical blocks passed")
 
 with tempfile.TemporaryDirectory(dir="target") as folder:
