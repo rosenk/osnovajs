@@ -31,7 +31,7 @@ fn main() {
         slots.push(p.fns.iter().position(|f| f.name == label).unwrap() as u64);
     }
     slots.push(p.vars.len() as u64);
-    for i in 0..352 {
+    for i in 0..16420 {
         p.vars.push(format!("js{i}"));
     }
     p.source_paths.clear();
@@ -66,13 +66,14 @@ fn main() {
     let end = unique(&data, marker.as_bytes()) - 8;
     assert!(begin + key.len() < end);
     slots.extend([begin as u64, (end - begin - key.len()) as u64]);
+    slots.push(p.fns.iter().position(|f| f.name == "pause").unwrap() as u64);
     let mut out: Vec<_> = slots.into_iter().flat_map(u64::to_le_bytes).collect();
     out.extend(&data[..begin]);
     out.extend(&data[begin + key.len()..end]);
     out.extend(&data[end + 8 + marker.len()..]);
     assert!(!out.windows(4).any(|s| s == b"std/"));
     let part = out.len().div_ceil(8);
-    assert!(out.len() < 327680);
+    assert!(out.len() < 589824);
     for (i, section) in out.chunks(part).enumerate() {
         fs::write(format!("target/io.{i}"), section).unwrap();
     }

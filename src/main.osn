@@ -105,7 +105,7 @@ where src.len <= 4096 {
     let start = for i in 0..begin with p = 0 where p <= begin { if src[i] == '\n' { i + 1 } else { p } };
     let col = begin - start + 1;
     if route == 0 {
-        let mut program = [360448]0u8;
+        let mut program = [851968]0u8;
         pause();
         let count_out = input_package(mut program,file,src,tree);
         pause();
@@ -139,14 +139,6 @@ where src.len <= 4096 {
         let missing = unsupported_node(src,tree);
         let at = node_start(tree,missing);
         let kind = peek(tree,missing *% 16);
-        if kind == 13u8 and tree.len / 16 > 160 and missing >= 4 and missing < 4096 and
-            peek(tree,(missing - 2) * 16) == 21u8 and equal(spelling(src,tree,missing - 4),"process") and
-            equal(spelling(src,tree,missing - 3),"argv") {
-            let excess = node_start(tree,160);
-            if excess < src.len {
-                return reject(file,src,excess,"[unsupported]: runtime input exceeds the limit of 160 syntax nodes");
-            }
-        }
         if kind == 39u8 and missing > 0 and at < src.len {
             let id = subtree(tree,missing);
             if peek(tree,id *% 16) == 3u8 and peek(tree,id *% 16 +% 32) == 41u8 and
@@ -196,7 +188,7 @@ fn main() -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]} {
                     return print_text(tree[0..used]);
                 }
                 if equal(file, "--outline") {
-                    let mut statements = [524288]0u8;
+                    let mut statements = [262144]0u8;
                     let bytes = outline(output, input[0..n], spans[0..size], mut statements);
                     return print_text(statements[0..bytes]);
                 }

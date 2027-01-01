@@ -114,4 +114,4 @@ fn js_print_bool(value: bool) -> unit / {HostIO} {
     if value { print_text("true\n"); } else { print_text("false\n"); }
 }
 
-fn main() -> unit / {HostIO, HostWait, Fail[InputError]} { () }
+fn main() -> unit / {Div, HostIO, HostWait, Fail[InputError]} { () }

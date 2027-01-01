@@ -70,11 +70,7 @@ with tempfile.TemporaryDirectory(dir="target") as tmp:
         "const p={x:process.argv[2]};p.y=1;console.log(p.x);",
         "const p={x:1,x:process.argv[2]};console.log(p.x);",
         "const p={__proto__:process.argv[2]};console.log(p.__proto__);",
-        "let n=Number(process.argv[2]);let s=0;for(let i=0;i<n;i++)s+=i;console.log(s);",
         "let n=Number(process.argv[2]);if(n>5)n=5;let s=0;for(let i=0;i<n;i--)s+=i;console.log(s);",
-        "let n=Number(process.argv[2]);if(n>5)n=5;for(let i=0;i<n;i++)n+=i;console.log(n);",
-        "let n=Number(process.argv[2]);if(n>5)n=5;n+=1;let s=0;for(let i=0;i<n;i++)s+=i;console.log(s);",
-        "let n=Number(process.argv[2]);if(n>5)n=process.argv[3].length;console.log(n);",
         "const process=1;console.log(process.argv[2]);",
         "const Number=2;console.log(Number(process.argv[2]));",
         "const a=process.argv[2];console.log(a);unknown();",
@@ -85,7 +81,14 @@ with tempfile.TemporaryDirectory(dir="target") as tmp:
         src.write_text(code)
         status = subprocess.run(["target/osnovajs", src, packet], capture_output=True)
         assert status.returncode and not packet.exists(), code
-    src.write_text("const x=process.argv[2];" + "console.log(x);" * 30)
-    status = subprocess.run(["target/osnovajs", src, packet], capture_output=True)
-    assert status.returncode and b"160 syntax nodes" in status.stderr and not packet.exists(), status
+    for code, args, expected in [
+        ("const x=process.argv[2];" + "console.log(x);" * 30, ["hi"], "hi\n" * 30),
+        ("let n=Number(process.argv[2]);let s=0;for(let i=0;i<n;i++)s+=i;console.log(s);", ["4"], "6\n"),
+        ("let n=Number(process.argv[2]);if(n>5)n=process.argv[3].length;console.log(n);", ["2"], "2\n"),
+        ("let n=Number(process.argv[2]);let x=0;while(n>0){if(n>2){x+=2;}else x+=1;n-=1;}console.log(x);", ["4"], "6\n"),
+    ]:
+        src.write_text(code)
+        subprocess.run(["target/osnovajs", src, packet], check=True, env={"PATH": ""})
+        subprocess.run(["osnova", "build", "--forbid-busy", "-o", program, packet], check=True)
+        assert subprocess.check_output([program, *args], text=True, timeout=5) == expected
 print("Grouped expressions, argument order and unsupported input cases passed")

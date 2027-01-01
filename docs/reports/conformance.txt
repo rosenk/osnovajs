@@ -19,12 +19,12 @@ aspect examples passed failed unsupported
 18-vectors 10 0 0 10
 19-text 10 0 2 8
 20-collections 15 0 2 13
-21-simulation 8 0 0 8
+21-simulation 8 1 0 7
 22-patterns 10 0 1 9
-total 204 66 28 110
-runtime 98 10 7 81
+total 204 67 28 109
+runtime 98 11 7 80
 open 10 3 5 2
-decided 194 63 23 108
+decided 194 64 23 107
 failures by first mismatch
 0 wrong output
 19 wrong tool
@@ -32,7 +32,7 @@ failures by first mismatch
 2 wrong location
 unsupported by diagnostic
 58 method call
-14 indexed read
+13 indexed read
 7 class declaration
 4 destructuring
 4 function call
@@ -175,7 +175,6 @@ unsupported 21-simulation/accumulator.mjs — osnovajs unsupported at tests/conf
 unsupported 21-simulation/best-time.mjs — osnovajs unsupported at tests/conformance/21-simulation/best-time.mjs:12 — method call
 unsupported 21-simulation/bike-step.mjs — osnovajs unsupported at tests/conformance/21-simulation/bike-step.mjs:12 — class declaration
 unsupported 21-simulation/box-overlap.mjs — osnovajs unsupported at tests/conformance/21-simulation/box-overlap.mjs:8 — method call
-unsupported 21-simulation/fixed-step-integration.mjs — osnovajs unsupported at tests/conformance/21-simulation/fixed-step-integration.mjs:8 — indexed read
 unsupported 21-simulation/height-lookup.mjs — osnovajs unsupported at tests/conformance/21-simulation/height-lookup.mjs:11 — method call
 unsupported 21-simulation/next-gate.mjs — osnovajs unsupported at tests/conformance/21-simulation/next-gate.mjs:8 — indexed read
 unsupported 21-simulation/state-machine.mjs — osnovajs unsupported at tests/conformance/21-simulation/state-machine.mjs:8 — indexed read
