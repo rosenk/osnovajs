@@ -29,20 +29,26 @@ where tree.len <= 4194304 {
                 if at < tree.len {
                     let k = tree[at];
                     if k == 2u8 {
-                        let h = local_slot(s,tree,keys,i);
-                        if h < values.len and scalar(values[h]) { types[i] = values[h]; }
-                        else if finishing { types[i] = 8u8; }
-                        else { error = 8u8; }
+                        if types[i] != 20u8 {
+                            let h = local_slot(s,tree,keys,i);
+                            if h < values.len and scalar(values[h]) { types[i] = values[h]; }
+                            else if finishing { types[i] = 8u8; }
+                            else { error = 8u8; }
+                        }
+                    } else if k == 12u8 {
+                        if not scalar(types[i]) {
+                            if finishing { types[i] = 9u8; } else { error = 9u8; }
+                        }
                     } else if k == 5u8 or k == 6u8 or k == 9u8 or k == 10u8 or k == 11u8 or k == 26u8 or
                         k == 28u8 or k == 29u8 or k == 31u8 {
                         let t = classify(s,tree,types,i);
                         if scalar(t) { types[i] = t; } else if t == 19u8 { error = t; } else { error = 12u8; }
-                    } else if finishing and (k == 12u8 or k == 4u8 or k == 21u8 or k == 3u8 or k == 13u8) {
+                    } else if finishing and (k == 4u8 or k == 21u8 or k == 3u8 or k == 13u8) {
                         // An opaque final operand may still participate in a
                         // comparison or string concatenation. Do not assign
                         // this tag to any local or use it to authorize a call.
                         types[i] = 9u8;
-                    } else if k == 12u8 or k == 4u8 or k == 21u8 { error = 9u8; }
+                    } else if k == 4u8 or k == 21u8 { error = 9u8; }
                     else if k == 14u8 or k == 15u8 or k == 16u8 { error = 10u8; }
                     else { error = 17u8; }
                 }
@@ -61,14 +67,14 @@ where tree.len <= 4194304 {
     let k = tree[at];
     let begin = little_u32(tree,at + 12);
     if k == 25u8 and begin == root { return 5u8; }
-    // A final result fixed by syntax needs no guesses about callees.
-    // Never take this shortcut for assignments or initializers that
-    // could affect later statements.
-    if k == 25u8 and root < types.len and scalar(types[root]) { return types[root]; }
     if k != 23u8 and k != 32u8 and k != 25u8 { return 7u8; }
     if begin >= root or root == 0 or at < 16 { return 8u8; }
     if k == 25u8 or k == 32u8 and tree[at - 16] != 27u8 {
-        return local_expression(s,tree,mut types,keys,values,begin,root,k == 25u8);
+        // Even when the result is fixed, visit every operand so nested
+        // calls retain evidence about their arguments on the next pass.
+        let result = local_expression(s,tree,mut types,keys,values,begin,root,k == 25u8);
+        if k == 25u8 and root < types.len and scalar(types[root]) { return types[root]; }
+        return result;
     }
     let base = begin * 16;
     if base > tree.len or tree.len - base < 16 or little_u32(tree,at - 4) != begin { return 17u8; }
@@ -104,7 +110,7 @@ where tree.len <= 4194304 {
 
 // Collect direct children backwards, then visit them in execution order.
 // Stop at the first unconditional return or unresolved statement.
-fn local_body(s: []u8, tree: []u8, mut types: []u8, body: u64, parameter: u64, arg: u8)
+fn local_body(s: []u8, tree: []u8, mut types: []u8, body: u64, parameter: u64, arg: u64)
     -> u8 / {HostIO}
 where tree.len <= 4194304 {
     if body >= 262144 { return 7u8; }
@@ -114,12 +120,28 @@ where tree.len <= 4194304 {
     let mut keys = [256]0;
     let mut values = [256]0u8;
     let mut writable = [256]0u8;
-    if scalar(arg) and parameter < body {
-        let h = local_slot(s,tree,keys,parameter);
-        if h >= 256 { return 8u8; }
-        keys[h] = parameter + 1;
-        values[h] = arg;
-        writable[h] = 1u8;
+    if arg != 0 {
+        let mut rest = arg;
+        let mut cursor = parameter;
+        let mut valid = true;
+        for j in 0..16 {
+            if rest != 0 {
+                let id = cursor;
+                let tag = u8(rest % 8);
+                let h = local_slot(s,tree,keys,id);
+                if id >= body or id >= 262144 or h >= 256 or not scalar(tag) { valid = false; }
+                else if keys[h] != 0 or peek(tree,id * 16) != 8u8 or peek(tree,id * 16 + 16) != 22u8 or
+                    subtree(tree,id + 1) != id { valid = false; }
+                else {
+                    keys[h] = id + 1;
+                    values[h] = tag;
+                    writable[h] = 1u8;
+                }
+                cursor = id +% 2;
+                rest = rest / 8;
+            }
+        }
+        if not valid or rest != 0 or cursor +% 1 != first { return 6u8; }
     }
     let mut order = [1024]0;
     let mut cursor = body;

@@ -144,10 +144,7 @@ where tree.len <= 4194304, i < 262144 {
 fn type_report(file: []u8, s: []u8, tree: []u8) -> unit / {HostIO}
 where tree.len <= 4194304 {
     let mut types = [262144]0u8;
-    let mut roles = [262144]0u8;
-    let mut args = [65536]0u8;
-    mark_calls(s,tree,mut types,mut roles);
-    let resolve = index_calls(s,tree,mut roles,mut args);
+    infer_module(s,tree,mut types);
     let mut total = 0;
     let mut known = 0;
     for block in 0..(tree.len + 1023) / 1024 {
@@ -157,11 +154,7 @@ where tree.len <= 4194304 {
             if i < types.len {
                 let at = i * 16;
                 if at <= tree.len and 16 <= tree.len - at {
-                    let mut t = types[i];
-                    if resolve and t == 6u8 and roles[i] == 20u8 {
-                        let result = direct_result(s,tree,mut types,args,i);
-                        if result != 0u8 { t = result; }
-                    }
+                    let t = types[i];
                     if tree[at] == 33u8 or tree[at] == 37u8 {
                         total = total +% 1;
                         if scalar(t) { known = known +% 1; }

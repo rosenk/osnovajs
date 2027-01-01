@@ -82,6 +82,40 @@ with tempfile.TemporaryDirectory() as directory:
     case.write_text("function f(x) { x = 's'; return x; } f(1);")
     assert read(case)[0][3] == "string"
 print("Direct call inventory checks passed")
+parameters = Path("tests/parameters.js")
+code = parameters.read_bytes()
+expected_calls = {
+    "number": "order select forward scale outer sum right left reversed reverseTarget caller multiply literal",
+    "string": "label",
+    "boolean": "compare first second third noArgs",
+    "unknown": "disagree arity extra leaked rest initial indirect cycle identity conflict mutual partner wrongArity asValue escaped",
+}
+cases = {
+    name: result for result, names in expected_calls.items() for name in names.split()
+}
+for row in read(parameters):
+    name = code[int(row[1]) : int(row[2])].split(b"(")[0].split()[1].decode()
+    assert row[3] == cases.pop(name), (name, row)
+assert not cases, cases
+with tempfile.TemporaryDirectory() as directory:
+    case = Path(directory) / "params.js"
+    for count in (1, 2, 8, 16, 17):
+        names = [f"a{i}" for i in range(count)]
+        arguments = ["1"] * (count - 1) + ["true"]
+        case.write_text(
+            f"function f({','.join(names)}) {{ return {names[-1]}; }} f({','.join(arguments)});"
+        )
+        assert read(case)[0][3] == ("boolean" if count <= 16 else "unknown"), read(case)
+    for count in (3, 25):
+        functions = [f"function f{i}(x) {{ return f{i+1}(x); }}" for i in range(count)]
+        functions.append(f"function f{count}(x) {{ return x; }}")
+        for order in (functions, list(reversed(functions))):
+            case.write_text("\n".join(order + ["f0(1);"]))
+            rows = read(case)
+            assert all(
+                r[3] == ("number" if count == 3 else "unknown") for r in rows
+            ), rows
+print("Argument order, arity, escapes and call chain checks passed")
 results = read(Path("tests/results.js"))
 assert [r[3] for r in results] == [
     "string",

@@ -177,7 +177,7 @@ python3 tests/folding.py
 python3 tests/diagnostics.py
 cargo build --locked --manifest-path tests/oxc/Cargo.toml --target-dir target
 python3 tests/compare.py --strict tests/operators.js tests/pattern.js tests/templates.js \
-  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js tests/locals.js tests/flow.js tests/results.js
+  tests/control.js tests/names.js tests/functions.js tests/targets.js tests/asi.js tests/slashes.js tests/exports.js tests/receivers.js tests/locals.js tests/flow.js tests/results.js tests/parameters.js
 ```
 
 For a larger comparison supply local ES modules with distinct basenames.
@@ -216,7 +216,7 @@ Each tab-separated row gives the source path, start and exclusive end
 byte offsets, and a return type or `unknown` with a reason. The last row
 gives the typed and total function counts. This conservative inventory
 handles closed scalar expressions and empty bodies. It also checks
-ordinary module-local function declarations with one simple parameter.
+ordinary module-local function declarations with up to 16 simple parameters.
 For example, `--types tests/twice.js` reports `number` because the only
 call supplies a numeric argument and the body multiplies it by two.
 
@@ -239,8 +239,13 @@ iterations. Nested control flow, `break` and `continue` remain unresolved.
 The inventory reports incompatible scalar results separately from an
 unknown binding, including in conditional and logical expressions.
 
-For direct argument inference, all uses of the name must be direct calls with one independently typed
-argument of the same scalar type. Exports, escaping references, duplicate
+For direct argument inference, every use of a name must be a direct call
+with the same arity and the same scalar type at each position. The
+inventory propagates local arguments and return types through calls in
+either declaration order. It stops when the index and known results stop
+changing, with a limit of 17 passes including the first scan. Unknown
+arguments, recursive cycles without evidence and longer chains may leave
+the result unknown. Exports, escaping references, duplicate
 bindings, hash collisions, mixed arguments and unsupported bodies leave
 the result unknown. The index has 65536 slots and compares up to 64 bytes
 per name. A reference to `eval` disables this inference for the module.
