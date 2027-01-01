@@ -159,6 +159,25 @@ The [compiler trust report](docs/trust.json) gives a stack bound of
 6240 bytes, zero Grow and Busy, and finite per-region bounds.
 RSS is a measurement on this input, not a proven total bound.
 
+## Scalar return inventory
+
+```sh
+./target/osnovajs --types tests/scalars.js
+python3 tests/type_report.py
+```
+
+Each tab-separated row gives the source path, start and exclusive end
+byte offsets, and a return type or `unknown` with a reason. The last row
+gives the typed and total function counts. This conservative inventory
+handles closed scalar expressions and empty bodies. It is experimental
+and is never used as proof that a function can be compiled.
+
+After the corpus comparison, pass the same paths to
+`python3 tests/type_report.py` to validate all function ranges against
+OXC. The optional `--baseline FILE` checks the typed counts and unknown
+function lines against a previous `types --json` inventory. On the two
+Three.js modules the baseline is 22/1944 for core and 1/544 for module.
+
 ## License
 
 [MIT](LICENSE)

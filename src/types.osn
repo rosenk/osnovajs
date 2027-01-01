@@ -1,0 +1,149 @@
+use std/bytes { little_u32 }
+use std/host { HostIO, pause, print_text }
+use std/text { equal }
+
+// Inventory only. These tags never authorize lowering or constant evaluation.
+// Values 1..5 are scalar results. Other tags explain an analysis gap.
+fn type_name(t: u8) -> []u8 {
+    if t == 1u8 { return "number"; }
+    if t == 2u8 { return "string"; }
+    if t == 3u8 { return "boolean"; }
+    if t == 4u8 { return "null"; }
+    if t == 5u8 { return "undefined"; }
+    if t == 6u8 { return "unknown\tparameter types need direct call analysis"; }
+    if t == 7u8 { return "unknown\tcontrol flow or multiple statements"; }
+    if t == 8u8 { return "unknown\tbinding type unresolved"; }
+    if t == 9u8 { return "unknown\tcallee or receiver type unresolved"; }
+    if t == 10u8 { return "unknown\taggregate shape unresolved"; }
+    if t == 11u8 { return "unknown\tasync or generator result"; }
+    if t == 12u8 { return "unknown\toperator or operand type unresolved"; }
+    "unknown\tunsupported expression"
+}
+
+fn report_number(n: u64) -> unit / {HostIO} {
+    let mut digits = [20]0u8;
+    let first = decimal(mut digits, n);
+    print_text(digits[first..20])
+}
+
+fn scalar(t: u8) -> bool { 0u8 < t and t <= 5u8 }
+
+fn binary_type(src: []u8, lhs: u8, rhs: u8) -> u8 {
+    if not scalar(lhs) { return lhs; }
+    if not scalar(rhs) { return rhs; }
+    if src.len > 64 { return 12u8; }
+    let first = for i in 0..src.len with p = 0 { if i == p and blank(src[i]) { i + 1 } else { p } };
+    if first < src.len {
+        let c = src[first];
+        let d = peek(src, first + 1);
+        if c == '=' or c == '!' or c == '<' and d != '<' or c == '>' and d != '>' { return 3u8; }
+        if c == '+' and (lhs == 2u8 or rhs == 2u8) { return 2u8; }
+        if lhs == 1u8 and rhs == 1u8 and not letter(c) { return 1u8; }
+    }
+    12u8
+}
+
+fn unary_type(t: []u8, arg: u8) -> u8 {
+    if not scalar(arg) { return arg; }
+    if t.len >= 6 and equal(t[0..6],"typeof") { return 2u8; }
+    if t.len >= 4 and equal(t[0..4],"void") { return 5u8; }
+    if t.len > 0 {
+        let c = t[0];
+        if c == '!' { return 3u8; }
+        if arg == 1u8 and (c == '-' or c == '+' or c == '~') { return 1u8; }
+    }
+    12u8
+}
+
+// Read direct children backwards using the first-descendant indices.
+// Only already computed entries of the postorder table are consulted.
+fn classify(s: []u8, tree: []u8, types: []u8, i: u64) -> u8
+where tree.len <= 4194304, i < 262144 {
+    let at = i * 16;
+    if at > tree.len or tree.len - at < 16 { return 0u8; }
+    let k = tree[at];
+    if k == 9u8 { return 1u8; }
+    if k == 10u8 { return 2u8; }
+    if k == 5u8 { return 3u8; }
+    if k == 6u8 { return 4u8; }
+    if k == 2u8 { return 8u8; }
+    if k == 4u8 or k == 12u8 or k == 13u8 or k == 21u8 { return 9u8; }
+    if k == 14u8 or k == 15u8 or k == 16u8 { return 10u8; }
+    let a = little_u32(tree,at + 4);
+    let b = little_u32(tree,at + 8);
+    let first = little_u32(tree,at + 12);
+    if not (a <= b and b <= s.len) { return 0u8; }
+    if first == i {
+        if k == 25u8 or k == 17u8 or k == 19u8 { return 5u8; }
+        return 0u8;
+    }
+    if first >= i or i > types.len or at < 16 { return 0u8; }
+    let right = types[i - 1];
+    let start = little_u32(tree,at - 4);
+    if k == 11u8 or k == 25u8 or k == 32u8 { return right; }
+    if k == 17u8 {
+        if start != first { return 7u8; }
+        if tree[at - 16] == 25u8 { return right; }
+        if tree[at - 16] == 32u8 and scalar(right) { return if peek(s,a) == '{' { 5u8 } else { right }; }
+        return 7u8;
+    }
+    if k == 29u8 { return unary_type(s[a..b],right); }
+    if start <= first or start >= i { return 0u8; }
+    let left = types[start - 1];
+    let prev = (start - 1) * 16;
+    if prev > tree.len or 16 > tree.len - prev { return 0u8; }
+    if k == 33u8 or k == 37u8 {
+        if b - a >= 5 and equal(s[a..a + 5],"async") { return 11u8; }
+        if b - a >= 9 and equal(s[a..a + 9],"function*") { return 11u8; }
+        if tree[prev] != 19u8 or left != 5u8 { return 6u8; }
+        return right;
+    }
+    if k == 26u8 {
+        let x = little_u32(tree,prev + 8);
+        let y = little_u32(tree,at - 12);
+        if x <= y and y <= s.len { return binary_type(s[x..y],left,right); }
+    }
+    if k == 28u8 and left == right { return left; }
+    if k == 31u8 and left == right {
+        let branch = little_u32(tree,prev + 12);
+        if first < branch and branch < start and scalar(types[branch - 1]) { return left; }
+    }
+    0u8
+}
+
+fn type_report(file: []u8, s: []u8, tree: []u8) -> unit / {HostIO}
+where tree.len <= 4194304 {
+    let mut types = [262144]0u8;
+    let mut total = 0;
+    let mut known = 0;
+    for block in 0..(tree.len + 4095) / 4096 {
+        pause();
+        for j in 0..256 {
+            let i = block *% 256 +% j;
+            if i < types.len {
+                let at = i * 16;
+                if at <= tree.len and 16 <= tree.len - at {
+                    let t = classify(s, tree, types, i);
+                    types[i] = t;
+                    if tree[at] == 33u8 or tree[at] == 37u8 {
+                        total = total +% 1;
+                        if scalar(t) { known = known +% 1; }
+                        print_text(file);
+                        print_text("\t");
+                        report_number(little_u32(tree,at + 4));
+                        print_text("\t");
+                        report_number(little_u32(tree,at + 8));
+                        print_text("\t");
+                        print_text(type_name(t));
+                        print_text("\n");
+                    }
+                }
+            }
+        }
+    }
+    print_text("typed\t");
+    report_number(known);
+    print_text("\t");
+    report_number(total);
+    print_text("\n");
+}
