@@ -20,16 +20,19 @@ single compiled function.
 
 ## Command-line input
 
-On Linux, build once and pass different values to the executable.
+Build once and pass different values to the executable on Linux or Windows.
 
 ```sh
 target/osnovajs tests/conformance/16-input/divide.mjs target/divide.osnc
 osnova build --forbid-busy -o target/divide target/divide.osnc
 target/divide 1 3
 target/divide 12 4
+osnova build --target windows -o target/divide.exe target/divide.osnc
 ```
 
-The same executable prints `0.3333333333333333` and `3`. Input starts at
+The two runs print `0.3333333333333333` and `3`. Both targets use the
+same package. Run `python3 tests/input.py --wine` on Linux to compare
+the two executables with the same arguments. Input starts at
 `process.argv[2]` in JavaScript and argument 1 of the native executable.
 The compiler emits Core operations for binary64 arithmetic, comparisons,
 `Number`, `Number.isNaN`, and selection between values in a log call.
@@ -39,12 +42,10 @@ Missing arguments compare equal to `undefined`. Reading their length
 raises `InputError::TypeError`.
 
 This subset handles straight-line programs with up to 160 syntax nodes
-and constant argument indices from 2 through 4096. The current reader
-uses Linux `/proc/self/cmdline`, examines the first 4096 bytes including
-the executable path and accepts up to 256 bytes per argument. On other
-targets, or when the executable name cannot be read, the program fails
-with `InputError::ArgumentsUnavailable`. An argument outside these limits
-appears missing. Numeric input accepts ASCII
+and constant argument indices from 2 through 4096. Osnova provides
+the arguments on Linux and Windows. The reader examines the first 4096
+bytes including the executable path and accepts up to 256 bytes per
+argument. An argument outside these limits appears missing. Numeric input accepts ASCII
 whitespace, a sign, bounded decimal literals, infinity and unsigned
 binary, octal and hexadecimal integers. Decimal inputs outside the
 [reader limits](#closed-expressions) may yield NaN. See the

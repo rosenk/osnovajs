@@ -1,18 +1,10 @@
 use std/env { arg }
 use std/fail { Fail, fail }
-use std/host { HostIO, HostWait, os_kind, print_text }
+use std/host { HostIO, HostWait, print_text }
 use std/option { Option }
 use std/text { equal }
 
-enum InputError { TypeError, ArgumentsUnavailable }
-
-// A missing command line must not turn every argument into undefined.
-fn js_init() -> unit / {HostIO, HostWait, Fail[InputError]} {
-    if os_kind() != 0 { fail(InputError::ArgumentsUnavailable); }
-    let mut buffer = [256]0u8;
-    if arg(0,mut buffer) is Some(path) { return (); }
-    fail(InputError::ArgumentsUnavailable)
-}
+enum InputError { TypeError }
 
 // Argument indices here are JS indices. The native executable has no
 // separate script name. Keep the missing value distinct from "".

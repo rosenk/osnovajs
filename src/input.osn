@@ -3,7 +3,7 @@ use std/host { HostIO, pause }
 
 // Link the checked command-line helpers around a newly emitted main.
 // The first words hold local function IDs, then the first free variable,
-// JS source ID, the two section lengths and the input probe ID. See runtime/pack.rs.
+// JS source ID and the two section lengths. See runtime/pack.rs.
 fn io_var(mut buf: []u8, at: u64, tag: u8, id: u64) -> u64 {
     let p = byte(mut buf,at,tag);
     if p <= buf.len and 4 <= buf.len - p and id <= 4294967295 {
@@ -29,7 +29,7 @@ fn io_span(mut buf: []u8, at: u64, file: u64, row: u64, col: u64) -> u64 {
 // A text operand is an argv index (4) or a Core text binding (2).
 // Concatenation is streamed only in output position.
 fn io_output(mut buf: []u8, at: u64, ids: []u64, kind: u8, value: u64, tmp: u64, row: u64, col: u64) -> u64
-where ids.len == 14 {
+where ids.len == 13 {
     let op = if kind == 1u8 { 3 } else if kind == 3u8 { 4 } else if kind == 4u8 { 5 } else { 7 };
     let mut p = at;
     if kind == 4u8 or kind == 2u8 { p = io_var(mut buf,p,1,tmp); }
@@ -50,7 +50,7 @@ where ids.len == 14 {
 // concatenation. Kinds 10..16 are unshadowed builtins, 20 is a log.
 // Each emitted let remains open until the unit result closes the body.
 fn io_body(mut buf: []u8, s: []u8, tree: []u8, ids: []u64) -> u64 / {HostIO}
-where ids.len == 14, tree.len <= 65536, s.len <= 4096, buf.len == 24576 {
+where ids.len == 13, tree.len <= 65536, s.len <= 4096, buf.len == 24576 {
     let n = tree.len / 16;
     if n < 6 or n > 160 { return 0; }
     let base = ids[9];
@@ -58,11 +58,8 @@ where ids.len == 14, tree.len <= 65536, s.len <= 4096, buf.len == 24576 {
     let mut values = [160]0;
     let mut bindings = [160]0;
     let mut spans = [160]0;
-    let mut depth = 1;
-    spans[0] = 8193;
-    let mut p = io_var(mut buf,0,1,base +% 160);
-    p = io_call(mut buf,p,ids[13],0);
-    p = io_span(mut buf,p,ids[10],1,1);
+    let mut depth = 0;
+    let mut p = 0;
     let mut valid = true;
     let mut input = false;
     let mut logs = 0;
@@ -288,17 +285,17 @@ where tree.len <= 65536, s.len <= 4096, buf.len == 360448 {
     used = raw(mut image,used,embed("runtime/io.7"));
     if used >= image.len { return 0; }
     let lib = image[0..used];
-    if lib.len < 112 { return 0; }
-    let mut ids = [14]0;
-    for j in 0..14 { ids[j] = little_u64(lib,j * 8); }
+    if lib.len < 104 { return 0; }
+    let mut ids = [13]0;
+    for j in 0..13 { ids[j] = little_u64(lib,j * 8); }
     let mut body = [24576]0u8;
     let size = io_body(mut body,s,tree,ids);
     if size == 0 or size >= body.len { return 0; }
-    let split = 112 +% ids[11];
+    let split = 104 +% ids[11];
     let end = split +% ids[12];
-    if split < 112 or end < split or end > lib.len { return 0; }
+    if split < 104 or end < split or end > lib.len { return 0; }
     pause();
-    let mut p = raw(mut buf,0,lib[112..split]);
+    let mut p = raw(mut buf,0,lib[104..split]);
     pause();
     p = raw(mut buf,p,body[0..size]);
     pause();

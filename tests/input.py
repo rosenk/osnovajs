@@ -1,15 +1,20 @@
 """Compile each argv program once and exercise the binary with new inputs."""
 from pathlib import Path
+import os
 import subprocess
+import sys
 import tempfile
+
+wine = "--wine" in sys.argv
+wine_env = {**os.environ, "WINEDEBUG": "-all"}
 
 cases = {
     "add": [(("4", "8"), "12"), (("-1.5", "2e1"), "18.5"), (("", "003"), "3"), (("1",), "NaN"),
             (("0x10", "0b010"), "18"), (("0o17", "0B1"), "16"), (("0xg", "3"), "NaN"),
             (("0x20000000000003", "0"), "9007199254740996")],
-    "divide": [(("1", "3"), "0.3333333333333333"), (("5", "2"), "2.5"), (("1", "0"), "Infinity"),
+    "divide": [(("12", "4"), "3"), (("1", "3"), "0.3333333333333333"), (("5", "2"), "2.5"), (("1", "0"), "Infinity"),
                (("0", "0"), "NaN"), (("0", "-2"), "-0")],
-    "missing-argument": [((), "none"), (("",), ""), (("value",), "value")],
+    "missing-argument": [((), "none"), (("",), ""), (("value",), "value"), (('say "hi"',), 'say "hi"'), (("a b\\",), "a b\\")],
     "not-a-number": [(("x",), "not a number"), (("  -3.25 ",), "-6.5"), (("-0",), "-0"), ((), "not a number")],
     "text": [(("🌍а",), "3\n🌍а!"), (("",), "0\n!"), (("x" * 256,), "256\n" + "x" * 256 + "!")],
     "branch": [(("3", "2"), "first"), (("2", "3"), "second"), (("NaN", "1"), "second")],
@@ -28,13 +33,23 @@ with tempfile.TemporaryDirectory(dir="target") as tmp:
         data = packet.read_bytes()
         assert b"std/" not in data and b"process.argv" not in data
         subprocess.run(["osnova", "build", "--forbid-busy", "-o", program, packet], check=True)
+        assert b"ArgumentsUnavailable" not in data and b"js_init" not in data
+        windows = program.with_suffix(".exe")
+        if wine:
+            subprocess.run(["osnova", "build", "--target", "windows", "--forbid-busy", "-o", windows, packet], check=True)
         packet.unlink()
         if name == "text":
             result = subprocess.run([program], capture_output=True)
             assert result.returncode and b"TypeError" in result.stderr and not result.stdout
+            if wine:
+                result = subprocess.run(["wine", windows], env=wine_env, capture_output=True, timeout=60)
+                assert result.returncode and b"TypeError" in result.stderr and not result.stdout, result
         for args, expected in checks:
             got = subprocess.check_output([program, *args], env={"PATH": ""}, timeout=5).decode()
             assert got == expected + "\n", (name, args, got, expected)
+            if wine:
+                win = subprocess.check_output(["wine", windows, *args], env=wine_env, timeout=60)
+                assert win == got.encode(), (name, args, win, got)
 print("Runtime input checks passed", sum(map(len, cases.values())))
 
 with tempfile.TemporaryDirectory(dir="target") as tmp:

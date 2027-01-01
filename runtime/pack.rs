@@ -66,7 +66,6 @@ fn main() {
     let end = unique(&data, marker.as_bytes()) - 8;
     assert!(begin + key.len() < end);
     slots.extend([begin as u64, (end - begin - key.len()) as u64]);
-    slots.push(p.fns.iter().position(|f| f.name == "js_init").unwrap() as u64);
     let mut out: Vec<_> = slots.into_iter().flat_map(u64::to_le_bytes).collect();
     out.extend(&data[..begin]);
     out.extend(&data[begin + key.len()..end]);

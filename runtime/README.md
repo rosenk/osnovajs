@@ -10,7 +10,7 @@ The helper source is [io.osn](io.osn). It shares the decimal reader and
 formatter with the compiler. The support code uses Osnova's argument
 reader and host operations. Those implementations are compiled into the
 package. The emitted program has local function IDs and needs no source
-library lookup. The argument reader currently depends on Linux procfs.
+library lookup. Osnova supplies the same argument interface on Linux and Windows.
 
 [pack.rs](pack.rs) is a maintainer tool. It decodes a checked Core program,
 finds the helper IDs and reserves local variable IDs. It removes the
