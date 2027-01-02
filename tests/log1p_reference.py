@@ -18,8 +18,8 @@ import subprocess
 import tempfile
 
 BLOCK = 64
-# A program with an input can hold 30 calls of console.log. Three print the input.
-PART = 27
+# Exercise 35 log calls per full batch, including the three dynamic outputs.
+PART = 32
 # The reciprocal exposes the sign of a zero result independently of the formatter.
 DYNAMIC = """const x = Number(process.argv[2]);
 const y = Math.log1p(x);
@@ -171,8 +171,7 @@ with tempfile.TemporaryDirectory(dir="target") as tmp:
     wrong += compare("repeated calls", labels, flat(got), flat(want))
 
     # Literal arguments must agree with Node and with the dynamic program.
-    # The compiler translates a program that reads no input in another way, so
-    # each program also prints the results for one command line argument.
+    # Also check that literal calls and a dynamic call can share a program.
     # It refuses the name NaN as an argument, so 0 / 0 stands for it.
     chosen = list(dict.fromkeys(inputs[:120] + inputs[120::14]))
     spelling = ["0 / 0" if x == "NaN" else x for x in chosen]
@@ -185,6 +184,14 @@ with tempfile.TemporaryDirectory(dir="target") as tmp:
     literals = "".join(f"console.log(Math.log1p({x}));\n" for x in spelling)
     wrong += compare("literal", chosen, got, node(literals, [[]])[0])
     assert got == [known[x] for x in chosen], "literal and dynamic arguments disagree"
+
+    # No argv access should be needed to select the math helper.
+    for name, prefix, method in (("direct", "", "Math.log1p"),
+                                 ("destructured", "const { log1p } = Math;\n", "log1p")):
+        labels = ["1", "-0", "-1", "-2", "1e-20"]
+        source = prefix + "".join(f"console.log({method}({x}));\n" for x in labels)
+        got, = native(build(folder, name, source), [[]])
+        wrong += compare(name, labels, got, node(source, [[]])[0])
 
     # A wrong number of arguments and similar names stay refused, as for Math.exp.
     head = "const x = Number(process.argv[2]);\n"

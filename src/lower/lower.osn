@@ -79,14 +79,15 @@ fn io_record(s: []u8, tree: []u8, root: u64) -> bool / {HostIO} {
 // does not apply, so that the caller can try another one.
 pub fn lower_package(output: []u8, file: []u8, s: []u8, tree: []u8, mut failure: []u64) -> u64 / {HostIO, HostWait, Fail[DiskError | CompileError]}
 where failure.len == 1, tree.len <= 65536, s.len <= 2097152, file.len <= 65536 {
-    // Set queries and mutable object methods need runtime support even without process.argv.
+    // Some builtins need runtime support even without process.argv.
     let mut needs_runtime = false;
     let n = tree.len / 16;
     if n > 4096 { return 0; }
     for i in 0..n {
         pause();
         let kind = peek(tree,i * 16);
-        if kind == 3u8 and (equal(spelling(s,tree,i),"join") or equal(spelling(s,tree,i),"repeat")) { needs_runtime = true; }
+        if kind == 3u8 and (equal(spelling(s,tree,i),"join") or equal(spelling(s,tree,i),"repeat") or
+            equal(spelling(s,tree,i),"log1p")) { needs_runtime = true; }
         if kind == 2u8 and (equal(spelling(s,tree,i),"process") or equal(spelling(s,tree,i),"Map") or equal(spelling(s,tree,i),"Set")) or
             kind == 33u8 and peek(tree,(i + 1) * 16) == 38u8 { needs_runtime = true; }
     }
@@ -578,7 +579,10 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
             let id = if frame == 0 and walking == 0 { base +% i } else { base +% fresh };
             serial[i] = id;
             if frame != 0 or walking != 0 {
-                if fresh >= 4096 { return 0; }
+                if fresh >= 4096 {
+                    if valid { table[3] = 12288 +% i; }
+                    return 0;
+                }
                 fresh = fresh +% 1;
                 types[i] = 0u8;
                 targets[i] = 0;
@@ -2535,6 +2539,7 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                 } else if callee < r and subtree(tree,callee) == f {
                     let call = types[callee];
                     if (call >= 30u8 and call <= 40u8 or call >= 44u8 and call <= 54u8 or call == 57u8) and types[r] == 1u8 {
+                        if call == 57u8 { runtime_used = true; }
                         types[i] = 1u8;
                         p = io_var(mut buf,p,1,id);
                         p = io_call(mut buf,p,ids[14],2);
@@ -2589,7 +2594,11 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                         } else { return 0; }
                     } else if call == 16u8 and types[r] == 134u8 and peek(tree,(i + 1) * 16) == 32u8 {
                         let root = values[r];
-                        if root < r and root < 4096 and fresh <= 4093 {
+                        if fresh > 4093 {
+                            if valid { table[3] = 12288 +% i; }
+                            return 0;
+                        }
+                        if root < r and root < 4096 {
                             p = io_var(mut buf,p,1,id);
                             p = array_join(mut buf,p,ids,values[root],types[root] == 42u8,targets[r],base +% fresh,row,col);
                             fresh = fresh +% 3;
@@ -2625,8 +2634,6 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                         logs = logs +% 1;
                         types[i] = 20u8;
                         p = io_var(mut buf,p,1,id);
-                        let tmp = base +% 16384 +% logs;
-                        if logs > 30 { valid = false; }
                         if types[r] == 5u8 and r > 0 {
                             let yes = subtree(tree,r - 1) -% 1;
                             let cond = subtree(tree,yes) -% 1;
@@ -2656,7 +2663,10 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                                         if skipped { skipped = false; }
                                         else {
                                             // The operand may already own all its temporary IDs.
-                                            if fresh >= 4096 { return 0; }
+                                            if fresh >= 4096 {
+                                                if valid { table[3] = 12288 +% i; }
+                                                return 0;
+                                            }
                                             if u < 4096 {
                                                 skipped = kept and links[u] != 0;
                                                 p = if skipped { write_choice(mut buf,p,ids,types,values,links[u],u,base +% fresh,row,col) }
@@ -2676,7 +2686,10 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                                 pause();
                                 p = io_span(mut buf,p,ids[10],row,col);
                             }
-                        } else { p = io_output(mut buf,p,ids,types[r],values[r],tmp,row,col); }
+                        } else {
+                            // Each visit of a call owns its ID, so this binding needs no separate reserve.
+                            p = io_output(mut buf,p,ids,types[r],values[r],id +% 8192,row,col);
+                        }
                     } else { valid = false; }
                 } else { valid = false; }
             } else { valid = false; }
