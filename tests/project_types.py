@@ -185,6 +185,10 @@ with tempfile.TemporaryDirectory() as d:
 print("Lexical captures and documented parameter, property and return contracts passed")
 
 for src, expected in [
+    ("function f(x){return Math.expm1(x);}", "number"),
+    ("const {expm1:m}=Math;function f(x){return m(x);}", "number"),
+    ("function f(Math){return Math.expm1(1);}", "unknown"),
+    ("function f(x){return Math.expm1(x);} Math.expm1=other;", "unknown"),
     ("var {sin:s,max,PI:pi}=Math;function f(x){return s(x)+max(x,pi);}", "number"),
     ("const {PI:p}=Math;function f(){return p;}", "number"),
     ("const {sin:s}=Math;function f(s){return s(1);}", "unknown"),

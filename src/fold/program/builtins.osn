@@ -29,6 +29,9 @@ const IS_INTEGER:u64 = 41;
 const IS_FINITE:u64 = 42;
 const IS_NAN:u64 = 43;
 const IS_ARRAY:u64 = 44;
+const IS_SAFE_INTEGER:u64 = 45;
+const MAX_SAFE_INTEGER:u64 = 46;
+const MIN_SAFE_INTEGER:u64 = 47;
 const REPEAT:u64 = 50;
 const STARTS_WITH:u64 = 51;
 const ENDS_WITH:u64 = 52;
@@ -36,6 +39,7 @@ const CHAR_CODE_AT:u64 = 53;
 
 fn method_code(s: []u8) -> u64 {
     let c = peek(s,0);
+    if same(s,"is") { return SAME_VALUE; }
     if c == 'p' { return if same(s,"push") { PUSH } else if same(s,"pop") { POP } else { 0 }; }
     if c == 's' {
         return if same(s,"shift") { SHIFT } else if same(s,"slice") { SLICE } else if same(s,"set") { SET }
@@ -51,7 +55,7 @@ fn method_code(s: []u8) -> u64 {
     if c == 'i' {
         return if same(s,"indexOf") { INDEX_OF } else if same(s,"includes") { INCLUDES } else if same(s,"isInteger") { IS_INTEGER }
             else if same(s,"isFinite") { IS_FINITE } else if same(s,"isNaN") { IS_NAN } else if same(s,"isArray") { IS_ARRAY }
-            else if same(s,"imul") { IMUL } else { 0 };
+            else if same(s,"imul") { IMUL } else if same(s,"isSafeInteger") { IS_SAFE_INTEGER } else { 0 };
     }
     if c == 'c' {
         return if same(s,"concat") { CONCAT } else if same(s,"cos") { COS } else if same(s,"ceil") { CEIL }
@@ -64,7 +68,17 @@ fn method_code(s: []u8) -> u64 {
     if c == 'm' { return if same(s,"map") { MAP } else if same(s,"min") { MIN } else if same(s,"max") { MAX } else { 0 }; }
     if same(s,"unshift") { UNSHIFT } else if same(s,"join") { JOIN } else if same(s,"every") { EVERY }
         else if same(s,"log") { LOG } else if same(s,"trunc") { TRUNC } else if same(s,"abs") { ABS }
-        else if same(s,"PI") { PI } else if same(s,"endsWith") { ENDS_WITH } else { 0 }
+        else if same(s,"PI") { PI } else if same(s,"endsWith") { ENDS_WITH }
+        else if same(s,"expm1") { EXPM1 }
+        else if same(s,"MAX_SAFE_INTEGER") { MAX_SAFE_INTEGER } else if same(s,"MIN_SAFE_INTEGER") { MIN_SAFE_INTEGER } else { 0 }
+}
+
+// The value of a constant property of `Math` or `Number`.
+fn namespace_constant(space: u64, code: u64) -> u64 {
+    if space == tagged(BUILTIN,MATH) and code == PI { return 4614256656552045848; }
+    if space == tagged(BUILTIN,NUMBER) and code == MAX_SAFE_INTEGER { return number(9007199254740991.0); }
+    if space == tagged(BUILTIN,NUMBER) and code == MIN_SAFE_INTEGER { return number(-9007199254740991.0); }
+    ABSENT
 }
 
 fn truthy(v: u64) -> bool {
@@ -267,11 +281,16 @@ fn string_method(mut t: []u8, mut g: []u64, v: u64, code: u64, base: u64, count:
 fn namespace_method(mut t: []u8, mut g: []u64, space: u64, code: u64, base: u64, count: u64, node: u64) -> u64 / {HostIO} {
     let a = argument(g,base,count,0);
     if space == CONSOLE and code == LOG { return log_line(mut t,mut g,base,count,node); }
+    // The arguments already have their values. Only the first one counts.
+    if space == NUMBER and code == IS_SAFE_INTEGER {
+        return boolean(is_number(a) and integral(float(a)) and magnitude(float(a)) <= 9007199254740991.0);
+    }
     if space == NUMBER and count == 1 {
         if code == IS_INTEGER { return boolean(is_number(a) and integral(float(a))); }
         if code == IS_FINITE { return boolean(is_number(a) and finite(float(a))); }
         if code == IS_NAN { return boolean(a == NOT_A_NUMBER); }
     }
+    if space == OBJECTS and code == SAME_VALUE { return boolean(identical(t,a,argument(g,base,count,1))); }
     if space == LISTS and code == IS_ARRAY and count == 1 { return boolean(sort_of(a) == ARRAY and at(g,payload(a)) == 0); }
     if space != MATH { return stop(mut g,UNSUPPORTED,node); }
     for j in 0..count { pause(); if not is_number(at(g,base +% j)) { return stop(mut g,UNSUPPORTED,node); } }

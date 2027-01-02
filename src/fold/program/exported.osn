@@ -274,6 +274,14 @@ where s.len <= 2097152, tree.len <= 65536 {
             for j in 0..count { pause(); let bits = function_word(g,j,1); if bits == 5 or bits == 6 { optional = true; } }
         }
     }
+    let refused = at(g,UNPROVEN);
+    if refused != 0 {
+        let start = node_start(tree,refused -% 1);
+        let many = kind(tree,refused -% 1) == 3u8;
+        reject(file,s,if start <= s.len { start } else { 0 },if many { "[unsupported]: Object.is needs exactly two arguments here" }
+            else { "[unsupported]: cannot prove that this argument of Object.is is a primitive value" });
+        return 0;
+    }
     if at(g,FAILED) != 0 or stopped(g) { return 0; }
     write_word(mut buf,mut g,at(g,VARS));
     for v in 0..at(g,VARS) {

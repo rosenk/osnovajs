@@ -1,0 +1,409 @@
+use lexer { blank, equal }
+use numbers { peek }
+use syntax { node_end, node_start, spelling, subtree }
+use std/bytes { little_u32 }
+use std/host { HostIO, pause }
+
+// One slot joins an exact pair of a module index and an exported name.
+// Index 32 stands for every path outside the list of the caller. A key
+// holds the index, the byte range of the name and one bit for a use that
+// this analysis cannot follow. Colliding pairs probe successive slots.
+fn link_place(m: u64, label: []u8) -> slot: u64 where label.len <= 64, slot < 65536 {
+    (bucket(label) *% 33 +% m) % 65536
+}
+
+// Find the exact pair or the first free cell. No deletion occurs, so
+// lookups and insertions stop at the same point even across wraparound.
+fn link_probe(keys: []u64, texts: []u8, m: u64, label: []u8) -> u64 / {HostIO} {
+    if label.len == 0 or label.len > 64 { return 65537; }
+    let start = link_place(m,label);
+    for j in 0..65536 {
+        pause();
+        let slot = (start + j) % 65536;
+        if slot < keys.len {
+            let key = keys[slot];
+            if key == 0 { return slot; }
+            let size = key % 256 -% 1;
+            let a = key / 256 % 4294967296;
+            if key / 1099511627776 % 64 == m and size == label.len and a <= texts.len and size <= texts.len - a and
+                equal(texts[a..a + size],label) { return slot; }
+        } else { return 65537; }
+    }
+    65536
+}
+
+fn link_slot(keys: []u64, texts: []u8, m: u64, label: []u8) -> u64 / {HostIO} {
+    let slot = link_probe(keys,texts,m,label);
+    if slot < keys.len and keys[slot] == 0 { 65536 } else { slot }
+}
+
+fn mark_link(mut keys: []u64, texts: []u8, m: u64, at: u64, size: u64, lost: bool) -> bool / {HostIO} {
+    if size == 0 or size > 64 or at > texts.len or size > texts.len - at { return true; }
+    let slot = link_probe(keys,texts,m,texts[at..at + size]);
+    if slot < keys.len {
+        let fresh = 1 +% size +% at *% 256 +% m *% 1099511627776;
+        let key = if keys[slot] == 0 { fresh } else { keys[slot] };
+        keys[slot] = if lost and key < 1125899906842624 { key +% 1125899906842624 } else { key };
+        return true;
+    }
+    false
+}
+
+// Resolve only literal sibling imports. The caller supplies all sources.
+// No import ever causes the compiler to open an additional path.
+fn provider(paths: []u8, sizes: []u64, file: []u8, spec: []u8) -> u64 / {HostIO} {
+    if file.len > 255 or spec.len < 5 or spec.len > 255 { return 32; }
+    if spec[1] != '.' or spec[2] != '/' { return 32; }
+    pause();
+    let prefix = for i in 0..file.len with n = 0 where n <= file.len {
+        if file[i] == '/' { i + 1 } else { n }
+    };
+    let tail = spec[3..spec.len - 1];
+    let mut found = 32;
+    for m in 0..32 {
+        let at = m * 256;
+        let size = if m < sizes.len { sizes[m] } else { 0 };
+        if found == 32 and size > 0 and size == prefix + tail.len and at <= paths.len and size <= paths.len - at and prefix <= size {
+            let path = paths[at..at + size];
+            if prefix <= path.len and equal(path[0..prefix],file[0..prefix]) and equal(path[prefix..path.len],tail) { found = m; }
+        }
+    }
+    found
+}
+
+fn literal_text(s: []u8, tree: []u8, i: u64) -> []u8 {
+    let a = node_start(tree,i);
+    let b = node_end(tree,i);
+    if a < b and b <= s.len and b - a <= 255 { s[a..b] } else { "" }
+}
+
+// Raw specifiers can differ from their JS string or URL values. Without
+// a proven path, a namespace may refer to any supplied module.
+fn uncertain_path(text: []u8) -> bool {
+    if text.len == 0 or text.len > 255 { return true; }
+    for i in 0..text.len {
+        if text[i] <= 32u8 or text[i] == '%' or text[i] == '\\' { return true; }
+    }
+    false
+}
+
+fn uncertain_specifier(s: []u8, tokens: []u8, at: u64) -> bool {
+    if at > tokens.len or 8 > tokens.len - at { return true; }
+    let p = little_u32(tokens,at);
+    let q = little_u32(tokens,at + 4);
+    p >= q or q > s.len or uncertain_path(s[p..q])
+}
+
+// A computed import can load any module and call any export. So can the
+// code that `eval` receives.
+fn dynamic_code(s: []u8, tokens: []u8) -> bool / {HostIO}
+where tokens.len <= 2097152 {
+    let mut found = false;
+    for block in 0..(tokens.len + 511) / 512 {
+        pause();
+        for j in 0..64 {
+            let at = (block *% 64 +% j) *% 8;
+            if at <= tokens.len and 8 <= tokens.len - at {
+                let a = little_u32(tokens,at);
+                let b = little_u32(tokens,at + 4);
+                if a < b and b <= s.len and b - a <= 6 {
+                    if equal(s[a..b],"eval") { found = true; }
+                    // Mixed default and namespace imports may have no import node.
+                    if equal(s[a..b],"from") {
+                        let head = token_head(s,tokens,at +% 8);
+                        if (head == 34u8 or head == 39u8) and uncertain_specifier(s,tokens,at +% 8) { found = true; }
+                    }
+                    if equal(s[a..b],"import") and token_head(s,tokens,at +% 8) == '(' {
+                        let quote = token_head(s,tokens,at +% 16);
+                        let end = token_head(s,tokens,at +% 24);
+                        if uncertain_specifier(s,tokens,at +% 16) { found = true; }
+                        if quote != 34u8 and quote != 39u8 or end != ')' and end != ',' { found = true; }
+                    }
+                }
+            }
+        }
+    }
+    found
+}
+
+fn token_head(s: []u8, tokens: []u8, at: u64) -> u8 {
+    if at <= tokens.len and 8 <= tokens.len - at { peek(s,little_u32(tokens,at)) } else { 0u8 }
+}
+
+// A module that only runs for its effects receives no function.
+fn effect_import(s: []u8, at: u64) -> bool {
+    if at > s.len { return false; }
+    let end = for j in 0..128 with pos = at { if pos > 0 and blank(peek(s,pos - 1)) { pos - 1 } else { pos } };
+    end >= 6 and end <= s.len and equal(s[end - 6..end],"import")
+}
+
+// Any other text with the file name of a module can load the whole module:
+// a default or namespace import, `export *`, a worker or a literal
+// dynamic import. Compare file names, because another prefix can lead to
+// the same file.
+fn whole_module(paths: []u8, sizes: []u64, text: []u8, mut whole: []bool) -> unit / {HostIO} {
+    if text.len < 3 or text.len > 255 { return (); }
+    pause();
+    let end = for j in 1..text.len - 1 with n = text.len - 1 {
+        if j < n and (text[j] == '?' or text[j] == '#') { j } else { n }
+    };
+    let start = for j in 1..text.len - 1 with n = 1 { if j < end and text[j] == '/' { j + 1 } else { n } };
+    if start >= end or end > text.len { return (); }
+    let name = text[start..end];
+    for m in 0..32 {
+        pause();
+        let at = m * 256;
+        let size = if m < sizes.len { sizes[m] } else { 0 };
+        if m < whole.len and size >= name.len and size <= 255 and at <= paths.len and size <= paths.len - at {
+            let path = paths[at..at + size];
+            let from = path.len -% name.len;
+            if from <= path.len and equal(path[from..path.len],name) and (from == 0 or peek(path,from -% 1) == '/') { whole[m] = true; }
+        }
+    }
+}
+
+// Record every static import before the first round. An import without a
+// supplied source can still name a supplied module, so its public name
+// withdraws the evidence of each export with the same name.
+fn scan_links(s: []u8, tree: []u8, file: []u8, paths: []u8, sizes: []u64, texts: []u8, base: u64, mut keys: []u64, mut whole: []bool) -> bool / {HostIO}
+where tree.len <= 4194304 {
+    let n = tree.len / 16;
+    let mut source = 262144;
+    let mut first = 262144;
+    let mut from = 32;
+    let mut forwarded = false;
+    for step in 0..n {
+        pause();
+        let i = n -% 1 -% step;
+        if i < n and i < 262144 {
+            let k = peek(tree,i * 16);
+            let last = peek(tree,(i -% 1) *% 16);
+            if i > 0 and (k == 39u8 or k == 40u8 and last == 10u8) {
+                source = i - 1;
+                first = subtree(tree,i);
+                from = provider(paths,sizes,file,literal_text(s,tree,source));
+                if whole.len > 32 and uncertain_path(literal_text(s,tree,source)) { whole[32] = true; }
+                forwarded = k == 40u8;
+            } else if (k == 41u8 or k == 42u8) and i >= 2 and first <= i and i < source {
+                let key = subtree(tree,i);
+                let name = spelling(s,tree,key);
+                let literal = for j in 0..name.len with ok = true { ok and name[j] != '\\' };
+                let plain = literal and peek(tree,key *% 16) == 3u8 and name.len > 0;
+                if plain {
+                    if not mark_link(mut keys,texts,from,base +% node_start(tree,key),name.len,forwarded) { return false; }
+                }
+                else if from < whole.len { whole[from] = true; }
+            } else if k == 10u8 or k == 57u8 {
+                let named = i == source and (last == 41u8 or last == 42u8) and first < i;
+                if not named and not effect_import(s,node_start(tree,i)) {
+                    whole_module(paths,sizes,literal_text(s,tree,i),mut whole);
+                }
+            }
+        }
+    }
+    true
+}
+
+// Map the local name of each specifier to its slot for the other passes.
+fn link_imports(s: []u8, tree: []u8, file: []u8, paths: []u8, sizes: []u64, texts: []u8, keys: []u64, mut links: []u64) -> unit / {HostIO}
+where tree.len <= 4194304 {
+    let mut source = 262144;
+    let mut first = 262144;
+    let mut from = 32;
+    let n = tree.len / 16;
+    for block in 0..(n + 15) / 16 {
+        pause();
+        for j in 0..16 {
+            let i = n -% 1 -% (block *% 16 +% j);
+            if i >= 2 and i < n and i < 262144 {
+                let k = peek(tree,i * 16);
+                if k == 39u8 {
+                    source = i - 1;
+                    first = subtree(tree,i);
+                    from = provider(paths,sizes,file,literal_text(s,tree,source));
+                } else if k == 41u8 and first <= i and i < source and subtree(tree,i) == i - 2 and i - 1 < links.len {
+                    let slot = link_slot(keys,texts,from,spelling(s,tree,i - 2));
+                    if from < 32 and slot < 65536 { links[i - 1] = slot + 1; }
+                }
+            }
+        }
+    }
+}
+
+// Import results keep one entry per spelling. The binding index rejects a
+// second declaration or a collision before it uses the entry.
+fn imported_results(s: []u8, tree: []u8, links: []u64, results: []u8, mut imported: []u8) -> unit / {HostIO}
+where tree.len <= 4194304 {
+    for block in 0..(tree.len + 1023) / 1024 {
+        pause();
+        for j in 0..64 {
+            let i = block *% 64 +% j;
+            if i < links.len and links[i] != 0 {
+                let local = spelling(s,tree,i);
+                if local.len > 0 and local.len <= 64 {
+                    let h = bucket(local);
+                    if h < imported.len { imported[h] = peek(results,links[i] -% 1); }
+                }
+            }
+        }
+    }
+}
+
+// Return the node of the public name plus one. The first node of the
+// export site is the local name.
+fn export_site(tree: []u8, parent: []u64, i: u64) -> u64 {
+    if i >= 262144 or i >= parent.len { return 0; }
+    let k = peek(tree,i * 16);
+    let p = parent[i];
+    if p <= i or p >= parent.len or p >= 262144 { return 0; }
+    let owner = peek(tree,p * 16);
+    if k == 33u8 and owner == 40u8 { return subtree(tree,i) +% 1; }
+    if k == 24u8 and owner == 23u8 and peek(tree,parent[p] *% 16) == 40u8 { return subtree(tree,i) +% 1; }
+    if k == 42u8 and owner == 40u8 and peek(tree,p * 16 - 16) == 42u8 { return i; }
+    0
+}
+
+// Zero means no evidence yet and 16 an import without a call. Otherwise
+// both words hold one category per position.
+fn join_calls(a: u64, b: u64) -> u64 {
+    if a == 0 or a == 16 and b != 0 { return b; }
+    if b == 0 or b == 16 { return a; }
+    join_positions(a,b)
+}
+
+// Collect the calls from other modules under the local name. One public
+// name without a complete list of importers withdraws the function.
+fn external_calls(s: []u8, tree: []u8, parent: []u64, me: u64, whole: bool, keys: []u64, texts: []u8, calls: []u64, mut external: []u64) -> unit / {HostIO}
+where tree.len <= 4194304, external.len == 65536 {
+    let n = tree.len / 16;
+    for block in 0..(n + 15) / 16 {
+        pause();
+        for j in 0..16 {
+            let i = block *% 16 +% j;
+            let site = if i < n { export_site(tree,parent,i) } else { 0 };
+            if site > 0 {
+                let name = spelling(s,tree,site - 1);
+                let local = spelling(s,tree,subtree(tree,i));
+                if local.len > 0 and local.len <= 64 {
+                    let h = bucket(local);
+                    let slot = link_slot(keys,texts,me,name);
+                    let complete = not whole and slot < keys.len and slot < calls.len and link_slot(keys,texts,32,name) == 65536;
+                    let found = if complete and keys[slot] < 1125899906842624 { calls[slot] } else { 15 };
+                    external[h] = join_calls(external[h],found);
+                }
+            }
+        }
+    }
+}
+
+// The argument index stores scalars in base eight. Six denotes missing
+// evidence and seven incompatible calls.
+fn external_arguments(word: u64) -> u64 {
+    if word == 0 or word == 16 { return 0; }
+    let mut rest = word;
+    let mut scale = 1;
+    let mut packed = 0;
+    let mut valid = true;
+    for j in 0..16 {
+        let t = rest % 16;
+        if t > 5 { valid = false; }
+        packed = packed +% scale *% t;
+        scale = scale *% 8;
+        rest = rest / 16;
+    }
+    if valid { packed } else { 6 }
+}
+
+fn join_arguments(local: u64, other: u64) -> u64 {
+    if other == 0 or local == other { return local; }
+    if local == 0 { return other; }
+    if local == 6 or other == 6 { 6 } else { 7 }
+}
+
+// A known position also helps the body when another position is unknown.
+fn external_seeds(s: []u8, tree: []u8, parent: []u64, external: []u64, types: []u8, mut seeds: []u8) -> bool / {HostIO}
+where tree.len <= 4194304, external.len == 65536 {
+    let n = tree.len / 16;
+    let mut changed = false;
+    for block in 0..(n + 15) / 16 {
+        pause();
+        for j in 0..16 {
+            let i = block *% 16 +% j;
+            if i > 0 and i < n and i < 262144 and i < parent.len {
+                let k = peek(tree,i * 16);
+                let p = parent[i];
+                let owner = peek(tree,p *% 16);
+                let decl = k == 33u8 and (owner == 1u8 or owner == 40u8);
+                let list = if p < parent.len { parent[p] } else { 0 };
+                let scope = if list < parent.len { peek(tree,parent[list] *% 16) } else { 0u8 };
+                let value = (k == 33u8 or k == 37u8) and owner == 24u8 and (scope == 1u8 or scope == 40u8);
+                let id = if decl { subtree(tree,i) } else if value { subtree(tree,p) } else { 262144 };
+                let name = spelling(s,tree,id);
+                let word = if name.len > 0 and name.len <= 64 { external[bucket(name)] } else { 0 };
+                if word != 0 and word != 15 {
+                    let params = subtree(tree,i - 1) -% 1;
+                    for step in 0..16 {
+                        let formal = id +% 2 +% step *% 2;
+                        if params < i and formal < params and formal < seeds.len and peek(tree,formal *% 16) == 22u8 and
+                            subtree(tree,formal) == formal -% 1 and scalar(peek(types,formal)) and seeds[formal] == 0u8 {
+                            seeds[formal] = peek(types,formal);
+                            if formal > 0 { seeds[formal - 1] = peek(types,formal); }
+                            changed = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    changed
+}
+
+// Give each slot the calls that reach the imported binding itself. A use
+// without a lexical edge can denote the import, so it counts as an escape.
+fn publish_calls(s: []u8, tree: []u8, types: []u8, parent: []u64, edges: []u64, links: []u64, mut calls: []u64) -> unit / {HostIO}
+where tree.len <= 4194304, parent.len == 262144, edges.len == 262144, links.len == 262144 {
+    let mut slots = [262144]0;
+    let mut uncertain = [65536]false;
+    declaration_calls(s,tree,parent,edges,types,mut slots,mut uncertain);
+    for block in 0..(tree.len + 511) / 512 {
+        pause();
+        for j in 0..32 {
+            let i = block *% 32 +% j;
+            if i < 262144 and links[i] != 0 {
+                let slot = links[i] -% 1;
+                let local = spelling(s,tree,i);
+                let lost = local.len == 0 or local.len > 64 or uncertain[bucket(local)];
+                let found = if lost { 15 } else if slots[i] == 0 { 16 } else { slots[i] };
+                if slot < calls.len { calls[slot] = join_calls(calls[slot],found); }
+            }
+        }
+    }
+}
+
+// Every round reads the facts of the preceding round. The result does not
+// depend on the order of the files. A proven position remains proven.
+fn settle_calls(mut calls: []u64, next: []u64) -> bool / {HostIO} {
+    let mut changed = false;
+    for h in 0..65536 {
+        pause();
+        if h < calls.len and h < next.len and next[h] != 0 and next[h] != calls[h] {
+            let old = calls[h];
+            let mut merged = next[h];
+            if old != 15 {
+                let mut a = old;
+                let mut b = next[h];
+                let mut scale = 1;
+                merged = 0;
+                for j in 0..16 {
+                    let slot = if a % 16 == 15 { b % 16 } else { a % 16 };
+                    merged = merged +% scale *% slot;
+                    scale = scale *% 16;
+                    a = a / 16;
+                    b = b / 16;
+                }
+            }
+            if merged != old { calls[h] = merged; changed = true; }
+        }
+    }
+    changed
+}

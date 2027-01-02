@@ -39,6 +39,14 @@ check("const xs=[n,1,-1];console.log(xs.reduce((s,x)=>s+x,0));", {"1": "1\n", "1
 for array in ["[1,2,3]", "new Float32Array([1,2,3])"]:
     check("const xs=" + array + ";console.log(Number.isInteger(n) && n>=0 && n<xs.length ? xs[n] : -1);",
           {"-0": "1\n", "2": "3\n", "3": "-1\n", "0.5": "-1\n", "NaN": "-1\n", "-1": "-1\n"})
+check("""
+if (!(Number.isSafeInteger(n) && n >= 0 && n <= 7)) n = 3;
+const xs = new Float32Array(n);
+console.log(xs.length);
+""", {"-0": "0\n", "7": "7\n", "8": "3\n", "NaN": "3\n", "-1": "3\n", "1.5": "3\n"})
+for guard in ["Number.isSafeInteger(n) && n >= 0", "Number.isSafeInteger(n) && n < xs.length",
+              "Number.isSafeInteger(n) && n >= 0 && n < ys.length", "n >= 0 && n < xs.length"]:
+    check("const xs=[1]; const ys=[2,3]; console.log(" + guard + " ? xs[n] : -1);", reject="A4")
 check("const xs=new Float32Array(n);console.log(xs.length);", reject="A4")
 check("const xs=[1,2];console.log(xs.reduce((a,b)=>a-b,0));", reject="frontend")
 check("const xs=[1,2];console.log(xs.reduce((a,b)=>a+a,0));", reject="frontend")

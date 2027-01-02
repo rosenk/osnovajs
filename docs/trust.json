@@ -121,7 +121,7 @@
           "emit_requests: region here payload: at most 0 bytes (0 KiB)",
           "emit_row: region here payload: at most 8 bytes (0.0078125 KiB)",
           "emit_start: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "literal_text: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "resources::literal_text: region here payload: at most 8 bytes (0.0078125 KiB)",
           "order_text: region here payload: at most 8 bytes (0.0078125 KiB)",
           "number_value: region here payload: at most 8 bytes (0.0078125 KiB)",
           "number_value: region here payload: at most 24 bytes (0.0234375 KiB)",
@@ -145,6 +145,7 @@
           "read_number: region here payload: at most 960 bytes (0.9375 KiB)",
           "read_number: region here payload: at most 8 bytes (0.0078125 KiB)",
           "read_number: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "optional_output: region here payload: at most 8 bytes (0.0078125 KiB)",
           "array_new: region here payload: at most 8 bytes (0.0078125 KiB)",
           "array_round: region here payload: at most 8 bytes (0.0078125 KiB)",
           "array_index: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -213,12 +214,23 @@
           "cyclic_update: region here payload: at most 0 bytes (0 KiB)",
           "cyclic_limit: region here payload: at most 8 bytes (0.0078125 KiB)",
           "loop_scope: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "plan_leave: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "leave_end: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "leave_test: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "leave_close: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "leave_turn: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "small_integer: region here payload: at most 0 bytes (0 KiB)",
+          "falling_top: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "falling_index: region here payload: at most 8 bytes (0.0078125 KiB)",
           "push_loop: region here payload: at most 0 bytes (0 KiB)",
           "last_guard: region here payload: at most 0 bytes (0 KiB)",
           "io_call: region here payload: at most 8 bytes (0.0078125 KiB)",
           "io_output: region here payload: at most 8 bytes (0.0078125 KiB)",
           "io_record: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "math_use: region here payload: at most 0 bytes (0 KiB)",
+          "constant_math: region here payload: at most 8 bytes (0.0078125 KiB)",
           "number_binding: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "safe_integer: region here payload: at most 8 bytes (0.0078125 KiB)",
           "math_extreme: region here payload: at most 32 bytes (0.03125 KiB)",
           "lower_loop: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower_boolean: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -239,6 +251,11 @@
           "method_fields: region here payload: at most 8 bytes (0.0078125 KiB)",
           "method_fields: region here payload: at most 8 bytes (0.0078125 KiB)",
           "method_call: region here payload: at most 16 bytes (0.015625 KiB)",
+          "hidden_name: region here payload: at most 16 bytes (0.015625 KiB)",
+          "same_value_owner: region here payload: at most 0 bytes (0 KiB)",
+          "same_value_nan: region here payload: at most 0 bytes (0 KiB)",
+          "same_value_rule: region here payload: at most 0 bytes (0 KiB)",
+          "same_number: region here payload: at most 8 bytes (0.0078125 KiB)",
           "optional_cells: region here payload: at most 8 bytes (0.0078125 KiB)",
           "optional_formal: region here payload: at most 8 bytes (0.0078125 KiB)",
           "formal_missing: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -314,6 +331,11 @@
           "nullable: region here payload: at most 8 bytes (0.0078125 KiB)",
           "read_body: region here payload: at most 8 bytes (0.0078125 KiB)",
           "text_case: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "arm_test: region here payload: at most 16 bytes (0.015625 KiB)",
+          "arm_unused: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "arms_open: region here payload: at most 16 bytes (0.015625 KiB)",
+          "arms_close: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "builtin_call: region here payload: at most 0 bytes (0 KiB)",
           "timer_setup: region here payload: at most 8 bytes (0.0078125 KiB)",
           "timer_delay: region here payload: at most 80 bytes (0.078125 KiB)",
           "host_request: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -328,7 +350,7 @@
           "lower::literal_number: region here payload: at most 0 bytes (0 KiB)",
           "timer_operation: region here payload: at most 0 bytes (0 KiB)",
           "only_binding: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "counter_step: region here payload: at most 16 bytes (0.015625 KiB)",
+          "lower::[]u8.counter_step: region here payload: at most 16 bytes (0.015625 KiB)",
           "top_value: region here payload: at most 8 bytes (0.0078125 KiB)",
           "top_value: region here payload: at most 16 bytes (0.015625 KiB)",
           "top_value: region here payload: at most 16 bytes (0.015625 KiB)",
@@ -473,7 +495,8 @@
           "classify_module: region here payload: at most 0 bytes (0 KiB)",
           "argument_types: region here payload: at most 24 bytes (0.0234375 KiB)",
           "meet_arguments: region here payload: at most 0 bytes (0 KiB)",
-          "index_constraints: region here payload: at most 589856 bytes (576.03125 KiB)",
+          "index_constraints: region here payload: at most 589872 bytes (576.046875 KiB)",
+          "complete_calls: region here payload: at most 0 bytes (0 KiB)",
           "direct_result: region here payload: at most 8 bytes (0.0078125 KiB)",
           "publish_returns: region here payload: at most 8 bytes (0.0078125 KiB)",
           "solve_constraints: region here payload: at most 2555912 bytes (2496.0078125 KiB)",
@@ -492,6 +515,13 @@
           "propagate_expressions: region here payload: at most 8 bytes (0.0078125 KiB)",
           "arm_result: region here payload: at most 8216 bytes (8.0234375 KiB)",
           "flow_step: region here payload: at most 2840 bytes (2.7734375 KiB)",
+          "written_member: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "number_reference: region here payload: at most 0 bytes (0 KiB)",
+          "discarded_alias: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "confined_constructor: region here payload: at most 16 bytes (0.015625 KiB)",
+          "number_use: region here payload: at most 0 bytes (0 KiB)",
+          "number_intact: region here payload: at most 2097168 bytes (2048.015625 KiB)",
+          "number_roles: region here payload: at most 8 bytes (0.0078125 KiB)",
           "class_index: region here payload: at most 0 bytes (0 KiB)",
           "constructor_field: region here payload: at most 16 bytes (0.015625 KiB)",
           "constructor_field: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -503,6 +533,18 @@
           "intrinsic_roles: region here payload: at most 16 bytes (0.015625 KiB)",
           "math_aliases: region here payload: at most 0 bytes (0 KiB)",
           "math_aliases: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "provider: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "dynamic_code: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "scan_links: region here payload: at most 32 bytes (0.03125 KiB)",
+          "link_imports: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "imported_results: region here payload: at most 0 bytes (0 KiB)",
+          "external_calls: region here payload: at most 0 bytes (0 KiB)",
+          "external_arguments: region here payload: at most 32 bytes (0.03125 KiB)",
+          "external_seeds: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "publish_calls: region here payload: at most 2162688 bytes (2112 KiB)",
+          "settle_calls: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "settle_calls: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "settle_calls: region here payload: at most 24 bytes (0.0234375 KiB)",
           "local_slot: region here payload: at most 0 bytes (0 KiB)",
           "local_expression: region here payload: at most 8 bytes (0.0078125 KiB)",
           "local_step: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -516,18 +558,19 @@
           "check_method: region here payload: at most 16 bytes (0.015625 KiB)",
           "class_arguments: region here payload: at most 1048576 bytes (1024 KiB)",
           "class_arguments: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "sibling: region here payload: at most 256 bytes (0.25 KiB)",
-          "import_constraints: region here payload: at most 16 bytes (0.015625 KiB)",
-          "export_constraints: region here payload: at most 1048600 bytes (1024.0234375 KiB)",
+          "export_constraints: region here payload: at most 524312 bytes (512.0234375 KiB)",
           "export_constraints: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "visit_module: region here payload: at most 7077888 bytes (6912 KiB)",
+          "visit_module: region here payload: at most 9764864 bytes (9536 KiB)",
           "append_module: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "project_types: region here payload: at most 23626784 bytes (23073.03125 KiB)",
+          "project_types: region here payload: at most 22685008 bytes (22153.328125 KiB)",
+          "project_types: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "project_types: region here payload: at most 524288 bytes (512 KiB)",
           "merge_positions: region here payload: at most 24 bytes (0.0234375 KiB)",
           "join_positions: region here payload: at most 40 bytes (0.0390625 KiB)",
           "simple_formals: region here payload: at most 24 bytes (0.0234375 KiB)",
           "parameter_facts: region here payload: at most 0 bytes (0 KiB)",
           "parameter_facts: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "declaration_calls: region here payload: at most 0 bytes (0 KiB)",
           "nested_parameters: region here payload: at most 2162696 bytes (2112.0078125 KiB)",
           "nested_parameters: region here payload: at most 8 bytes (0.0078125 KiB)",
           "plain_method: region here payload: at most 0 bytes (0 KiB)",
@@ -545,7 +588,8 @@
           "array_decimal: region here payload: at most 0 bytes (0 KiB)",
           "mark_arrays: region here payload: at most 8 bytes (0.0078125 KiB)",
           "report_number: region here payload: at most 24 bytes (0.0234375 KiB)",
-          "type_report: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "type_report: region here payload: at most 16 bytes (0.015625 KiB)",
+          "type_report: region here payload: at most 24 bytes (0.0234375 KiB)",
           "report_types: region here payload: at most 32 bytes (0.03125 KiB)",
           "report_parameters: region here payload: at most 0 bytes (0 KiB)",
           "std/host::run_main: region here payload: at most 16 bytes (0.015625 KiB)",
@@ -609,8 +653,8 @@
           "compile: region here payload: at most 69648 bytes (68.015625 KiB)",
           "compile: region here payload: at most 1792 bytes (1.75 KiB)",
           "compile: region here payload: at most 6144 bytes (6 KiB)",
-          "lower_package: region here payload: at most 16964384 bytes (16566.78125 KiB)",
-          "lower: region here payload: at most 1384816 bytes (1352.359375 KiB)",
+          "lower_package: region here payload: at most 16976192 bytes (16578.3125 KiB)",
+          "lower: region here payload: at most 1388936 bytes (1356.3828125 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 16 bytes (0.015625 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -623,6 +667,11 @@
           "lower: region here payload: at most 16 bytes (0.015625 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 16 bytes (0.015625 KiB)",
+          "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -655,6 +704,21 @@
           "byte_store: region here payload: at most 72 bytes (0.0703125 KiB)",
           "byte_store: region here payload: at most 72 bytes (0.0703125 KiB)",
           "number_store: region here payload: at most 80 bytes (0.078125 KiB)",
+          "substring_bounds: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "substring_bounds: region here payload: at most 64 bytes (0.0625 KiB)",
+          "substring_bounds: region here payload: at most 64 bytes (0.0625 KiB)",
+          "substring_bounds: region here payload: at most 64 bytes (0.0625 KiB)",
+          "substring_bounds: region here payload: at most 64 bytes (0.0625 KiB)",
+          "substring_position: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "substring_position: region here payload: at most 64 bytes (0.0625 KiB)",
+          "substring_position: region here payload: at most 64 bytes (0.0625 KiB)",
+          "substring_position: region here payload: at most 64 bytes (0.0625 KiB)",
+          "last_index: region here payload: at most 224 bytes (0.21875 KiB)",
+          "last_index: region here payload: at most 72 bytes (0.0703125 KiB)",
+          "last_index: region here payload: at most 104 bytes (0.1015625 KiB)",
+          "last_index: region here payload: at most 88 bytes (0.0859375 KiB)",
+          "last_index: region here payload: at most 56 bytes (0.0546875 KiB)",
+          "last_index: region here payload: at most 152 bytes (0.1484375 KiB)",
           "array_sum: region here payload: at most 48 bytes (0.046875 KiB)",
           "array_sum: region here payload: at most 72 bytes (0.0703125 KiB)",
           "array_sum: region here payload: at most 40 bytes (0.0390625 KiB)",
@@ -669,6 +733,12 @@
           "concat_numbers: region here payload: at most 88 bytes (0.0859375 KiB)",
           "concat_numbers: region here payload: at most 80 bytes (0.078125 KiB)",
           "concat_numbers: region here payload: at most 112 bytes (0.109375 KiB)",
+          "array_at: region here payload: at most 120 bytes (0.1171875 KiB)",
+          "array_at: region here payload: at most 64 bytes (0.0625 KiB)",
+          "array_at: region here payload: at most 104 bytes (0.1015625 KiB)",
+          "array_at: region here payload: at most 64 bytes (0.0625 KiB)",
+          "array_at: region here payload: at most 72 bytes (0.0703125 KiB)",
+          "array_at: region here payload: at most 80 bytes (0.078125 KiB)",
           "slice_numbers: region here payload: at most 144 bytes (0.140625 KiB)",
           "slice_numbers: region here payload: at most 88 bytes (0.0859375 KiB)",
           "slice_numbers: region here payload: at most 112 bytes (0.109375 KiB)",
@@ -688,62 +758,107 @@
           "core::core_3: region here payload: at most 208 bytes (0.203125 KiB)",
           "scoped_3: region here payload: at most 112 bytes (0.109375 KiB)",
           "lower::fragment_4: region here payload: at most 1024 bytes (1 KiB)",
-          "when_2: region here payload: at most 16 bytes (0.015625 KiB)",
-          "lower::fragment_5: region here payload: at most 1024 bytes (1 KiB)",
-          "when_3: region here payload: at most 16 bytes (0.015625 KiB)",
-          "lower::fragment_6: region here payload: at most 1024 bytes (1 KiB)",
-          "core::core_4: region here payload: at most 208 bytes (0.203125 KiB)",
-          "scoped_4: region here payload: at most 192 bytes (0.1875 KiB)",
-          "core::core_5: region here payload: at most 208 bytes (0.203125 KiB)",
-          "scoped_5: region here payload: at most 192 bytes (0.1875 KiB)",
-          "core::core_6: region here payload: at most 208 bytes (0.203125 KiB)",
-          "scoped_6: region here payload: at most 192 bytes (0.1875 KiB)",
-          "lower::fragment_7: region here payload: at most 1024 bytes (1 KiB)",
-          "core::core_7: region here payload: at most 208 bytes (0.203125 KiB)",
-          "scoped_7: region here payload: at most 48 bytes (0.046875 KiB)",
-          "lower::fragment_8: region here payload: at most 1024 bytes (1 KiB)",
-          "core::core_8: region here payload: at most 208 bytes (0.203125 KiB)",
-          "scoped_8: region here payload: at most 48 bytes (0.046875 KiB)",
           "lower::core: region here payload: at most 24 bytes (0.0234375 KiB)",
-          "lower::fragment_9: region here payload: at most 1024 bytes (1 KiB)",
-          "core::core_9: region here payload: at most 208 bytes (0.203125 KiB)",
-          "scoped_9: region here payload: at most 24 bytes (0.0234375 KiB)",
-          "when_4: region here payload: at most 16 bytes (0.015625 KiB)",
           "lower::core_2: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "lower::fragment_5: region here payload: at most 1024 bytes (1 KiB)",
+          "core::core_4: region here payload: at most 208 bytes (0.203125 KiB)",
+          "scoped_4: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "lower::fragment_6: region here payload: at most 1024 bytes (1 KiB)",
+          "core::core_5: region here payload: at most 208 bytes (0.203125 KiB)",
+          "scoped_5: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "core::core_6: region here payload: at most 208 bytes (0.203125 KiB)",
+          "scoped_6: region here payload: at most 112 bytes (0.109375 KiB)",
+          "lower::fragment_7: region here payload: at most 1024 bytes (1 KiB)",
+          "when_2: region here payload: at most 16 bytes (0.015625 KiB)",
+          "lower::fragment_8: region here payload: at most 1024 bytes (1 KiB)",
+          "when_3: region here payload: at most 16 bytes (0.015625 KiB)",
+          "lower::fragment_9: region here payload: at most 1024 bytes (1 KiB)",
+          "core::core_7: region here payload: at most 208 bytes (0.203125 KiB)",
+          "scoped_7: region here payload: at most 192 bytes (0.1875 KiB)",
+          "core::core_8: region here payload: at most 208 bytes (0.203125 KiB)",
+          "scoped_8: region here payload: at most 192 bytes (0.1875 KiB)",
+          "core::core_9: region here payload: at most 208 bytes (0.203125 KiB)",
+          "scoped_9: region here payload: at most 192 bytes (0.1875 KiB)",
           "lower::fragment_10: region here payload: at most 1024 bytes (1 KiB)",
           "core::core_10: region here payload: at most 208 bytes (0.203125 KiB)",
-          "scoped_10: region here payload: at most 24 bytes (0.0234375 KiB)",
-          "lower::core_3: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "scoped_10: region here payload: at most 48 bytes (0.046875 KiB)",
           "lower::fragment_11: region here payload: at most 1024 bytes (1 KiB)",
           "core::core_11: region here payload: at most 208 bytes (0.203125 KiB)",
-          "scoped_11: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "scoped_11: region here payload: at most 48 bytes (0.046875 KiB)",
           "lower::fragment_12: region here payload: at most 1024 bytes (1 KiB)",
-          "core::core_12: region here payload: at most 208 bytes (0.203125 KiB)",
-          "scoped_12: region here payload: at most 48 bytes (0.046875 KiB)",
-          "lower::core_4: region here payload: at most 24 bytes (0.0234375 KiB)",
           "lower::fragment_13: region here payload: at most 1024 bytes (1 KiB)",
+          "core::core_12: region here payload: at most 208 bytes (0.203125 KiB)",
+          "scoped_12: region here payload: at most 224 bytes (0.21875 KiB)",
           "core::core_13: region here payload: at most 208 bytes (0.203125 KiB)",
-          "scoped_13: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "scoped_13: region here payload: at most 224 bytes (0.21875 KiB)",
+          "lower::core_3: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "lower::core_4: region here payload: at most 24 bytes (0.0234375 KiB)",
           "lower::core_5: region here payload: at most 24 bytes (0.0234375 KiB)",
           "lower::fragment_14: region here payload: at most 1024 bytes (1 KiB)",
           "core::core_14: region here payload: at most 208 bytes (0.203125 KiB)",
+          "scoped_14: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "lower::fragment_15: region here payload: at most 1024 bytes (1 KiB)",
+          "core::core_15: region here payload: at most 208 bytes (0.203125 KiB)",
+          "scoped_15: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "lower::fragment_16: region here payload: at most 1024 bytes (1 KiB)",
+          "core::core_16: region here payload: at most 208 bytes (0.203125 KiB)",
+          "scoped_16: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "lower::core_6: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "lower::core_7: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "lower::core_8: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "lower::core_9: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "lower::fragment_17: region here payload: at most 1024 bytes (1 KiB)",
+          "core::core_17: region here payload: at most 208 bytes (0.203125 KiB)",
+          "scoped_17: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "lower::fragment_18: region here payload: at most 1024 bytes (1 KiB)",
+          "core::core_18: region here payload: at most 208 bytes (0.203125 KiB)",
+          "scoped_18: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "lower::fragment_19: region here payload: at most 1024 bytes (1 KiB)",
+          "core::core_19: region here payload: at most 208 bytes (0.203125 KiB)",
+          "scoped_19: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "lower::fragment_20: region here payload: at most 1024 bytes (1 KiB)",
+          "core::core_20: region here payload: at most 208 bytes (0.203125 KiB)",
+          "scoped_20: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "lower::core_10: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "lower::fragment_21: region here payload: at most 1024 bytes (1 KiB)",
+          "core::core_21: region here payload: at most 208 bytes (0.203125 KiB)",
+          "scoped_21: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "when_4: region here payload: at most 16 bytes (0.015625 KiB)",
+          "lower::core_11: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "lower::fragment_22: region here payload: at most 1024 bytes (1 KiB)",
+          "core::core_22: region here payload: at most 208 bytes (0.203125 KiB)",
+          "scoped_22: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "lower::core_12: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "lower::fragment_23: region here payload: at most 1024 bytes (1 KiB)",
+          "core::core_23: region here payload: at most 208 bytes (0.203125 KiB)",
+          "scoped_23: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "lower::fragment_24: region here payload: at most 1024 bytes (1 KiB)",
+          "core::core_24: region here payload: at most 208 bytes (0.203125 KiB)",
+          "scoped_24: region here payload: at most 48 bytes (0.046875 KiB)",
+          "lower::core_13: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "lower::fragment_25: region here payload: at most 1024 bytes (1 KiB)",
+          "core::core_25: region here payload: at most 208 bytes (0.203125 KiB)",
+          "scoped_25: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "lower::core_14: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "lower::fragment_26: region here payload: at most 1024 bytes (1 KiB)",
+          "core::core_26: region here payload: at most 208 bytes (0.203125 KiB)",
           "when_5: region here payload: at most 16 bytes (0.015625 KiB)",
           "timer_fragment: region here payload: at most 4352 bytes (4.25 KiB)",
-          "core::core_15: region here payload: at most 208 bytes (0.203125 KiB)",
-          "scoped_14: region here payload: at most 256 bytes (0.25 KiB)",
+          "core::core_27: region here payload: at most 208 bytes (0.203125 KiB)",
+          "scoped_26: region here payload: at most 256 bytes (0.25 KiB)",
           "when_6: region here payload: at most 16 bytes (0.015625 KiB)",
           "timer_fragment_2: region here payload: at most 4352 bytes (4.25 KiB)",
-          "core::core_16: region here payload: at most 208 bytes (0.203125 KiB)",
-          "scoped_15: region here payload: at most 256 bytes (0.25 KiB)",
-          "lower::core_6: region here payload: at most 24 bytes (0.0234375 KiB)",
-          "lower::fragment_15: region here payload: at most 1024 bytes (1 KiB)",
-          "core::core_17: region here payload: at most 208 bytes (0.203125 KiB)",
+          "core::core_28: region here payload: at most 208 bytes (0.203125 KiB)",
+          "scoped_27: region here payload: at most 256 bytes (0.25 KiB)",
+          "lower::core_15: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "lower::fragment_27: region here payload: at most 1024 bytes (1 KiB)",
+          "core::core_29: region here payload: at most 208 bytes (0.203125 KiB)",
           "pool_arrays: region here payload: at most 24 bytes (0.0234375 KiB)",
           "pool_arrays: region here payload: at most 32 bytes (0.03125 KiB)",
-          "lower::core_7: region here payload: at most 24 bytes (0.0234375 KiB)",
-          "lower::fragment_16: region here payload: at most 1024 bytes (1 KiB)",
-          "core::core_18: region here payload: at most 208 bytes (0.203125 KiB)",
-          "scoped_16: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "lower::core_16: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "lower::fragment_28: region here payload: at most 1024 bytes (1 KiB)",
+          "core::core_30: region here payload: at most 208 bytes (0.203125 KiB)",
+          "scoped_28: region here payload: at most 24 bytes (0.0234375 KiB)",
           "timer_next: region here payload: at most 64 bytes (0.0625 KiB)",
           "timer_next: region here payload: at most 80 bytes (0.078125 KiB)",
           "timer_next: region here payload: at most 200 bytes (0.1953125 KiB)",
@@ -751,11 +866,11 @@
           "timer_next: region here payload: at most 200 bytes (0.1953125 KiB)",
           "timer_take: region here payload: at most 88 bytes (0.0859375 KiB)",
           "timer_fragment_3: region here payload: at most 4352 bytes (4.25 KiB)",
-          "core::core_19: region here payload: at most 208 bytes (0.203125 KiB)",
-          "scoped_17: region here payload: at most 256 bytes (0.25 KiB)",
+          "core::core_31: region here payload: at most 208 bytes (0.203125 KiB)",
+          "scoped_29: region here payload: at most 256 bytes (0.25 KiB)",
           "timer_fragment_4: region here payload: at most 4352 bytes (4.25 KiB)",
-          "core::core_20: region here payload: at most 208 bytes (0.203125 KiB)",
-          "scoped_18: region here payload: at most 256 bytes (0.25 KiB)",
+          "core::core_32: region here payload: at most 208 bytes (0.203125 KiB)",
+          "scoped_30: region here payload: at most 256 bytes (0.25 KiB)",
           "measure_modules: region here payload: at most 110640 bytes (108.046875 KiB)",
           "measure_modules: region here payload: at most 264 bytes (0.2578125 KiB)",
           "file_bytes: region here payload: at most 32 bytes (0.03125 KiB)",
@@ -775,7 +890,7 @@
       {
         "title": "program",
         "lines": [
-          "version 73a9680a7a1f5bed171824acb8de1f5c",
+          "version 48657352e08fc1cc9a3d1f5b447dabbd",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -790,7 +905,7 @@
         ]
       }
     ],
-    "version": "73a9680a7a1f5bed171824acb8de1f5c",
+    "version": "48657352e08fc1cc9a3d1f5b447dabbd",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 3225056,
@@ -1292,7 +1407,7 @@
         "bytes": 8
       },
       {
-        "function": "literal_text",
+        "function": "resources::literal_text",
         "region": "here",
         "bytes": 8
       },
@@ -1408,6 +1523,11 @@
       },
       {
         "function": "read_number",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "optional_output",
         "region": "here",
         "bytes": 8
       },
@@ -1752,6 +1872,46 @@
         "bytes": 8
       },
       {
+        "function": "plan_leave",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "leave_end",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "leave_test",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "leave_close",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "leave_turn",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "small_integer",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "falling_top",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "falling_index",
+        "region": "here",
+        "bytes": 8
+      },
+      {
         "function": "push_loop",
         "region": "here",
         "bytes": 0
@@ -1777,7 +1937,22 @@
         "bytes": 8
       },
       {
+        "function": "math_use",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "constant_math",
+        "region": "here",
+        "bytes": 8
+      },
+      {
         "function": "number_binding",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "safe_integer",
         "region": "here",
         "bytes": 8
       },
@@ -1880,6 +2055,31 @@
         "function": "method_call",
         "region": "here",
         "bytes": 16
+      },
+      {
+        "function": "hidden_name",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "same_value_owner",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "same_value_nan",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "same_value_rule",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "same_number",
+        "region": "here",
+        "bytes": 8
       },
       {
         "function": "optional_cells",
@@ -2257,6 +2457,31 @@
         "bytes": 8
       },
       {
+        "function": "arm_test",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "arm_unused",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "arms_open",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "arms_close",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "builtin_call",
+        "region": "here",
+        "bytes": 0
+      },
+      {
         "function": "timer_setup",
         "region": "here",
         "bytes": 8
@@ -2327,7 +2552,7 @@
         "bytes": 8
       },
       {
-        "function": "counter_step",
+        "function": "lower::[]u8.counter_step",
         "region": "here",
         "bytes": 16
       },
@@ -3054,7 +3279,12 @@
       {
         "function": "index_constraints",
         "region": "here",
-        "bytes": 589856
+        "bytes": 589872
+      },
+      {
+        "function": "complete_calls",
+        "region": "here",
+        "bytes": 0
       },
       {
         "function": "direct_result",
@@ -3147,6 +3377,41 @@
         "bytes": 2840
       },
       {
+        "function": "written_member",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "number_reference",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "discarded_alias",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "confined_constructor",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "number_use",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "number_intact",
+        "region": "here",
+        "bytes": 2097168
+      },
+      {
+        "function": "number_roles",
+        "region": "here",
+        "bytes": 8
+      },
+      {
         "function": "class_index",
         "region": "here",
         "bytes": 0
@@ -3200,6 +3465,66 @@
         "function": "math_aliases",
         "region": "here",
         "bytes": 8
+      },
+      {
+        "function": "provider",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "dynamic_code",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "scan_links",
+        "region": "here",
+        "bytes": 32
+      },
+      {
+        "function": "link_imports",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "imported_results",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "external_calls",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "external_arguments",
+        "region": "here",
+        "bytes": 32
+      },
+      {
+        "function": "external_seeds",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "publish_calls",
+        "region": "here",
+        "bytes": 2162688
+      },
+      {
+        "function": "settle_calls",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "settle_calls",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "settle_calls",
+        "region": "here",
+        "bytes": 24
       },
       {
         "function": "local_slot",
@@ -3267,19 +3592,9 @@
         "bytes": 8
       },
       {
-        "function": "sibling",
-        "region": "here",
-        "bytes": 256
-      },
-      {
-        "function": "import_constraints",
-        "region": "here",
-        "bytes": 16
-      },
-      {
         "function": "export_constraints",
         "region": "here",
-        "bytes": 1048600
+        "bytes": 524312
       },
       {
         "function": "export_constraints",
@@ -3289,7 +3604,7 @@
       {
         "function": "visit_module",
         "region": "here",
-        "bytes": 7077888
+        "bytes": 9764864
       },
       {
         "function": "append_module",
@@ -3299,7 +3614,17 @@
       {
         "function": "project_types",
         "region": "here",
-        "bytes": 23626784
+        "bytes": 22685008
+      },
+      {
+        "function": "project_types",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "project_types",
+        "region": "here",
+        "bytes": 524288
       },
       {
         "function": "merge_positions",
@@ -3325,6 +3650,11 @@
         "function": "parameter_facts",
         "region": "here",
         "bytes": 8
+      },
+      {
+        "function": "declaration_calls",
+        "region": "here",
+        "bytes": 0
       },
       {
         "function": "nested_parameters",
@@ -3414,7 +3744,12 @@
       {
         "function": "type_report",
         "region": "here",
-        "bytes": 8
+        "bytes": 16
+      },
+      {
+        "function": "type_report",
+        "region": "here",
+        "bytes": 24
       },
       {
         "function": "report_types",
@@ -3734,12 +4069,12 @@
       {
         "function": "lower_package",
         "region": "here",
-        "bytes": 16964384
+        "bytes": 16976192
       },
       {
         "function": "lower",
         "region": "here",
-        "bytes": 1384816
+        "bytes": 1388936
       },
       {
         "function": "lower",
@@ -3800,6 +4135,31 @@
         "function": "lower",
         "region": "here",
         "bytes": 16
+      },
+      {
+        "function": "lower",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "lower",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "lower",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "lower",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "lower",
+        "region": "here",
+        "bytes": 8
       },
       {
         "function": "lower",
@@ -3962,6 +4322,81 @@
         "bytes": 80
       },
       {
+        "function": "substring_bounds",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "substring_bounds",
+        "region": "here",
+        "bytes": 64
+      },
+      {
+        "function": "substring_bounds",
+        "region": "here",
+        "bytes": 64
+      },
+      {
+        "function": "substring_bounds",
+        "region": "here",
+        "bytes": 64
+      },
+      {
+        "function": "substring_bounds",
+        "region": "here",
+        "bytes": 64
+      },
+      {
+        "function": "substring_position",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "substring_position",
+        "region": "here",
+        "bytes": 64
+      },
+      {
+        "function": "substring_position",
+        "region": "here",
+        "bytes": 64
+      },
+      {
+        "function": "substring_position",
+        "region": "here",
+        "bytes": 64
+      },
+      {
+        "function": "last_index",
+        "region": "here",
+        "bytes": 224
+      },
+      {
+        "function": "last_index",
+        "region": "here",
+        "bytes": 72
+      },
+      {
+        "function": "last_index",
+        "region": "here",
+        "bytes": 104
+      },
+      {
+        "function": "last_index",
+        "region": "here",
+        "bytes": 88
+      },
+      {
+        "function": "last_index",
+        "region": "here",
+        "bytes": 56
+      },
+      {
+        "function": "last_index",
+        "region": "here",
+        "bytes": 152
+      },
+      {
         "function": "array_sum",
         "region": "here",
         "bytes": 48
@@ -4030,6 +4465,36 @@
         "function": "concat_numbers",
         "region": "here",
         "bytes": 112
+      },
+      {
+        "function": "array_at",
+        "region": "here",
+        "bytes": 120
+      },
+      {
+        "function": "array_at",
+        "region": "here",
+        "bytes": 64
+      },
+      {
+        "function": "array_at",
+        "region": "here",
+        "bytes": 104
+      },
+      {
+        "function": "array_at",
+        "region": "here",
+        "bytes": 64
+      },
+      {
+        "function": "array_at",
+        "region": "here",
+        "bytes": 72
+      },
+      {
+        "function": "array_at",
+        "region": "here",
+        "bytes": 80
       },
       {
         "function": "slice_numbers",
@@ -4127,22 +4592,17 @@
         "bytes": 1024
       },
       {
-        "function": "when_2",
+        "function": "lower::core",
         "region": "here",
-        "bytes": 16
+        "bytes": 24
+      },
+      {
+        "function": "lower::core_2",
+        "region": "here",
+        "bytes": 24
       },
       {
         "function": "lower::fragment_5",
-        "region": "here",
-        "bytes": 1024
-      },
-      {
-        "function": "when_3",
-        "region": "here",
-        "bytes": 16
-      },
-      {
-        "function": "lower::fragment_6",
         "region": "here",
         "bytes": 1024
       },
@@ -4154,7 +4614,12 @@
       {
         "function": "scoped_4",
         "region": "here",
-        "bytes": 192
+        "bytes": 24
+      },
+      {
+        "function": "lower::fragment_6",
+        "region": "here",
+        "bytes": 1024
       },
       {
         "function": "core::core_5",
@@ -4164,7 +4629,7 @@
       {
         "function": "scoped_5",
         "region": "here",
-        "bytes": 192
+        "bytes": 24
       },
       {
         "function": "core::core_6",
@@ -4174,10 +4639,30 @@
       {
         "function": "scoped_6",
         "region": "here",
-        "bytes": 192
+        "bytes": 112
       },
       {
         "function": "lower::fragment_7",
+        "region": "here",
+        "bytes": 1024
+      },
+      {
+        "function": "when_2",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "lower::fragment_8",
+        "region": "here",
+        "bytes": 1024
+      },
+      {
+        "function": "when_3",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "lower::fragment_9",
         "region": "here",
         "bytes": 1024
       },
@@ -4189,12 +4674,7 @@
       {
         "function": "scoped_7",
         "region": "here",
-        "bytes": 48
-      },
-      {
-        "function": "lower::fragment_8",
-        "region": "here",
-        "bytes": 1024
+        "bytes": 192
       },
       {
         "function": "core::core_8",
@@ -4204,17 +4684,7 @@
       {
         "function": "scoped_8",
         "region": "here",
-        "bytes": 48
-      },
-      {
-        "function": "lower::core",
-        "region": "here",
-        "bytes": 24
-      },
-      {
-        "function": "lower::fragment_9",
-        "region": "here",
-        "bytes": 1024
+        "bytes": 192
       },
       {
         "function": "core::core_9",
@@ -4224,17 +4694,7 @@
       {
         "function": "scoped_9",
         "region": "here",
-        "bytes": 24
-      },
-      {
-        "function": "when_4",
-        "region": "here",
-        "bytes": 16
-      },
-      {
-        "function": "lower::core_2",
-        "region": "here",
-        "bytes": 24
+        "bytes": 192
       },
       {
         "function": "lower::fragment_10",
@@ -4249,12 +4709,7 @@
       {
         "function": "scoped_10",
         "region": "here",
-        "bytes": 24
-      },
-      {
-        "function": "lower::core_3",
-        "region": "here",
-        "bytes": 24
+        "bytes": 48
       },
       {
         "function": "lower::fragment_11",
@@ -4269,10 +4724,15 @@
       {
         "function": "scoped_11",
         "region": "here",
-        "bytes": 24
+        "bytes": 48
       },
       {
         "function": "lower::fragment_12",
+        "region": "here",
+        "bytes": 1024
+      },
+      {
+        "function": "lower::fragment_13",
         "region": "here",
         "bytes": 1024
       },
@@ -4284,17 +4744,7 @@
       {
         "function": "scoped_12",
         "region": "here",
-        "bytes": 48
-      },
-      {
-        "function": "lower::core_4",
-        "region": "here",
-        "bytes": 24
-      },
-      {
-        "function": "lower::fragment_13",
-        "region": "here",
-        "bytes": 1024
+        "bytes": 224
       },
       {
         "function": "core::core_13",
@@ -4303,6 +4753,16 @@
       },
       {
         "function": "scoped_13",
+        "region": "here",
+        "bytes": 224
+      },
+      {
+        "function": "lower::core_3",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "lower::core_4",
         "region": "here",
         "bytes": 24
       },
@@ -4322,6 +4782,236 @@
         "bytes": 208
       },
       {
+        "function": "scoped_14",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "lower::fragment_15",
+        "region": "here",
+        "bytes": 1024
+      },
+      {
+        "function": "core::core_15",
+        "region": "here",
+        "bytes": 208
+      },
+      {
+        "function": "scoped_15",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "lower::fragment_16",
+        "region": "here",
+        "bytes": 1024
+      },
+      {
+        "function": "core::core_16",
+        "region": "here",
+        "bytes": 208
+      },
+      {
+        "function": "scoped_16",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "lower::core_6",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "lower::core_7",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "lower::core_8",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "lower::core_9",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "lower::fragment_17",
+        "region": "here",
+        "bytes": 1024
+      },
+      {
+        "function": "core::core_17",
+        "region": "here",
+        "bytes": 208
+      },
+      {
+        "function": "scoped_17",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "lower::fragment_18",
+        "region": "here",
+        "bytes": 1024
+      },
+      {
+        "function": "core::core_18",
+        "region": "here",
+        "bytes": 208
+      },
+      {
+        "function": "scoped_18",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "lower::fragment_19",
+        "region": "here",
+        "bytes": 1024
+      },
+      {
+        "function": "core::core_19",
+        "region": "here",
+        "bytes": 208
+      },
+      {
+        "function": "scoped_19",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "lower::fragment_20",
+        "region": "here",
+        "bytes": 1024
+      },
+      {
+        "function": "core::core_20",
+        "region": "here",
+        "bytes": 208
+      },
+      {
+        "function": "scoped_20",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "lower::core_10",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "lower::fragment_21",
+        "region": "here",
+        "bytes": 1024
+      },
+      {
+        "function": "core::core_21",
+        "region": "here",
+        "bytes": 208
+      },
+      {
+        "function": "scoped_21",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "when_4",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "lower::core_11",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "lower::fragment_22",
+        "region": "here",
+        "bytes": 1024
+      },
+      {
+        "function": "core::core_22",
+        "region": "here",
+        "bytes": 208
+      },
+      {
+        "function": "scoped_22",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "lower::core_12",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "lower::fragment_23",
+        "region": "here",
+        "bytes": 1024
+      },
+      {
+        "function": "core::core_23",
+        "region": "here",
+        "bytes": 208
+      },
+      {
+        "function": "scoped_23",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "lower::fragment_24",
+        "region": "here",
+        "bytes": 1024
+      },
+      {
+        "function": "core::core_24",
+        "region": "here",
+        "bytes": 208
+      },
+      {
+        "function": "scoped_24",
+        "region": "here",
+        "bytes": 48
+      },
+      {
+        "function": "lower::core_13",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "lower::fragment_25",
+        "region": "here",
+        "bytes": 1024
+      },
+      {
+        "function": "core::core_25",
+        "region": "here",
+        "bytes": 208
+      },
+      {
+        "function": "scoped_25",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "lower::core_14",
+        "region": "here",
+        "bytes": 24
+      },
+      {
+        "function": "lower::fragment_26",
+        "region": "here",
+        "bytes": 1024
+      },
+      {
+        "function": "core::core_26",
+        "region": "here",
+        "bytes": 208
+      },
+      {
         "function": "when_5",
         "region": "here",
         "bytes": 16
@@ -4332,12 +5022,12 @@
         "bytes": 4352
       },
       {
-        "function": "core::core_15",
+        "function": "core::core_27",
         "region": "here",
         "bytes": 208
       },
       {
-        "function": "scoped_14",
+        "function": "scoped_26",
         "region": "here",
         "bytes": 256
       },
@@ -4352,27 +5042,27 @@
         "bytes": 4352
       },
       {
-        "function": "core::core_16",
+        "function": "core::core_28",
         "region": "here",
         "bytes": 208
       },
       {
-        "function": "scoped_15",
+        "function": "scoped_27",
         "region": "here",
         "bytes": 256
       },
       {
-        "function": "lower::core_6",
+        "function": "lower::core_15",
         "region": "here",
         "bytes": 24
       },
       {
-        "function": "lower::fragment_15",
+        "function": "lower::fragment_27",
         "region": "here",
         "bytes": 1024
       },
       {
-        "function": "core::core_17",
+        "function": "core::core_29",
         "region": "here",
         "bytes": 208
       },
@@ -4387,22 +5077,22 @@
         "bytes": 32
       },
       {
-        "function": "lower::core_7",
+        "function": "lower::core_16",
         "region": "here",
         "bytes": 24
       },
       {
-        "function": "lower::fragment_16",
+        "function": "lower::fragment_28",
         "region": "here",
         "bytes": 1024
       },
       {
-        "function": "core::core_18",
+        "function": "core::core_30",
         "region": "here",
         "bytes": 208
       },
       {
-        "function": "scoped_16",
+        "function": "scoped_28",
         "region": "here",
         "bytes": 24
       },
@@ -4442,12 +5132,12 @@
         "bytes": 4352
       },
       {
-        "function": "core::core_19",
+        "function": "core::core_31",
         "region": "here",
         "bytes": 208
       },
       {
-        "function": "scoped_17",
+        "function": "scoped_29",
         "region": "here",
         "bytes": 256
       },
@@ -4457,12 +5147,12 @@
         "bytes": 4352
       },
       {
-        "function": "core::core_20",
+        "function": "core::core_32",
         "region": "here",
         "bytes": 208
       },
       {
-        "function": "scoped_18",
+        "function": "scoped_30",
         "region": "here",
         "bytes": 256
       },

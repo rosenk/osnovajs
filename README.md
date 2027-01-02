@@ -199,14 +199,25 @@ Runtime numeric calls include `Number.isFinite`, `Math.min`, `Math.max`,
 `Math.abs`, `Math.sqrt`, `Math.floor`, `Math.ceil`, `Math.trunc`,
 `Math.round`, `Math.sign`, `Math.sin`, `Math.cos`, `Math.tan`, `Math.atan`,
 `Math.asin`, `Math.acos`, `Math.atan2`, `Math.cbrt`, `Math.pow`, two-argument
-`Math.hypot`, `Math.exp`, `Math.log1p`, `Math.log`, `Math.log2`, `Math.log10`, `Math.imul`,
+`Math.hypot`, `Math.exp`, `Math.expm1`, `Math.log1p`, `Math.log`, `Math.log2`, `Math.log10`, `Math.imul`,
 `Math.clz32` and `Math.fround`. The runtime also accepts `parseFloat`
 and `parseInt` with literal radix 10. Run `python3 tests/math_reference.py`
 for the optional Node comparison. Run `python3 tests/exp_reference.py`
 to compare `Math.exp` on literals and runtime arguments, including values
 near overflow and underflow. Run `python3 tests/log1p_reference.py` to check
-`Math.log1p` near zero and the domain boundary at −1. Agreement on the fixtures does not guarantee
+`Math.log1p` near zero and the domain boundary at −1. Run
+`python3 tests/expm1_reference.py` to check `Math.expm1` near zero, at
+overflow and in constant expressions. The compiler and the runtime share
+[its code](src/numbers/expm1.osn). Agreement on the fixtures does not guarantee
 identical rounding on all inputs.
+`Number.isSafeInteger` is true only for an integer from
+`Number.MIN_SAFE_INTEGER` to `Number.MAX_SAFE_INTEGER`. The test never
+converts its argument, so text, a Boolean, `null` and `undefined` give
+`false`. With runtime input the call takes one argument, and the compiler
+rejects an argument without a known primitive type. Like `Number.isInteger`,
+the method can guard an array index or length when the same value also
+passes the lower and upper bound checks. Run
+`python3 tests/safe_integer.py` to compare with Node.
 Runtime bitwise operations include `>>`, `>>>`, `<<`, `&`, `|` and `^`.
 Shifts use the low five bits of the count. The signed right shift preserves
 the sign of the 32-bit operand, so `-3 >> 1` yields `-2`.
@@ -237,6 +248,17 @@ Argument strings support `indexOf`, `includes`, `startsWith` and `endsWith`
 with a single constant text operand. Direct output also supports Unicode 17
 `toUpperCase()`, two-index `slice` and `split(nonemptyLiteral).join(separator)`.
 Slicing through a surrogate pair prints the replacement character.
+`substring(start, end)` on an argument accepts numeric indices known only
+at run time, `undefined` and omitted indices. Both are truncated, clamped
+to the length and swapped if the start exceeds the end. A `const` can hold
+the result, a sole `console.log` argument prints it, and `length` and
+`charCodeAt(i)` read its UTF-16 units without losing half of a pair. Other
+uses of the result are rejected, including concatenation and comparison.
+Run `python3 tests/substring.py` for comparisons with Node.
+A missing argument raises the error before the operands of the method call
+run. Inside `?:`, `&&` and `||`, `charCodeAt` and the four searches run only
+when the program selects them. Run `python3 tests/text_effects.py` for
+comparisons with Node.
 A literal string's `repeat(n).length` uses checked length arithmetic.
 Run `python3 tests/text_order.py --wine` to compare Linux and Windows
 output with Node, including supplementary characters and missing inputs.
@@ -271,6 +293,13 @@ Dense numeric arrays support `slice()`, `slice(start)` and
 end are truncated toward zero before resolving negative indices. The
 copy has its own storage. `concat(other)` copies two numeric arrays and
 `reverse()` reverses a numeric array in place.
+`at(index)` reads a numeric array at a numeric index known only at run
+time. The fraction of the index goes first, `NaN` and an omitted index
+select position 0, and a negative index counts from the end. Outside the
+array the result is `undefined` and nothing is loaded. Use `??` with a
+number or a name, compare with `undefined` or print the result as a sole
+`console.log` argument. Arithmetic on an unchecked result is rejected.
+Run `python3 tests/array_at.py` for comparisons with Node.
 
 Lists of records support shallow copies with omitted or literal numeric
 bounds. Reversing the copy preserves the original order. Both lists
@@ -280,6 +309,22 @@ The translator records the stable sort decisions and can apply them to
 a text field projection such as `sorted.map((x) => x.name).join(",")`
 in a log statement. The number of comparisons grows quadratically.
 Run `python3 tests/array_slice.py` for comparisons with Node.
+
+A `for` loop with a proven number of turns supports `break` and `continue`
+without a label, at any depth of `if`, `else` and blocks. Each one belongs to
+the closest loop. The counter update runs exactly once after `continue` and
+never after `break`, and skipped code has no effects. The Core loop keeps its
+bound, so the turns after a `break` still count toward the work limit of
+Osnova. Jumps to labels, `break` and `continue` in `while` and `for...of`,
+and their use in loops without a proven number of turns end with an
+`[unsupported]` message. Counters can also go down with
+`i--` or `i -= step`, as in `for (let i = 9; i >= 0; i--)`. The start is an
+integer literal or a name with an upper clamp, and the end is a nonnegative
+integer literal. A counter that starts at a literal can index arrays.
+Use distinct names for nested loop counters. A shared name can prevent
+the compiler from proving the bound. Write an empty first arm as `{}`
+because the compiler rejects `if (condition) ; else ...`.
+Run `python3 tests/loop_control.py` for comparisons with Node.
 
 The [ring buffer](tests/conformance/20-collections/ring-buffer.mjs)
 uses a cursor initialized to an integer in `[0, N)`. When every write is
@@ -408,6 +453,14 @@ evaluate all predicates, so calls and mutations inside these arrows are
 rejected. Numeric literals in an array can be mixed with numeric
 expressions for `includes` and `indexOf`. Only `includes` matches NaN.
 
+`xs.lastIndexOf(value, start)` searches a dense numeric array from the end.
+The value and the start can be known only at run time. The fraction of the
+start goes first, and a negative start counts from the end. An omitted start
+selects the last index, but an explicit `undefined` or NaN selects index 0.
+Both zeros are equal and NaN matches nothing. Arrays of texts or records,
+`Float32Array`, arrays with holes and arrays that grow after the literal
+are rejected. Run `python3 tests/array_last_index.py` to compare with Node.
+
 A nonempty array of up to 64 text literals also supports one checked
 `splice(i, 1)` statement followed by `length` or direct `join` output.
 The condition must check that the same index is an integer in range.
@@ -445,6 +498,14 @@ text and missing arguments. Both operands are evaluated once, in source
 order. Run `python3 tests/strict_comparison.py` to compare with Node,
 including NaN, signed zeros and missing values.
 
+`Object.is(a, b)` compares proven numbers, booleans, text, `undefined` and
+`null`. NaN equals NaN, and `0` differs from `-0`. Values of different types
+are never converted. Both arguments are evaluated once, in source order. With
+command-line input and in exported functions, the call needs exactly two
+arguments, and objects, lists and functions are rejected because their
+identity is not proven. `===` and `!==` keep their own rules. Run
+`python3 tests/object_is.py` to compare with Node.
+
 Functions may end in a string `switch` with literal cases, one numeric literal
 or numeric record field returned per arm, and a final default.
 
@@ -477,8 +538,9 @@ are supported on mutable numeric variables. A `while` loop with a fresh
 zero-based guard, a literal upper bound in the final AND condition and an
 unconditional final increment can use a bounded Core loop.
 Boolean `&&` and `||` and numeric conditional expressions currently require
-safe-to-evaluate operands. Branches with conditional argument length reads
-are supported in statement form.
+safe-to-evaluate operands or the text operations `charCodeAt`, `indexOf`,
+`includes`, `startsWith` and `endsWith`. Branches with conditional argument
+length reads are supported in statement form.
 
 Runtime declarations can bind several names in one `let` or `const`
 statement. Initializers run from left to right. A read before the local
@@ -1097,17 +1159,42 @@ establish the type of the corresponding property.
 ./target/osnovajs --project-types src/a.js src/b.js
 python3 tests/type_report.py
 python3 tests/project_types.py
+python3 tests/project_parameters.py
+python3 tests/number_facts.py
 ```
 
 Project mode reads only the listed files and prints one group per file
 in argument order. Named imports such as `import {count as size} from
 "./a.js"` use an exact path and export name. A function declaration can
-be exported directly or via a named alias. Only return facts cross file
-boundaries. Missing files in the import graph, unsupported imports and
-unseeded cycles provide no evidence. Up to 33 propagation rounds precede
-the final report. The limits are 32 paths of up to 255 bytes each,
+be exported directly or via a named alias. Return facts flow to the
+importing files. Argument facts flow back to the exported functions.
+Missing files in the import graph, unsupported imports and unseeded cycles
+provide no evidence. The rounds continue until no fact changes. Each round
+reads only the facts of the preceding round, so the order of the files
+does not change the result. The limits are 32 paths of up to 255 bytes each,
 2 MiB per file, 4 MiB of source and 8 MiB of node data in total.
 The compiler does not resolve packages or follow imports on disk.
+The import index compares both the module and the full export name
+when two entries hash to the same slot.
+
+An exported function gets parameter types from all its direct calls in the
+listed files. The scan follows the aliases of imports and exports and
+respects local names that shadow an import. Each argument position joins
+separately. These cases leave the affected function without parameter types:
+
+- An argument is missing, extra or spread.
+- A file uses the function as a value or exports it again.
+- No listed file imports one of its public names.
+- A file loads the whole module: a default or namespace import, `export *`,
+  a mixed import, a worker or a dynamic import.
+- An import that matches no listed path uses the same public name.
+
+A computed dynamic import or `eval` in any file has this effect on all
+exported functions. The same restriction applies when a module specifier
+contains a percent sign, backslash, ASCII space or C0 control character.
+String decoding and URL normalization can change the file name. The types hold for the listed files only. List every
+file that imports a module. The scan does not read import maps.
+These facts do not extend the set of programs that the compiler accepts.
 
 Each tab-separated row gives the source path, start and exclusive end
 byte offsets, return type and classification. An unknown result has a
@@ -1129,7 +1216,7 @@ handles closed scalar expressions and empty bodies. It also checks
 module-local function declarations and top-level variable bindings of arrows
 or anonymous function expressions with up to 16 simple parameters.
 Expression-bodied arrows return the expression. A block that reaches
-its end returns `undefined`. Exported bindings cannot rely on local calls.
+its end returns `undefined`. Exported bindings cannot rely on local calls alone.
 For example, `--types tests/twice.js` reports `number` because the only
 call supplies a numeric argument and the body multiplies it by two.
 
@@ -1212,6 +1299,29 @@ code is assumed to respect this contract. Direct object patterns such as
 `wave(x)`, `max(a, b)` and the numeric constant `pi`. Lookup follows lexical
 bindings and examines up to 32 properties from the end of each pattern.
 A reassigned alias loses this evidence. No Math call is evaluated here.
+
+Direct calls of `Number.isFinite`, `Number.isInteger`, `Number.isNaN` and
+`Number.isSafeInteger` return a Boolean on normal completion.
+`Number.MAX_SAFE_INTEGER` and `Number.MIN_SAFE_INTEGER` are Numbers.
+A binding named `Number` disables these facts for its module. A possible
+change of the global value disables them for every supplied module, before
+or after the use. This covers a write or `delete` of one of these six names
+on any object, a write to `Number`, a computed member and a reference that
+escapes, such as `const N = Number` or `consume(Number)`. The same rules
+apply to an escaping `globalThis`, `window`, `self`, `global` or
+`x.constructor`, to `eval` and `Function`, and to a string literal with one
+of the names. The module order has no effect. Calls of `Number`,
+comparisons with it, `Number.EPSILON` and passing `Number.isInteger` as a
+callback keep the facts. Object patterns such as
+`const { isInteger } = Number` keep them too, but the alias has no fact.
+A local `let` or `const` may hold `x.constructor` when its only reads
+are strict comparisons and calls with `new`. The binding must be declared
+directly in the function body. An assignment must discard its result.
+Passing the binding to another function, returning it or accessing its
+properties prevents this proof. The scan considers up to 16 aliases per
+module and up to 4096 nodes per function body.
+Code outside the supplied modules and names computed at run time are
+outside this check.
 
 A numeric literal in a `for` initializer can retain its Number kind across
 direct increments and decrements. Other writes, including writes from

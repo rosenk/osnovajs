@@ -128,6 +128,7 @@ fn global_value(s: []u8) -> u64 {
     if same(s,"undefined") { return UNDEFINED; }
     if same(s,"NaN") { return NOT_A_NUMBER; }
     if same(s,"Infinity") { return 9218868437227405312; }
+    if same(s,"Object") { return tagged(BUILTIN,OBJECTS); }
     let code = if c == 'M' and same(s,"Math") { MATH } else if c == 'c' and same(s,"console") { CONSOLE }
         else if c == 'N' and same(s,"Number") { NUMBER } else if c == 'S' and same(s,"String") { TEXTS }
         else if c == 'B' and same(s,"Boolean") { BOOLEAN } else if c == 'A' and same(s,"Array") { LISTS }

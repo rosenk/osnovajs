@@ -218,12 +218,14 @@ where fuel <= 64 decreases fuel {
     }
 }
 
-// Is the call `Number.isInteger(x)` with the built-in `Number`?
+// Is the call `Number.isInteger(x)` or `Number.isSafeInteger(x)` with the
+// built-in `Number`? Both prove an integer.
 fn integer_test(tree: []u8, g: []u64, call: u64) -> bool / {HostIO} {
     let callee = first(g,call);
     let object = first(g,callee);
     let key = next(g,object);
-    kind(tree,callee) == 21u8 and global(tree,g,object) == tagged(BUILTIN,NUMBER) and fact(g,key) == IS_INTEGER and next(g,next(g,callee)) >= NONE
+    let code = fact(g,key);
+    kind(tree,callee) == 21u8 and global(tree,g,object) == tagged(BUILTIN,NUMBER) and (code == IS_INTEGER or code == IS_SAFE_INTEGER) and next(g,next(g,callee)) >= NONE
 }
 
 // The built-in value of a name that no declaration hides.

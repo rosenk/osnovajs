@@ -1,0 +1,44 @@
+use std/host { HostIO }
+
+const OBJECTS:u64 = 8;
+const SAME_VALUE:u64 = 60;
+
+// The argument of Object.is that has no proven primitive type.
+const UNPROVEN:u64 = 24624;
+
+// SameValue separates the two zeros and has one NaN. Every other pair
+// follows the strict comparison.
+fn identical(t: []u8, a: u64, b: u64) -> bool / {HostIO} {
+    if not is_number(a) or not is_number(b) { return same_value(t,a,b); }
+    a == b or float(a) != float(a) and float(b) != float(b)
+}
+
+// A literal text or null has no operand in an exported function.
+fn literal_word(tree: []u8, g: []u64, i: u64) -> u64 / {HostIO} {
+    let e = without_parentheses(tree,g,i);
+    let k = kind(tree,e);
+    let v = fact(g,e);
+    if k == 6u8 or (k == 10u8 or k == 56u8) and sort_of(v) == STRING { v } else { ABSENT }
+}
+
+fn primitive_type(t: u64) -> bool { number_type(t) or t == TRUTH or t == NOTHING }
+
+fn unproven(mut g: []u64, node: u64) -> u64 { put(mut g,UNPROVEN,node +% 1); fail(mut g) }
+
+// Both operands have their values. Two whole numbers have no negative
+// zero, so their conversion keeps the answer.
+fn identical_value(mut buf: []u8, mut g: []u64, a: u64, b: u64, site: u64) -> u64 {
+    let ta = at(g,a);
+    let tb = at(g,b);
+    if ta == TRUTH and tb == TRUTH or ta == WHOLE and tb == WHOLE { return apply(mut buf,mut g,EQUAL,a,b,TRUTH,site); }
+    if not number_type(ta) or not number_type(tb) { return truth(mut g,ta == tb); }
+    let x = to_real(mut buf,mut g,a,site);
+    let y = to_real(mut buf,mut g,b,site);
+    let x_bits = float_operation(mut buf,mut g,2u8,false,x,WHOLE,site);
+    let y_bits = float_operation(mut buf,mut g,2u8,false,y,WHOLE,site);
+    let same_bits = apply(mut buf,mut g,EQUAL,x_bits,y_bits,TRUTH,site);
+    let x_known = apply(mut buf,mut g,EQUAL,x,x,TRUTH,site);
+    let y_known = apply(mut buf,mut g,EQUAL,y,y,TRUTH,site);
+    let both_unknown = negated(mut buf,mut g,y_known,site);
+    choose(mut buf,mut g,x_known,same_bits,both_unknown,site)
+}

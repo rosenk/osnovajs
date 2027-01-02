@@ -116,6 +116,17 @@ fn is_integer(mut buf: []u8, mut g: []u64, o: u64, site: u64) -> u64 {
     choose(mut buf,mut g,big,bounded,same_number,site)
 }
 
+// Every number below 2^53 that survives the conversion is a safe integer.
+fn is_safe_integer(mut buf: []u8, mut g: []u64, o: u64, site: u64) -> u64 {
+    let a = magnitude_of(mut buf,mut g,o,site);
+    let end = real(mut g,9007199254740992.0);
+    let small = apply(mut buf,mut g,LESS,a,end,TRUTH,site);
+    let n = to_whole(mut buf,mut g,a,site);
+    let back = to_real(mut buf,mut g,n,site);
+    let same_number = apply(mut buf,mut g,EQUAL,back,a,TRUTH,site);
+    choose(mut buf,mut g,small,same_number,small,site)
+}
+
 // A number used as a condition is false for zero and NaN.
 fn condition(mut buf: []u8, mut g: []u64, o: u64, site: u64) -> u64 {
     let t = at(g,o);
@@ -274,7 +285,8 @@ fn member_value(t: []u8, tree: []u8, mut buf: []u8, mut g: []u64, i: u64) -> u64
         return o;
     }
     if kind(tree,object) != 2u8 or slot_of(g,object) < NONE { return fail(mut g); }
-    if global(tree,g,object) == tagged(BUILTIN,MATH) and fact(g,key) == PI { return operand(mut g,REAL,true,4614256656552045848); }
+    let constant = namespace_constant(global(tree,g,object),fact(g,key));
+    if constant != ABSENT { return operand(mut g,REAL,true,constant); }
     let v = constant_value(tree,mut g,object);
     if at(g,v) != TABLE or not named(t,tree,key,"length") { return fail(mut g); }
     let n = count_of(g,at(g,v +% DATA));
@@ -899,6 +911,21 @@ where fuel <= WALK_DEPTH decreases fuel {
     }
     if k == 12u8 {
         let object = first(g,a);
+        if kind(tree,a) == 21u8 and global(tree,g,object) == tagged(BUILTIN,OBJECTS) and fact(g,next(g,object)) == SAME_VALUE {
+            if c >= NONE or next(g,c) < NONE { return unproven(mut g,next(g,object)); }
+            let first_word = literal_word(tree,g,b);
+            let second_word = literal_word(tree,g,c);
+            let x = if first_word == ABSENT { translate(t,tree,mut buf,mut g,AS_VALUE,b,fuel - 1) } else { 0 };
+            pause();
+            let y = if second_word == ABSENT { translate(t,tree,mut buf,mut g,AS_VALUE,c,fuel - 1) } else { 0 };
+            pause();
+            if at(g,FAILED) != 0 { return 0; }
+            if first_word == ABSENT and not primitive_type(at(g,x)) { return unproven(mut g,b); }
+            if second_word == ABSENT and not primitive_type(at(g,y)) { return unproven(mut g,c); }
+            if first_word == ABSENT and second_word == ABSENT { return identical_value(mut buf,mut g,x,y,site); }
+            let same_words = first_word != ABSENT and second_word != ABSENT and same_value(t,first_word,second_word);
+            return truth(mut g,same_words);
+        }
         let called = function_named(tree,g,a);
         let integer = integer_test(tree,g,node);
         let space = kind(tree,a) == 21u8 and global(tree,g,object) == tagged(BUILTIN,MATH);
@@ -918,10 +945,13 @@ where fuel <= WALK_DEPTH decreases fuel {
         if integer or math {
             let o = translate(t,tree,mut buf,mut g,AS_VALUE,b,fuel - 1);
             pause();
-            if at(g,FAILED) != 0 or not number_type(at(g,o)) { return fail(mut g); }
+            if at(g,FAILED) != 0 { return 0; }
+            let safe = integer and code == IS_SAFE_INTEGER;
+            if safe and (at(g,o) == TRUTH or at(g,o) == NOTHING) { return truth(mut g,false); }
+            if not number_type(at(g,o)) { return fail(mut g); }
             if math { return math_value(mut buf,mut g,code,o,site); }
             let x = to_real(mut buf,mut g,o,site);
-            return is_integer(mut buf,mut g,x,site);
+            return if safe { is_safe_integer(mut buf,mut g,x,site) } else { is_integer(mut buf,mut g,x,site) };
         }
         if called >= NONE { return fail(mut g); }
         let f = function_word(g,called,0);

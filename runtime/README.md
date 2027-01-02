@@ -14,8 +14,8 @@ The generator derives the section count from the library size.
 A section has at most 65536 bytes because a copy costs one
 call per byte in Osnova's analysis of work between suspension points.
 
-The helpers in [io.osn](io.osn) and [math.osn](math.osn) share the decimal reader and
-formatter with the compiler. The support code uses Osnova's argument
+The helpers in [io.osn](io.osn) and [math.osn](math.osn) share the decimal reader,
+the formatter and [Math.expm1](../src/numbers/expm1.osn) with the compiler. The support code uses Osnova's argument
 reader and host operations. Those implementations are compiled into the
 package. The emitted program has local function IDs and needs no source
 library lookup. Osnova supplies the same argument interface on Linux and Windows.

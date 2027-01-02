@@ -1,0 +1,57 @@
+// Math.expm1 with the operation order of fdlibm, which Node also uses.
+// The compiler and the command-line runtime share this file, so a
+// constant and a dynamic argument give the same bits.
+// exp(x) - 1 would lose the low bits near zero. Adapted from s_expm1.c:
+// Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+// Developed at SunPro, a Sun Microsystems, Inc. business.
+// Permission to use, copy, modify, and distribute this software is
+// freely granted, provided that this notice is preserved.
+//
+// Reduce x to r = high - low with |r| <= ln(2)/2 and x = k*ln(2) + r.
+pub fn expm1(x: f64) -> f64 {
+    if x != x { return x; }
+    if x > 709.782712893384 { return f64::from_bits(9218868437227405312); }
+    let a = f64::from_bits(x.bits() & 9223372036854775807);
+    // The thresholds compare the high word, as fdlibm does.
+    let top = a.bits() >> 32;
+    // From -56*ln(2) down the result rounds to -1.
+    if x < 0.0 and top >= 1078159482 { return -1.0; }
+    // Below 2^-54 the result is x. This keeps the sign of zero.
+    if top < 1016070144 { return x; }
+    let n = ln2_count(a);
+    let k = if x < 0.0 { -f64(n) } else { f64(n) };
+    let high = x - k * 0.6931471803691238;
+    let low = k * 0.00000000019082149292705877;
+    let r = high - low;
+    // The rounding error of r goes into the last correction.
+    let lost = high - r - low;
+    let half = 0.5 * r;
+    let z = r * half;
+    let p = -0.0000793650757867488 + z * (0.000004008217827329362 + z * -0.00000020109921818362437);
+    let q = 1.0 + z * (-0.03333333333333313 + z * (0.0015873015872548146 + z * p));
+    let t = 3.0 - q * half;
+    let e = z * ((q - t) / (6.0 - r * t));
+    if n == 0 { return r - (r * e - z); }
+    let d = r * (e - lost) - lost - z;
+    if n == 1 {
+        if x < 0.0 { return 0.5 * (r - d) - 0.5; }
+        return if r < -0.25 { -2.0 * (d - (r + 0.5)) } else { 1.0 + 2.0 * (r - d) };
+    }
+    if x < 0.0 { return (1.0 - (d - r)) * f64::from_bits(1023 -% n << 52) - 1.0; }
+    // 2^1024 is not finite, so scale by 2 and 2^1023.
+    if n == 1024 { return (1.0 - (d - r)) * 2.0 * f64::from_bits(9214364837600034816) - 1.0; }
+    let scale = f64::from_bits(1023 +% n << 52);
+    if n > 56 { return (1.0 - (d - r)) * scale - 1.0; }
+    // Subtract 2^-n before the scaling, next to the larger term.
+    let step = f64::from_bits(1023 -% n << 52);
+    if n < 20 { (1.0 - step - (d - r)) * scale } else { (r - (d + step) + 1.0) * scale }
+}
+
+// The count of ln(2) to remove from a >= 0 before the polynomials of
+// Math.exp and Math.expm1. The rest is at most about ln(2)/2.
+pub fn ln2_count(a: f64) -> u64 {
+    let top = a.bits() >> 32;
+    if top <= 1071001154 { 0 }
+    else if top < 1072734898 { 1 }
+    else { u64(1.4426950408889634 * a + 0.5) }
+}

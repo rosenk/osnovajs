@@ -2,7 +2,7 @@
 use std/host { HostIO, pause }
 use std/text { copy }
 
-const RUNTIME_BYTES:u64 = 731489;
+const RUNTIME_BYTES:u64 = 743301;
 const HOST_EFFECT:u64 = 4;
 const HOST_CLOSE:u64 = 1;
 const HOST_NEW_POLL:u64 = 22;
@@ -12,27 +12,27 @@ const HOST_WAIT:u64 = 32;
 fn load_runtime(mut image: []u8) -> unit / {HostIO}
 where image.len == RUNTIME_BYTES {
     pause();
-    copy(mut image[0..60958],embed("runtime/io.0"));
+    copy(mut image[0..61942],embed("runtime/io.0"));
     pause();
-    copy(mut image[60958..121916],embed("runtime/io.1"));
+    copy(mut image[61942..123884],embed("runtime/io.1"));
     pause();
-    copy(mut image[121916..182874],embed("runtime/io.2"));
+    copy(mut image[123884..185826],embed("runtime/io.2"));
     pause();
-    copy(mut image[182874..243832],embed("runtime/io.3"));
+    copy(mut image[185826..247768],embed("runtime/io.3"));
     pause();
-    copy(mut image[243832..304790],embed("runtime/io.4"));
+    copy(mut image[247768..309710],embed("runtime/io.4"));
     pause();
-    copy(mut image[304790..365748],embed("runtime/io.5"));
+    copy(mut image[309710..371652],embed("runtime/io.5"));
     pause();
-    copy(mut image[365748..426706],embed("runtime/io.6"));
+    copy(mut image[371652..433594],embed("runtime/io.6"));
     pause();
-    copy(mut image[426706..487664],embed("runtime/io.7"));
+    copy(mut image[433594..495536],embed("runtime/io.7"));
     pause();
-    copy(mut image[487664..548622],embed("runtime/io.8"));
+    copy(mut image[495536..557478],embed("runtime/io.8"));
     pause();
-    copy(mut image[548622..609580],embed("runtime/io.9"));
+    copy(mut image[557478..619420],embed("runtime/io.9"));
     pause();
-    copy(mut image[609580..670538],embed("runtime/io.10"));
+    copy(mut image[619420..681362],embed("runtime/io.10"));
     pause();
-    copy(mut image[670538..731489],embed("runtime/io.11"));
+    copy(mut image[681362..743301],embed("runtime/io.11"));
 }

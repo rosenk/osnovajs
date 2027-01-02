@@ -29,6 +29,7 @@ where tree.len <= 4194304, args.len == 65536, returns.len == 65536, constants.le
                     else if roles[i] == 30u8 { types[i] = 30u8; }
                     else if roles[i] == 32u8 { types[i] = 1u8; }
                     else if roles[i] == 34u8 { types[i] = 5u8; }
+                    else if roles[i] == 35u8 { types[i] = 3u8; }
                     else if tree[at] == 17u8 and t == 7u8 {
                         let outcome = local_body(s,tree,mut types,i,0,0);
                         types[i] = outcome;
@@ -143,15 +144,17 @@ where args.len == 65536 {
 // One slot per hash. A collision, a second binding or any non-call use
 // poisons the slot for the entire module. Store a representative spelling
 // so unrelated names can never supply evidence for each other.
-fn index_constraints(s: []u8, tree: []u8, types: []u8, mut roles: []u8, mut blocked: []u8, mut sources: []u64, file: []u8, table: []u8, mut returns: []u8) -> bool / {HostIO}
-where tree.len <= 4194304, blocked.len == 65536, sources.len == 65536 {
+fn index_constraints(s: []u8, tree: []u8, types: []u8, mut roles: []u8, mut blocked: []u8, mut sources: []u64, imported: []u8, external: []u64, mut returns: []u8) -> bool / {HostIO}
+where tree.len <= 4194304, blocked.len == 65536, sources.len == 65536, external.len == 65536 {
     let mut keys = [65536]0;
     let mut bound = [65536]0u8;
     let n = tree.len / 16;
     let mut safe = true;
     let mut boundary = n -% 1;
     let mut declarator = 262144;
+    let mut exported = 262144;
     let mut immutable = false;
+    let mut declaration = 262144;
     for block in 0..(n + 63) / 64 {
         pause();
         for j in 0..64 {
@@ -160,10 +163,13 @@ where tree.len <= 4194304, blocked.len == 65536, sources.len == 65536 {
                 let at = i * 16;
                 if at <= tree.len and 16 <= tree.len - at {
                     let k = tree[at];
-                    if i + 1 == boundary {
-                        boundary = little_u32(tree,at + 12);
-                        if k == 33u8 { roles[i] = 20u8; }
+                    if i + 1 == boundary or i + 1 == exported {
+                        let open = i + 1 == boundary;
+                        if open { boundary = little_u32(tree,at + 12); }
+                        exported = if open and k == 40u8 { i } else { 262144 };
+                        if k == 33u8 and (open or complete_calls(s,tree,subtree(tree,i),external)) { roles[i] = 20u8; }
                         declarator = if k == 23u8 { i } else { 262144 };
+                        declaration = i;
                         let a = node_start(tree,i);
                         immutable = k == 23u8 and a <= s.len and 5 <= s.len - a and equal(s[a..a + 5],"const");
                     } else if i + 1 == declarator and i > 0 and k == 24u8 {
@@ -175,7 +181,8 @@ where tree.len <= 4194304, blocked.len == 65536, sources.len == 65536 {
                             // Every reference must be a direct call. Reassignment,
                             // escape and shadowing therefore bar mutable bindings.
                             let initializer = peek(tree,(i - 1) * 16);
-                            if initializer == 33u8 or initializer == 37u8 { roles[i - 1] = 21u8; }
+                            let open = peek(tree,(declaration +% 1) *% 16) != 40u8 or subtree(tree,declaration +% 1) != subtree(tree,declaration);
+                            if (initializer == 33u8 or initializer == 37u8) and (open or complete_calls(s,tree,id,external)) { roles[i - 1] = 21u8; }
                         }
                     }
                     if k == 12u8 and roles[i] != 32u8 { call_edge(tree,types,mut roles,i); }
@@ -191,7 +198,11 @@ where tree.len <= 4194304, blocked.len == 65536, sources.len == 65536 {
                         } else if k == 8u8 {
                             if bound[h] != 0u8 { blocked[h] = 7u8; bound[h] = 2u8; }
                             else { bound[h] = 1u8; }
-                        } else if roles[i] != 1u8 and roles[i] <= 40u8 { blocked[h] = 7u8; }
+                        } else if roles[i] != 1u8 and roles[i] <= 40u8 {
+                            // The other modules account for this use.
+                            let listed = peek(tree,i * 16 + 32) == 42u8 and subtree(tree,i + 2) == i;
+                            if not listed or not complete_calls(s,tree,i,external) { blocked[h] = 7u8; }
+                        }
                     }
                 }
             }
@@ -202,10 +213,17 @@ where tree.len <= 4194304, blocked.len == 65536, sources.len == 65536 {
         for j in 0..256 {
             let h = block * 256 + j;
             if h < 65536 and bound[h] != 1u8 { sources[h] = 0; }
+            if h < 65536 and safe and bound[h] == 1u8 and h < returns.len and peek(imported,h) != 0u8 { returns[h] = peek(imported,h); }
         }
     }
-    if safe and table.len > 1 { import_constraints(s,tree,file,table,bound,mut returns); }
     safe
+}
+
+fn complete_calls(s: []u8, tree: []u8, id: u64, external: []u64) -> bool where external.len == 65536 {
+    let name = spelling(s,tree,id);
+    if name.len == 0 or name.len > 64 { return false; }
+    let word = external[bucket(name)];
+    word != 0 and word != 15
 }
 
 // A const initializer has its binding just outside the function.
@@ -274,13 +292,14 @@ where tree.len <= 4194304, args.len == 65536, returns.len == 65536 {
 // Build the binding and call graph once. A round reads an immutable
 // snapshot of previous facts, then joins all incoming calls for each
 // binding before publishing any results. Unseeded cycles stay unknown.
-fn solve_constraints(s: []u8, tree: []u8, mut types: []u8, mut results: []u8, file: []u8, table: []u8, mut nominal: []u64, edges: []u64, contracts: []u8) -> unit / {HostIO}
-where tree.len <= 4194304 {
+fn solve_constraints(s: []u8, tree: []u8, mut types: []u8, mut results: []u8, imported: []u8, external: []u64, mut nominal: []u64, edges: []u64, contracts: []u8, number: bool) -> unit / {HostIO}
+where tree.len <= 4194304, external.len == 65536 {
     let mut instances = [262144]0u8;
     let mut exits = [262144]0u8;
     let mut roles = [262144]0u8;
     mark_arrays(s,tree,mut roles);
     intrinsic_roles(s,tree,mut roles,edges);
+    if number { number_roles(s,tree,mut roles); }
     callback_edges(s,tree,mut roles);
     let mut blocked = [65536]0u8;
     let mut sources = [65536]0;
@@ -288,7 +307,7 @@ where tree.len <= 4194304 {
     let mut args = [65536]0;
     let mut returns = [65536]0u8;
     let mut incoming = [65536]0;
-    let safe = index_constraints(s,tree,types,mut roles,mut blocked,mut sources,file,table,mut returns);
+    let safe = index_constraints(s,tree,types,mut roles,mut blocked,mut sources,imported,external,mut returns);
     callback_arity(s,tree,mut roles,mut args);
     let mut active = true;
     for round in 0..129 {
@@ -337,7 +356,7 @@ where tree.len <= 4194304 {
                                 let t = operand(peek(tree,(source - 1) *% 16),types[source - 1]);
                                 if scalar(t) and constants[h] == 0u8 { constants[h] = t; active = true; }
                             }
-                            let next = if blocked[h] != 0u8 { 7 } else { incoming[h] };
+                            let next = if blocked[h] != 0u8 { 7 } else { join_arguments(incoming[h],external_arguments(external[h])) };
                             if args[h] != next { active = true; }
                             args[h] = next;
                             incoming[h] = 0;
@@ -347,6 +366,10 @@ where tree.len <= 4194304 {
                 if publish_returns(s,tree,results,roles,args,mut returns) { active = true; }
             }
         }
+    }
+    for h in 0..65536 {
+        pause();
+        if external[h] != 15 and external[h] != 16 { incoming[h] = external[h]; }
     }
     if safe and not active { parameter_facts(s,tree,mut types,roles,blocked,mut incoming); }
 }

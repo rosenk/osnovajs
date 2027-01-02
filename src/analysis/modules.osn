@@ -9,91 +9,11 @@ use std/host { DiskError, HostIO, HostWait, pause }
 use std/option { Option }
 use std/text { copy }
 
-// Exact keys are a path and an exported identifier. A hash collision
-// loses coverage instead of transferring facts across unrelated files.
-// Each slot stores the type, two lengths, a path and the public name.
-fn symbol_slot(file: []u8, label: []u8) -> pos: u64 where file.len <= 255, label.len <= 64, pos <= 2645693 {
-    let h = for j in 0..file.len with x = 0 { x *% 131 +% u64(file[j]) };
-    let key = h *% 131 +% bucket(label);
-    let slot = key % 8192;
-    slot * 323
-}
-
-fn linked_type(table: []u8, file: []u8, label: []u8) -> u8 {
-    if file.len == 0 or file.len > 255 or label.len == 0 or label.len > 64 { return 0u8; }
-    let p = symbol_slot(file,label);
-    if p > table.len or table.len - p < 323 { return 0u8; }
-    if u64(table[p + 1]) != file.len or u64(table[p + 2]) != label.len { return 0u8; }
-    if equal(table[p + 3..p + 3 + file.len],file) and equal(table[p + 259..p + 259 + label.len],label) {
-        return table[p];
-    }
-    0u8
-}
-
-fn publish_symbol(mut table: []u8, file: []u8, label: []u8, t: u8) -> bool {
-    if not known_kind(t) or file.len == 0 or file.len > 255 or label.len == 0 or label.len > 64 { return false; }
-    let p = symbol_slot(file,label);
-    if p > table.len or table.len - p < 323 { return false; }
-    if table[p] != 0u8 { return false; }
-    table[p] = t;
-    table[p + 1] = u8(file.len);
-    table[p + 2] = u8(label.len);
-    copy(mut table[p + 3..p + 3 + file.len],file);
-    copy(mut table[p + 259..p + 259 + label.len],label);
-    true
-}
-
-// Resolve only literal sibling imports. The caller supplies all sources.
-// No import ever causes the compiler to open an additional path.
-fn sibling(table: []u8, file: []u8, spec: []u8, label: []u8) -> u8 {
-    if file.len > 255 or spec.len < 5 or spec.len > 255 { return 0u8; }
-    if spec[1] != '.' or spec[2] != '/' { return 0u8; }
-    let prefix = for i in 0..file.len with n = 0 where n <= file.len {
-        if file[i] == '/' { i + 1 } else { n }
-    };
-    let tail = spec[3..spec.len - 1];
-    let mut name = [256]0u8;
-    if prefix + tail.len > 255 { return 0u8; }
-    copy(mut name[0..prefix],file[0..prefix]);
-    copy(mut name[prefix..prefix + tail.len],tail);
-    linked_type(table,name[0..prefix + tail.len],label)
-}
-
-fn import_constraints(s: []u8, tree: []u8, file: []u8, table: []u8, bound: []u8, mut returns: []u8) -> unit / {HostIO}
-where tree.len <= 4194304 {
-    let mut source = 262144;
-    let mut first = 262144;
-    let n = tree.len / 16;
-    for block in 0..(n + 63) / 64 {
-        pause();
-        for j in 0..64 {
-            let i = n -% 1 -% (block *% 64 +% j);
-            if i >= 2 and i < n and i < 262144 {
-                let k = peek(tree,i * 16);
-                if k == 39u8 {
-                    source = i - 1;
-                    first = subtree(tree,i);
-                } else if k == 41u8 and first <= i and i < source and subtree(tree,i) == i - 2 {
-                    let local = spelling(s,tree,i - 1);
-                    let public_name = spelling(s,tree,i - 2);
-                    if local.len > 0 and local.len <= 64 {
-                        let h = bucket(local);
-                        if h < returns.len and peek(bound,h) == 1u8 {
-                            returns[h] = sibling(table,file,spelling(s,tree,source),public_name);
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 // Only immutable function identities can cross a module boundary.
 // An assignment, update or escape suppresses publication.
-fn export_constraints(s: []u8, tree: []u8, file: []u8, mut table: []u8, results: []u8) -> bool / {HostIO}
+fn export_constraints(s: []u8, tree: []u8, parent: []u64, me: u64, keys: []u64, texts: []u8, results: []u8, mut shared: []u8) -> bool / {HostIO}
 where tree.len <= 4194304 {
     let mut defs = [65536]0;
-    let mut exports = [65536]0;
     let mut changed = false;
     let mut safe = true;
     let n = tree.len / 16;
@@ -114,7 +34,6 @@ where tree.len <= 4194304 {
                             let h = bucket(name);
                             if defs[h] == 0 { defs[h] = id; }
                             else { defs[h] = 262144; }
-                            if k == 40u8 { exports[h] = boundary +% 1; }
                         }
                     }
                 }
@@ -123,29 +42,28 @@ where tree.len <= 4194304 {
                     if equal(name,"eval") { safe = false; }
                     if name.len > 0 and name.len <= 64 {
                         let h = bucket(name);
-                        if peek(tree,i * 16 + 32) == 42u8 and subtree(tree,i + 2) == i {
-                            exports[h] = i + 2;
-                        } else if peek(tree,i * 16 + 16) != 12u8 or subtree(tree,i + 1) != i {
-                            defs[h] = 262144;
-                        }
+                        let listed = peek(tree,i * 16 + 32) == 42u8 and subtree(tree,i + 2) == i;
+                        let called = peek(tree,i * 16 + 16) == 12u8 and subtree(tree,i + 1) == i;
+                        if not listed and not called { defs[h] = 262144; }
                     }
                 }
             }
         }
     }
     if not safe { return false; }
-    for block in 0..256 {
+    for block in 0..(n + 15) / 16 {
         pause();
-        for j in 0..256 {
-            let h = block * 256 + j;
-            if h < 65536 {
-                let f = defs[h];
-                let key = exports[h] -% 1;
-                if f > 0 and f < 262144 and key < 262144 {
-                    let local = subtree(tree,f);
-                    if key == local or key > 0 and same_key(s,tree,key - 1,local) {
-                        if publish_symbol(mut table,file,spelling(s,tree,key),peek(results,f)) { changed = true; }
-                    }
+        for j in 0..16 {
+            let i = block *% 16 +% j;
+            let site = if i < n { export_site(tree,parent,i) } else { 0 };
+            if site > 0 {
+                let id = subtree(tree,i);
+                let local = spelling(s,tree,id);
+                let f = if local.len > 0 and local.len <= 64 { defs[bucket(local)] } else { 0 };
+                let slot = link_slot(keys,texts,me,spelling(s,tree,site - 1));
+                if f > 0 and f < 262144 and same_key(s,tree,subtree(tree,f),id) and slot < shared.len {
+                    let t = peek(results,f);
+                    if known_kind(t) and shared[slot] == 0u8 { shared[slot] = t; changed = true; }
                 }
             }
         }
@@ -153,7 +71,7 @@ where tree.len <= 4194304 {
     changed
 }
 
-fn visit_module(file: []u8, data: []u8, tree: []u8, mut table: []u8, report: bool, expressions: bool) -> bool / {HostIO}
+fn visit_module(file: []u8, data: []u8, tree: []u8, paths: []u8, sizes: []u64, me: u64, whole: bool, keys: []u64, texts: []u8, known: []u8, calls: []u64, mut shared: []u8, mut next: []u64, number: bool, report: bool, expressions: bool) -> bool / {HostIO}
 where tree.len <= 4194304 {
     let mut types = [262144]0u8;
     let mut results = [262144]0u8;
@@ -164,25 +82,37 @@ where tree.len <= 4194304 {
     let mut edges = [262144]0;
     prepare_expressions(data,tree,mut seeds,mut edges);
     pause();
-    solve_constraints(data,tree,mut types,mut results,file,table,mut nominal,edges,"");
-    pause();
     let mut parent = [262144]0;
     expression_parents(tree,mut parent);
+    let project = keys.len > 1;
+    let mut links = [262144]0;
+    let mut imported = [65536]0u8;
+    let mut external = [65536]0;
+    if project {
+        link_imports(data,tree,file,paths,sizes,texts,keys,mut links);
+        imported_results(data,tree,links,known,mut imported);
+        external_calls(data,tree,parent,me,whole,keys,texts,calls,mut external);
+    }
+    pause();
+    solve_constraints(data,tree,mut types,mut results,imported,external,mut nominal,edges,"",number);
+    pause();
     check_documented_calls(file,data,tree,types,parent,mut seeds,report);
     let members = member_contracts(file,data,tree,parent,types,results,mut seeds,report);
     let documented = validate_contracts(file,data,tree,types,mut seeds,report);
     let nested = nested_parameters(data,tree,parent,edges,types,mut seeds);
-    if documented or members or nested {
+    let linked = external_seeds(data,tree,parent,external,types,mut seeds);
+    if documented or members or nested or linked {
         pause();
-        solve_constraints(data,tree,mut types,mut results,file,table,mut nominal,edges,seeds);
+        solve_constraints(data,tree,mut types,mut results,imported,external,mut nominal,edges,seeds,number);
     }
     if report {
         pause();
         if expressions { expression_report(data,tree,mut types,seeds,edges); }
-        else { report_types(file,data,tree,types,results,table.len > 1,nominal); }
+        else { report_types(file,data,tree,types,results,project,nominal); }
         return false;
     }
-    export_constraints(data,tree,file,mut table,results)
+    publish_calls(data,tree,types,parent,edges,links,mut next);
+    export_constraints(data,tree,parent,me,keys,texts,results,mut shared)
 }
 
 fn append_module(mut dest: []u8, at: u64, data: []u8) -> u64 / {HostIO}
@@ -218,6 +148,9 @@ pub fn project_types(expressions: bool) -> unit / {HostIO, HostWait, Fail[DiskEr
     let mut spans = [2097152]0u8;
     let mut tree = [4194304]0u8;
     let mut path = [256]0u8;
+    let mut whole = [33]false;
+    // One module can change Number for all of them.
+    let mut number = true;
     for i in 0..32 {
         pause();
         if arg(i + 2,mut path) is Some(file) {
@@ -232,7 +165,9 @@ pub fn project_types(expressions: bool) -> unit / {HostIO, HostWait, Fail[DiskEr
                 if n > 2097152 { reject(file,"",0,"[capacity]: sourceBytes capacity exceeded"); }
                 else {
                     let size = lex(file,input[0..n],mut spans);
+                    if dynamic_code(input[0..n],spans[0..size]) { whole[32] = true; }
                     let used = nodes(file,input[0..n],spans[0..size],mut tree);
+                    if number { number = number_intact(input[0..n],tree[0..used]); }
                     let a = starts[i];
                     let b = trees[i];
                     if a > bytes.len or n > bytes.len - a or b > nodes_buf.len or used > nodes_buf.len - b {
@@ -245,24 +180,64 @@ pub fn project_types(expressions: bool) -> unit / {HostIO, HostWait, Fail[DiskEr
         }
     }
     if arg(34,mut path) is Some(extra) { return reject(extra,"",0,"[capacity]: at most 32 modules"); }
-    let mut table = [2646016]0u8;
-    let mut active = true;
-    for round in 0..34 {
-        if active or round == 33 {
-            active = false;
-            for i in 0..32 {
+    // The same path can occur twice. Both copies use the first index.
+    let mut owners = [32]0;
+    let mut keys = [65536]0;
+    for i in 0..32 {
+        let a = starts[i];
+        let b = starts[i + 1];
+        let x = trees[i];
+        let y = trees[i + 1];
+        let pos = i * 256;
+        let len = sizes[i];
+        if len > 0 and len <= 255 and a <= b and b <= bytes.len and x <= y and y <= nodes_buf.len and y - x <= 4194304 {
+            let mut owner = i;
+            for j in 0..32 {
                 pause();
-                let a = starts[i];
-                let b = starts[i + 1];
-                let x = trees[i];
-                let y = trees[i + 1];
-                let pos = i * 256;
-                let len = sizes[i];
-                if len > 0 and len <= 255 and pos <= paths.len and len <= paths.len - pos and
-                    a <= b and b <= bytes.len and x <= y and y <= nodes_buf.len and y - x <= 4194304 {
-                    if visit_module(paths[pos..pos + len],bytes[a..b],nodes_buf[x..y],mut table,round == 33,expressions) { active = true; }
-                }
+                if j < owner and sizes[j] == len and equal(paths[j * 256..j * 256 + len],paths[pos..pos + len]) { owner = j; }
+            }
+            owners[i] = owner;
+            if not scan_links(bytes[a..b],nodes_buf[x..y],paths[pos..pos + len],paths,sizes,bytes,a,mut keys,mut whole) {
+                reject(paths[pos..pos + len],"",0,"[capacity]: more than 65536 distinct import keys");
             }
         }
     }
+    let mut known = [65536]0u8;
+    let mut shared = [65536]0u8;
+    let mut calls = [65536]15;
+    let mut active = true;
+    // Each further round proves a result or a position of a slot. There
+    // are 65536 slots with one result and 16 positions.
+    for round in 0..1114114 {
+        pause();
+        if active {
+            active = false;
+            let mut next = [65536]0;
+            for i in 0..32 {
+                pause();
+                if visit_entry(i,paths,sizes,starts,trees,bytes,nodes_buf,owners,whole,keys,known,calls,mut shared,mut next,number,false,expressions) { active = true; }
+            }
+            if settle_calls(mut calls,next) { active = true; }
+            for h in 0..65536 { pause(); known[h] = shared[h]; }
+        }
+    }
+    let mut unused = [65536]0;
+    for i in 0..32 {
+        pause();
+        let done = visit_entry(i,paths,sizes,starts,trees,bytes,nodes_buf,owners,whole,keys,known,calls,mut shared,mut unused,number,true,expressions);
+    }
+}
+
+fn visit_entry(i: u64, paths: []u8, sizes: []u64, starts: []u64, trees: []u64, bytes: []u8, nodes_buf: []u8, owners: []u64, whole: []bool, keys: []u64, known: []u8, calls: []u64, mut shared: []u8, mut next: []u64, number: bool, report: bool, expressions: bool) -> bool / {HostIO}
+where i < 32, paths.len == 8192, sizes.len == 32, starts.len == 33, trees.len == 33, owners.len == 32, whole.len == 33 {
+    let a = starts[i];
+    let b = starts[i + 1];
+    let x = trees[i];
+    let y = trees[i + 1];
+    let pos = i * 256;
+    let len = sizes[i];
+    if len == 0 or len > 255 or a > b or b > bytes.len or x > y or y > nodes_buf.len or y - x > 4194304 { return false; }
+    let me = owners[i];
+    let lost = whole[32] or me < 32 and whole[me];
+    visit_module(paths[pos..pos + len],bytes[a..b],nodes_buf[x..y],paths,sizes,me,lost,keys,bytes,known,calls,mut shared,mut next,number,report,expressions)
 }

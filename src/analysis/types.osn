@@ -165,8 +165,10 @@ where tree.len <= 4194304, i < 262144 {
 
 pub fn type_report(file: []u8, s: []u8, tree: []u8) -> unit / {HostIO}
 where tree.len <= 4194304 {
-    let mut empty = [1]0u8;
-    let unused = visit_module(file,s,tree,mut empty,true,false);
+    let mut shared = [1]0u8;
+    let mut calls = [1]0;
+    let number = number_intact(s,tree);
+    let unused = visit_module(file,s,tree,"",[1]0,0,true,[1]0,"","",[1]0,mut shared,mut calls,number,true,false);
 }
 
 fn report_types(file: []u8, s: []u8, tree: []u8, types: []u8, results: []u8, project: bool, nominal: []u64) -> unit / {HostIO}

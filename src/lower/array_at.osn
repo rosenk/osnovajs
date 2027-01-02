@@ -1,0 +1,55 @@
+use body { byte, name }
+use core { Array, Code, F64, Site, U64, either, literal, select, variable }
+use diagnostics { row_file, row_line }
+
+// Resolve a relative position after the receiver and the argument have
+// run. The fraction goes first, so -0.5 selects the first element, and
+// NaN selects it too. Every absent position becomes the length, hence one
+// comparison decides both the presence and the only load.
+fn array_at(mut buf: []u8, at: u64, arr: u64, source: Code[F64], id: u64, temps: u64,
+    file: u64, row: u64, col: u64, mut extra: []u64) -> u64
+where extra.len == 1 {
+    let xs = variable[Array[F64]](arr);
+    let index = variable[U64](temps);
+    let mut names = [14]0;
+    // Each ID has three free companions at a distance of 4096.
+    for j in 0..14 { names[j] = temps +% 1 +% j % 4 +% j / 4 *% 4096; }
+    let made = fragment(mut buf,at,Site { result: temps, names: names[0..14], file: file +% row_file(row), line: row_line(row), col }) {
+        let length = xs.length();
+        // Zero for a position from the start, for -0 and for NaN.
+        let back = literal(0.0).minus(source).to_u64();
+        either(literal(0).below(back), fn() {
+            let size = length.to_f64();
+            let distance = back.to_f64();
+            let offset = size.minus(distance).to_u64();
+            select(size.below(distance),length,offset)
+        }) { source.to_u64() }
+    };
+    if made.at == BAD_OFFSET { return BAD_OFFSET; }
+    let mut p = io_span(mut buf,made.at,file,row,col);
+    let present = core(mut buf,p,step_site(id +% 4096,temps,file,row,col)) { index.below(xs.length()) };
+    if present.at == BAD_OFFSET { return BAD_OFFSET; }
+    p = io_span(mut buf,present.at,file,row,col);
+    // The number of an absent element is never read: the presence bit
+    // selects a default, a branch or the text `undefined` instead.
+    let value = core(mut buf,p,step_site(id,temps,file,row,col)) {
+        either(variable(id +% 4096), fn() { xs.get(index) }) { literal(0.0) }
+    };
+    extra[0] = 2 +% made.open +% present.open +% value.open;
+    value.at
+}
+
+// Write a number with its presence bit as a sole log argument.
+fn optional_output(mut buf: []u8, at: u64, ids: []u64, value: u64, id: u64, row: u64, col: u64) -> u64
+where ids.len == 44 {
+    let mut p = byte(mut buf,at,2);
+    p = io_var(mut buf,p,0,value +% 4096);
+    p = io_output(mut buf,p,ids,1u8,value,id +% 4096,row,col);
+    p = io_var(mut buf,p,1,id +% 4096);
+    p = byte(mut buf,p,8);
+    p = name(mut buf,p,"undefined");
+    p = io_span(mut buf,p,ids[10],row,col);
+    p = io_output(mut buf,p,ids,2u8,id +% 4096,id +% 8192,row,col);
+    p = io_span(mut buf,p,ids[10],row,col);
+    io_span(mut buf,p,ids[10],row,col)
+}

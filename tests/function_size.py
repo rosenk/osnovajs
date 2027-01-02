@@ -156,6 +156,7 @@ FORMS = {
     "condition": lambda k: f"return {'x < 1 ? 1 : ' * k}x;",
     "unary function": lambda k: f"return {'Math.floor(' * k}x{')' * k};",
     "log1p": lambda k: f"return {'Math.log1p(' * k}x{')' * k};",
+    "expm1": lambda k: f"return {'Math.expm1(' * k}x{')' * k};",
     "binary function": lambda k: f"return {'Math.pow(' * k}x{', 1)' * k};",
     "constant": lambda k: f"return x{' + Math.PI' * k};",
     "declaration": lambda k: "".join(f"const a{i} = 1; " for i in range(k)) + "return x;",

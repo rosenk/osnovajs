@@ -1,3 +1,4 @@
+use numbers { expm1 }
 use std/math { cos64, sin64 }
 
 fn magnitude(x: f64) -> f64 { f64::from_bits(x.bits() & 9223372036854775807) }
@@ -113,6 +114,7 @@ const MAX:u64 = 111;
 const FROUND:u64 = 112;
 const IMUL:u64 = 113;
 const PI:u64 = 114;
+const EXPM1:u64 = 115;
 
 fn math_function(code: u64, x: f64) -> u64 {
     if code == FLOOR { return number(floor(x)); }
@@ -125,6 +127,7 @@ fn math_function(code: u64, x: f64) -> u64 {
     if code == FROUND { return number(f64(f32(x))); }
     if code == SIN { return number(sin64(x)); }
     if code == COS { return number(cos64(x)); }
+    if code == EXPM1 { return number(expm1(x)); }
     ABSENT
 }
 

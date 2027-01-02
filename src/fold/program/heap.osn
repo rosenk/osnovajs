@@ -132,8 +132,8 @@ fn read_member(tree: []u8, mut t: []u8, mut g: []u64, v: u64, key: u64, node: u6
         if size != size_of(v) { return stop(mut g,UNSUPPORTED,node); }
         return part(start_of(v) +% i,1);
     }
-    if v == tagged(BUILTIN,MATH) and fact(g,node) == PI { return 4614256656552045848; }
-    stop(mut g,UNSUPPORTED,node)
+    let constant = namespace_constant(v,fact(g,node));
+    if constant == ABSENT { stop(mut g,UNSUPPORTED,node) } else { constant }
 }
 
 fn write_member(tree: []u8, mut t: []u8, mut g: []u64, v: u64, key: u64, x: u64, node: u64) -> unit / {HostIO} {

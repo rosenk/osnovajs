@@ -1,0 +1,286 @@
+use body { byte, integer_atom, word }
+use diagnostics { place }
+use fold { scalar_op, trunc_number }
+use lexer { equal }
+use numbers { peek, read_number }
+use syntax { node_end, node_start, same_key, spelling, subtree }
+use std/host { HostIO, pause }
+
+// break and continue in a counted loop with a proven number of turns. One
+// turn is an expression that gives a number: zero when the end of the body
+// is reached, one for continue and two for break. An if that contains such
+// a statement gives the same number. The code after it moves into the arm
+// for zero, so a skipped statement never runs and no code is copied. The
+// update of the counter comes once after the body and only without a break.
+// The Core loop keeps its bound. Its state is false after a break, and the
+// remaining turns do nothing, not even the test.
+//
+// One byte per node holds the plan:
+//   break, continue   1 is a target that this file supports,
+//                     2 is a label, 3 is another kind of target
+//   if, for           1 is a statement that contains a supported exit
+//
+// open holds the innermost if with an open arm for the code after it, the
+// depth of open Lets and the number that ends the current path.
+const LEAVE_CODE: u64 = 16384;
+
+// A step of a counter that goes down. The low part is the amount.
+const FALLING: u64 = 4294967296;
+
+// Only blocks and ifs can lie between the statement and its loop. An outer
+// statement comes after its parts, so the first loop is the closest one.
+fn plan_leave(tree: []u8, at: u64, mut leaves: []u8) -> unit / {HostIO}
+where tree.len <= 65536, leaves.len == 4096 {
+    if at >= 4096 { return (); }
+    let label = subtree(tree,at) < at;
+    leaves[at] = if label { 2u8 } else { 3u8 };
+    if label { return (); }
+    let mut owner = 0;
+    for j in at + 1..tree.len / 16 {
+        pause();
+        if owner == 0 and subtree(tree,j) <= at {
+            let k = peek(tree,j * 16);
+            if k == 48u8 { owner = j; }
+            else if k != 18u8 and k != 47u8 { return (); }
+        }
+    }
+    if owner == 0 or owner >= 4096 { return (); }
+    leaves[at] = 1;
+    for j in at + 1..owner + 1 {
+        pause();
+        if j < 4096 and subtree(tree,j) <= at and peek(tree,j * 16) != 18u8 { leaves[j] = 1; }
+    }
+}
+
+// The statement that ends here on this path: an arm of the closest if or
+// the body of the loop. The statements before its end are unreachable.
+fn leave_end(tree: []u8, at: u64) -> u64 / {HostIO}
+where tree.len <= 65536 {
+    if at >= 4096 { return at; }
+    let mut last = at;
+    for j in at + 1..tree.len / 16 {
+        pause();
+        if subtree(tree,j) <= at {
+            let k = peek(tree,j * 16);
+            if k == 47u8 or k == 48u8 { return last; }
+            last = j;
+        }
+    }
+    last
+}
+
+// An empty statement has no node, so the else arm of `if (x) ; else break;`
+// looks like the only arm.
+fn leave_arms(s: []u8, tree: []u8, root: u64, test: u64) -> bool / {HostIO}
+where s.len <= 2097152 {
+    let last = root -% 1;
+    let prior = subtree(tree,last) -% 1;
+    let arm = if prior == test { last } else { prior };
+    exit_gap(s,node_end(tree,test),node_start(tree,arm))
+}
+
+// The failure keeps the reason and the node.
+fn leave_failure(reason: u64, at: u64) -> u64 { LEAVE_CODE +% reason *% 4096 +% at }
+
+pub fn leave_rule(code: u64) -> []u8 {
+    if code < LEAVE_CODE or code >= 65536 { return ""; }
+    let reason = code / 4096 - 4;
+    if reason == 1 { return "[unsupported]: break or continue with a label"; }
+    if reason == 2 { return "[unsupported]: break or continue outside a counted for loop"; }
+    if reason == 3 { return "[unsupported]: break or continue in a for loop without a proven number of turns"; }
+    if reason == 5 { return "[unsupported]: an empty statement as the first arm of an if"; }
+    if reason == 4 { return "[unsupported]: a descending for loop without a proven number of turns"; }
+    ""
+}
+
+pub fn leave_site(code: u64) -> u64 { code % 4096 }
+
+fn leave_number(mut buf: []u8, at: u64, value: u64) -> u64 {
+    let p = byte(mut buf,at,3);
+    let q = word(mut buf,p,f64(value).bits());
+    byte(mut buf,q,1)
+}
+
+fn leave_step(mut buf: []u8, at: u64, mut spans: []u64, mut open: []u64, file: u64, row: u64, col: u64) -> u64
+where spans.len == 8192, open.len == 3 {
+    let depth = open[1];
+    if depth >= 8191 { return BAD_OFFSET; }
+    spans[depth] = place(row,col);
+    open[1] = depth + 1;
+    io_span(mut buf,at,file,row,col)
+}
+
+// Compare the number of a path and open the If that depends on it.
+fn leave_test(mut buf: []u8, at: u64, id: u64, value: u64, mut spans: []u64, mut open: []u64,
+    file: u64, row: u64, col: u64) -> u64
+where spans.len == 8192, open.len == 3 {
+    let mut p = io_var(mut buf,at,1,id +% 4096);
+    p = byte(mut buf,p,3);
+    p = byte(mut buf,p,14);
+    p = io_var(mut buf,p,0,id);
+    p = leave_number(mut buf,p,value);
+    p = leave_step(mut buf,p,mut spans,mut open,file,row,col);
+    if p == BAD_OFFSET { return p; }
+    p = byte(mut buf,p,2);
+    io_var(mut buf,p,0,id +% 4096)
+}
+
+// The if has its number. Everything up to the end of the enclosing arm or
+// body goes into the arm for zero.
+fn leave_rest(mut buf: []u8, at: u64, root: u64, mut spans: []u64, mut saved: []u64, mut outer: []u64, slot: []u64,
+    mut open: []u64, file: u64, row: u64, col: u64) -> u64
+where spans.len == 8192, saved.len == 4096, outer.len == 4096, slot.len == 4096, open.len == 3 {
+    if root >= 4096 { return BAD_OFFSET; }
+    let p = leave_test(mut buf,at,slot[root],0,mut spans,mut open,file,row,col);
+    saved[root] = open[1];
+    outer[root] = open[0];
+    open[0] = root;
+    p
+}
+
+// The arm or the body at this node is complete. Give its number and close
+// the arms that are open inside it. Each other arm passes on the number of
+// its own if. The caller closes the Lets before the first of them.
+fn leave_close(mut buf: []u8, at: u64, tree: []u8, last: u64, mut spans: []u64, saved: []u64, outer: []u64, slot: []u64,
+    mut open: []u64, file: u64, row: u64, col: u64) -> u64 / {HostIO}
+where spans.len == 8192, saved.len == 4096, outer.len == 4096, slot.len == 4096, open.len == 3 {
+    let first = subtree(tree,last);
+    let mut p = byte(mut buf,at,0);
+    p = leave_number(mut buf,p,open[2]);
+    p = io_span(mut buf,p,file,row,col);
+    open[2] = 0;
+    for turn in 0..4096 {
+        pause();
+        let root = open[0];
+        if root == 0 or root < first or root > last { return p; }
+        if root < 4096 {
+            p = lower_close(mut buf,p,spans,open[1],saved[root],file);
+            open[1] = saved[root];
+            p = io_ref(mut buf,p,slot[root],file,row,col);
+            p = io_span(mut buf,p,file,row,col);
+            open[0] = outer[root];
+        } else { return BAD_OFFSET; }
+    }
+    BAD_OFFSET
+}
+
+// The end of a turn. The update of the counter goes into the other arm.
+fn leave_turn(mut buf: []u8, at: u64, tree: []u8, root: u64, mut spans: []u64, saved: []u64, outer: []u64, slot: []u64,
+    mut open: []u64, file: u64, row: u64, col: u64) -> u64 / {HostIO}
+where spans.len == 8192, saved.len == 4096, outer.len == 4096, slot.len == 4096, open.len == 3 {
+    if root == 0 or root >= 4096 { return BAD_OFFSET; }
+    let mut p = leave_close(mut buf,at,tree,root - 1,mut spans,saved,outer,slot,mut open,file,row,col);
+    if p == BAD_OFFSET { return p; }
+    p = lower_close(mut buf,p,spans,open[1],saved[root],file);
+    open[1] = saved[root];
+    let depth = open[1];
+    if depth >= 8191 { return BAD_OFFSET; }
+    spans[depth] = place(row,col);
+    open[1] = depth + 1;
+    p = leave_test(mut buf,p,slot[root],2,mut spans,mut open,file,row,col);
+    if p == BAD_OFFSET { return p; }
+    lower_boolean(mut buf,p,0,file,row,col)
+}
+
+// The number that the update of the counter adds.
+fn counter_step(stride: u64) -> u64 {
+    if stride < FALLING { f64(stride).bits() } else { f64(stride -% FALLING).bits() +% 9223372036854775808 }
+}
+
+// The step of a for loop whose update has this operator and amount.
+fn falling_step(op: []u8, amount: u64) -> u64 {
+    if equal(op,"-=") or equal(op,"--") { FALLING +% amount } else { amount }
+}
+
+fn small_integer(s: []u8, tree: []u8, at: u64) -> u64 / {HostIO} {
+    if peek(tree,at *% 16) != 9u8 { return 65536; }
+    let x = read_number(spelling(s,tree,at));
+    if x >= 0.0 and x <= 65535.0 and trunc_number(x) == x { u64(x) } else { 65536 }
+}
+
+// The largest first value plus one. A name needs the guard that also gives
+// the limit of an ascending loop, and no other write may change the name.
+fn falling_top(s: []u8, tree: []u8, root: u64, from: u64) -> u64 / {HostIO}
+where tree.len <= 65536 {
+    let known = small_integer(s,tree,from);
+    if known < 65536 { return known + 1; }
+    if peek(tree,from *% 16) != 2u8 or from == 0 { return 0; }
+    let scope = loop_scope(s,tree,root,from);
+    let first = subtree(tree,scope);
+    let mut cursor = first;
+    let mut limit = 0;
+    let mut allowed = 4096;
+    for j in 0..4096 {
+        pause();
+        let c = cursor;
+        if c > 0 and c <= first and limit == 0 {
+            limit = clamp_limit(s,tree,c - 1,from);
+            if limit > 0 { allowed = c -% 3; }
+            cursor = subtree(tree,c - 1);
+        }
+    }
+    if limit == 0 { return 0; }
+    for j in 0..tree.len / 16 {
+        pause();
+        let k = peek(tree,j * 16);
+        // The guard and the loop are statements of the module.
+        if j > scope and subtree(tree,j) <= scope and k != 1u8 { return 0; }
+        if (k == 27u8 or k == 30u8) and j != allowed and same_key(s,tree,subtree(tree,j),from) and
+            not separate_local(s,tree,j,root) { return 0; }
+    }
+    limit
+}
+
+// A descending counter starts at or below the top and stays below it, also
+// when a subtraction rounds, because rounding keeps the order of numbers.
+// The loop tests the condition of the source on every turn. Zero means that
+// the number of turns is unknown.
+fn falling_limit(s: []u8, tree: []u8, root: u64, head: u64, step: u64, stride: u64) -> u64 / {HostIO}
+where tree.len <= 65536 {
+    let first = subtree(tree,root);
+    let amount = stride -% FALLING;
+    if amount == 0 or amount > 65536 or head >= 4096 or head != first +% 4 or subtree(tree,step) != head + 3 or
+        peek(tree,first *% 16) != 8u8 or peek(tree,(first +% 2) *% 16) != 24u8 or peek(tree,(first +% 3) *% 16) != 23u8 or
+        not equal(scalar_op(s,node_start(tree,first +% 3),node_start(tree,first)),"let") or
+        peek(tree,head * 16) != 2u8 or not same_key(s,tree,head,first) or
+        not same_key(s,tree,head,head + 3) or peek(tree,(head + 2) * 16) != 26u8 { return 0; }
+    let op = scalar_op(s,node_end(tree,head),node_start(tree,head + 1));
+    let end = small_integer(s,tree,head + 1);
+    if not equal(op,">") and not equal(op,">=") or end >= 65536 { return 0; }
+    for j in step..tree.len / 16 {
+        pause();
+        let k = peek(tree,j * 16);
+        if j > step and j < root and (k == 27u8 or k == 30u8) and same_key(s,tree,subtree(tree,j),head) { return 0; }
+    }
+    let top = falling_top(s,tree,root,first +% 1);
+    if top == 0 or top > 65536 { return 0; }
+    let low = if equal(op,">") { end + 1 } else { end };
+    if top <= low { return 1; }
+    (top - 1 - low) / amount + 1
+}
+
+// The loop that owns this counter, when the counter starts at a literal and
+// goes down. Zero means another binding.
+fn falling_owner(s: []u8, tree: []u8, decl: u64, at: u64, strides: []u64) -> u64 / {HostIO}
+where tree.len <= 65536, strides.len == 4096 {
+    for j in at..tree.len / 16 {
+        pause();
+        if j < 4096 and peek(tree,j * 16) == 48u8 and subtree(tree,j) == decl {
+            return if strides[j] > FALLING and small_integer(s,tree,decl +% 1) < 65536 { j } else { 0 };
+        }
+    }
+    0
+}
+
+// The same index as the value of the counter: the start minus the turn
+// times the step. Core checks that it stays inside the array.
+fn falling_index(mut buf: []u8, at: u64, id: u64, temporary: u64, owner: u64, start: u64, stride: u64,
+    file: u64, row: u64, col: u64) -> u64 {
+    let mut p = scaled_counter(mut buf,at,temporary,owner,stride -% FALLING);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_var(mut buf,p,1,id);
+    p = byte(mut buf,p,3);
+    p = byte(mut buf,p,1);
+    p = integer_atom(mut buf,p,start,64);
+    io_var(mut buf,p,0,temporary)
+}

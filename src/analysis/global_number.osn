@@ -1,0 +1,256 @@
+use lexer { blank, equal }
+use numbers { peek }
+use syntax { node_end, node_start, same_key, spelling, subtree }
+use std/host { HostIO, pause }
+
+// Number differs from Math: programs call it, compare with it and reach it
+// through a constructor property. So its proof follows each use instead of
+// rejecting every other reference.
+
+// The role of a member with a known kind. No call is executed or folded.
+fn number_member(label: []u8) -> u8 {
+    if label.len < 5 or label.len > 16 { return 0u8; }
+    if equal(label,"isFinite") or equal(label,"isInteger") or equal(label,"isNaN") or
+        equal(label,"isSafeInteger") { return 35u8; }
+    if equal(label,"MAX_SAFE_INTEGER") or equal(label,"MIN_SAFE_INTEGER") { return 32u8; }
+    0u8
+}
+
+// These members contribute no fact here, but they give no access to Number.
+fn number_neutral(label: []u8) -> bool {
+    if label.len < 3 or label.len > 17 { return false; }
+    equal(label,"EPSILON") or equal(label,"MAX_VALUE") or equal(label,"MIN_VALUE") or
+    equal(label,"NEGATIVE_INFINITY") or equal(label,"NaN") or equal(label,"POSITIVE_INFINITY") or
+    equal(label,"parseFloat") or equal(label,"parseInt")
+}
+
+fn global_object(label: []u8) -> bool {
+    if label.len < 4 or label.len > 10 { return false; }
+    equal(label,"global") or equal(label,"globalThis") or equal(label,"self") or equal(label,"window")
+}
+
+// Dynamic code can change any global value.
+fn dynamic_global(label: []u8) -> bool {
+    if label.len < 4 or label.len > 8 { return false; }
+    equal(label,"eval") or equal(label,"Function")
+}
+
+// A name in a text can select the member without a static key.
+fn reflected_name(label: []u8) -> bool {
+    if label.len < 5 or label.len > 16 { return false; }
+    equal(label,"Number") or equal(label,"constructor") or number_member(label) != 0u8
+}
+
+fn first_child(tree: []u8, p: u64, i: u64) -> bool { p > i and subtree(tree,p) == subtree(tree,i) }
+
+// Unary operators other than delete do not start with this letter.
+fn deletes(s: []u8, tree: []u8, p: u64) -> bool { peek(s,node_start(tree,p)) == 'd' }
+
+// Follow the target through parentheses and patterns. A nested pattern has
+// the node kinds of a literal. An unfinished search counts as a write.
+fn written_member(s: []u8, tree: []u8, parent: []u64, member: u64) -> bool {
+    let mut at = member;
+    let mut open = true;
+    let mut written = false;
+    for depth in 0..16 {
+        let i = at;
+        if open and i < parent.len {
+            let p = parent[i];
+            let k = peek(tree,p *% 16);
+            if k == 11u8 or k == 14u8 or k == 16u8 or k == 38u8 or k == 63u8 or k == 65u8 { at = p; }
+            else {
+                open = false;
+                let head = k == 26u8 and p < parent.len and peek(tree,parent[p] *% 16) == 48u8;
+                written = k == 30u8 or k == 72u8 or k == 73u8 or k == 74u8 or head or k == 29u8 and deletes(s,tree,p) or
+                    (k == 27u8 or k == 48u8 or k == 49u8 or k == 50u8) and first_child(tree,p,i);
+            }
+        }
+    }
+    open or written
+}
+
+// The value is read on the spot. It is not stored, passed or returned.
+fn local_use(s: []u8, tree: []u8, parent: []u64, i: u64) -> bool {
+    if i >= parent.len { return false; }
+    let p = parent[i];
+    let k = peek(tree,p *% 16);
+    let name = peek(tree,i *% 16) == 2u8;
+    if p <= i or p >= parent.len { return false; }
+    if k == 15u8 or k == 12u8 and name or k == 21u8 and not name or k == 27u8 and not name { return first_child(tree,p,i); }
+    if k == 26u8 { return peek(tree,parent[p] *% 16) != 48u8; }
+    k == 29u8 and not deletes(s,tree,p) or k == 58u8 or k == 59u8
+}
+
+fn number_reference(s: []u8, tree: []u8, parent: []u64, i: u64) -> bool {
+    let key = if peek(tree,i *% 16 +% 32) == 21u8 and subtree(tree,i +% 2) == i { spelling(s,tree,i +% 1) } else { "" };
+    if number_member(key) != 0u8 or number_neutral(key) { return true; }
+    if key.len > 0 { return false; }
+    // An object pattern only reads from Number, as for Math.
+    let pattern = i > 0 and peek(tree,(i -% 1) *% 16) == 43u8 and peek(tree,i *% 16 +% 16) == 24u8;
+    pattern or local_use(s,tree,parent,i)
+}
+
+fn alias_parent(parent: []u64, i: u64) -> u64 {
+    if i < parent.len { parent[i] } else { 0 }
+}
+
+// The assignment itself returns the constructor. Follow that result through
+// parentheses and logical expressions until it is discarded.
+fn discarded_alias(tree: []u8, parent: []u64, assignment: u64) -> bool {
+    let mut at = assignment;
+    for depth in 0..16 {
+        let i = at;
+        let p = alias_parent(parent,i);
+        let k = peek(tree,p *% 16);
+        if k == 32u8 or k == 55u8 and i +% 1 < p { return true; }
+        if k != 11u8 and k != 28u8 and k != 55u8 { return false; }
+        at = p;
+    }
+    false
+}
+
+fn alias_read(s: []u8, tree: []u8, p: u64, i: u64) -> bool {
+    let k = peek(tree,p *% 16);
+    if k == 15u8 { return first_child(tree,p,i); }
+    if k != 26u8 or p == 0 { return false; }
+    let right = subtree(tree,p - 1);
+    if right == 0 { return false; }
+    let a = node_end(tree,right - 1);
+    let b = node_start(tree,right);
+    if a > b or b > s.len or b - a > 64 { return false; }
+    let start = for j in a..b with pos = a { if j < s.len and j == pos and blank(s[j]) { j + 1 } else { pos } };
+    start <= b and b <= s.len and b - start >= 3 and
+        (equal(s[start..start + 3],"===") or equal(s[start..start + 3],"!=="))
+}
+
+// The receiver can be anything. Prove a single local binding and inspect
+// every occurrence in its function, including references in closures.
+fn confined_constructor(s: []u8, tree: []u8, parent: []u64, member: u64) -> bool / {HostIO}
+where tree.len <= 4194304 {
+    let store = alias_parent(parent,member);
+    let kind = peek(tree,store *% 16);
+    let lhs = subtree(tree,store);
+    if store != member +% 1 or subtree(tree,member) != lhs +% 1 or
+        not field_gap(s,node_end(tree,lhs),node_start(tree,member),true) { return false; }
+    if kind == 27u8 {
+        if peek(tree,lhs *% 16) != 2u8 or not discarded_alias(tree,parent,store) { return false; }
+    } else if kind != 24u8 or peek(tree,lhs *% 16) != 8u8 { return false; }
+    let mut body = store;
+    for depth in 0..64 {
+        let i = body;
+        if i < parent.len and peek(tree,i *% 16) != 17u8 { body = parent[i]; }
+    }
+    let end = body;
+    let first = subtree(tree,end);
+    if end >= tree.len / 16 or end <= store or first > lhs or first > end or end - first > 4096 or peek(tree,end * 16) != 17u8 { return false; }
+    let mut declared = false;
+    for j in first..end {
+        pause();
+        let k = peek(tree,j * 16);
+        if k == 2u8 or k == 8u8 {
+            let word = spelling(s,tree,j);
+            if word.len == 0 { return false; }
+            for b in 0..word.len { if b < word.len and word[b] == '\\' { return false; } }
+            if same_key(s,tree,j,lhs) {
+                let p = alias_parent(parent,j);
+                if k == 8u8 {
+                    if declared or j > lhs or p >= parent.len or peek(tree,p *% 16) != 24u8 or subtree(tree,p) != j { return false; }
+                    let list = alias_parent(parent,p);
+                    if list >= parent.len or parent[list] != end or peek(tree,list *% 16) != 23u8 { return false; }
+                    let a = node_start(tree,list);
+                    if peek(s,a) != 'l' and peek(s,a) != 'c' { return false; }
+                    declared = true;
+                } else if j != lhs and not alias_read(s,tree,p,j) { return false; }
+            }
+        }
+    }
+    declared
+}
+
+fn number_use(s: []u8, tree: []u8, parent: []u64, i: u64) -> bool {
+    let k = peek(tree,i *% 16);
+    let label = spelling(s,tree,i);
+    if k == 2u8 {
+        if dynamic_global(label) { return false; }
+        if equal(label,"Number") { return number_reference(s,tree,parent,i); }
+        if global_object(label) {
+            let key = if peek(tree,i *% 16 +% 32) == 21u8 and subtree(tree,i +% 2) == i { spelling(s,tree,i +% 1) } else { "" };
+            if key.len == 0 { return local_use(s,tree,parent,i); }
+            return not dynamic_global(key) and not global_object(key);
+        }
+    } else if k == 3u8 {
+        if equal(label,"Number") { return false; }
+        let p = if i < parent.len { parent[i] } else { 0 };
+        let owner = peek(tree,p *% 16);
+        if equal(label,"constructor") {
+            return if owner == 21u8 { local_use(s,tree,parent,p) } else { owner != 44u8 and owner != 74u8 };
+        }
+        if owner == 21u8 and number_member(label) != 0u8 { return not written_member(s,tree,parent,p); }
+    } else if k == 56u8 { return not reflected_name(label); }
+    else if k == 10u8 and label.len > 2 and label.len <= 64 { return not reflected_name(label[1..label.len - 1]); }
+    true
+}
+
+// Decide once for a module, before any solve. The caller joins the answers
+// of all modules, so their order cannot change a fact.
+fn number_intact(s: []u8, tree: []u8) -> bool / {HostIO}
+where tree.len <= 4194304 {
+    let mut parent = [262144]0;
+    expression_parents(tree,mut parent);
+    let n = tree.len / 16;
+    let mut safe = true;
+    let mut aliases = 0;
+    for block in 0..(n + 15) / 16 {
+        pause();
+        for j in 0..16 {
+            let i = block *% 16 +% j;
+            if safe and i < n and not number_use(s,tree,parent,i) {
+                safe = false;
+                if aliases < 16 and i < 262144 and peek(tree,i * 16) == 3u8 and equal(spelling(s,tree,i),"constructor") {
+                    let member = parent[i];
+                    aliases = aliases +% 1;
+                    if peek(tree,member *% 16) == 21u8 { safe = confined_constructor(s,tree,parent,member); }
+                }
+            }
+        }
+    }
+    safe
+}
+
+// A binding named Number anywhere disables the facts of its own module.
+fn number_roles(s: []u8, tree: []u8, mut roles: []u8) -> unit / {HostIO}
+where tree.len <= 4194304 {
+    let n = tree.len / 16;
+    let mut shadowed = false;
+    for block in 0..(n + 63) / 64 {
+        pause();
+        for j in 0..64 {
+            let i = block *% 64 +% j;
+            if i < n and peek(tree,i * 16) == 8u8 and equal(spelling(s,tree,i),"Number") { shadowed = true; }
+        }
+    }
+    if shadowed { return (); }
+    for block in 0..(n + 15) / 16 {
+        pause();
+        for j in 0..16 {
+            let i = block *% 16 +% j;
+            if i < n and i < roles.len and i < 262144 {
+                let k = peek(tree,i * 16);
+                let f = subtree(tree,i);
+                if (k == 12u8 or k == 21u8) and f < i and i >= f + 2 and peek(tree,f * 16) == 2u8 and
+                    peek(tree,f * 16 + 16) == 3u8 and peek(tree,f * 16 + 32) == 21u8 and equal(spelling(s,tree,f),"Number") {
+                    let role = number_member(spelling(s,tree,f + 1));
+                    let head = for p in 0..16 with cursor = i {
+                        if cursor > f + 3 { subtree(tree,cursor - 1) } else { cursor }
+                    };
+                    if k == 12u8 and role == 35u8 and head == f + 3 or k == 21u8 and role == 32u8 and i == f + 2 {
+                        roles[f] = 30u8;
+                        roles[f + 1] = 30u8;
+                        roles[f + 2] = 30u8;
+                        roles[i] = role;
+                    }
+                }
+            }
+        }
+    }
+}

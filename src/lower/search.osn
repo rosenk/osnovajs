@@ -1,4 +1,6 @@
 use body { byte, word }
+use core { Array, Code, F64, Site, U64, either, fold, literal, select, variable }
+use diagnostics { row_file, row_line }
 use fold { scalar_op }
 use lexer { equal }
 use numbers { peek, read_number }
@@ -62,4 +64,51 @@ fn search_pending(mut buf: []u8, at: u64, cell: u64, file: u64, row: u64, col: u
     p = io_span(mut buf,p,file,row,col);
     p = byte(mut buf,p,2);
     io_var(mut buf,p,0,cell +% 12288)
+}
+
+// A search from the end of a dense numeric array. `start` is absent when the
+// call has one argument. An explicit `undefined` is a start of zero instead.
+// The first fragment counts the candidates: the elements at or before the
+// start, never more than the length. The second one moves the position down
+// while the element differs. It stays at a hit, and without a hit the last
+// turn leaves it at -1.
+fn last_index(mut buf: []u8, at: u64, arr: u64, query: u64, start: Code[F64], limited: bool, id: u64, temps: u64,
+    file: u64, row: u64, col: u64, mut extra: []u64) -> u64
+where extra.len == 1 {
+    let xs = variable[Array[F64]](arr);
+    let wanted = variable[F64](query);
+    let count = variable[U64](temps);
+    // Each ID has three free companions at a distance of 4096. Both fragments
+    // stay open in the same block, so they share no name.
+    let mut names = [28]0;
+    for j in 0..28 { names[j] = temps +% 1 +% j % 7 +% j / 7 *% 4096; }
+    let line = row_line(row);
+    let source = file +% row_file(row);
+    let first = fragment(mut buf,at,Site { result: temps, names: names[0..14], file: source, line, col }) {
+        let length = xs.length();
+        if limited {
+            // The fraction goes first. `to_u64` gives zero for NaN and for
+            // the other sign, and stops at the largest integer.
+            let back = literal(0.0).minus(start).to_u64();
+            let candidates = either(literal(0).below(back), fn() {
+                length.to_f64().plus(literal(1.0)).minus(back.to_f64())
+            }) { start.to_u64().to_f64().plus(literal(1.0)) };
+            let bounded = candidates.to_u64();
+            select(bounded.below(length),bounded,length)
+        } else { length }
+    };
+    if first.at == BAD_OFFSET { return BAD_OFFSET; }
+    let p = io_span(mut buf,first.at,file,row,col);
+    let second = fragment(mut buf,p,Site { result: id, names: names[14..28], file: source, line, col }) {
+        let last = count.to_f64().minus(literal(1.0));
+        fold(literal(0),count,last,fn(turn,place) {
+            let index = place.to_u64();
+            // This comparison is the proof of the load. It holds on each turn.
+            either(index.below(xs.length()), fn() {
+                select(xs.get(index).same(wanted),place,place.minus(literal(1.0)))
+            }) { place }
+        })
+    };
+    extra[0] = 1 +% first.open +% second.open;
+    second.at
 }

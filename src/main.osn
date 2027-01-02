@@ -10,10 +10,13 @@ use osnc { exception_package, package_bytes, text_package }
 use syntax { check_statements, node_bytes, node_start, nodes, spelling, subtree }
 use resources { data_library, environment_program, resource_library }
 use std/env { arg }
+use lower { leave_rule, leave_site }
 use std/fail { Fail, fail }
 use std/fs { close, open, write_all }
 use std/host { DiskError, HostIO, HostWait, pause, print_text, print_error }
 use std/option { Option }
+// The lowering of Math calls with constant arguments.
+use lower { constant_math }
 
 // The source has the length of the lexer. The tables of the translation
 // have one entry for each syntax node, and there can be 4096 of them.
@@ -74,6 +77,9 @@ where src.len <= 2097152, tokens.len <= 2097152, tree.len <= 65536 {
     pause();
     if resources >= program.len { return reject(file,"",0,"[capacity]: packageBytes capacity exceeded"); }
     if resources > 0 { return write_all(output,program[0..resources]); }
+    let constant = if constant_math(src,tree) { closed_program(mut program,file,src,tree) } else { 0 };
+    pause();
+    if constant > 0 and constant < program.len { return write_all(output,program[0..constant]); }
     let mut failure = [1]0;
     pause();
     if lower_package(output,file,src,tree,mut failure) > 0 { return (); }
@@ -162,6 +168,11 @@ where src.len <= 2097152, tokens.len <= 2097152, tree.len <= 65536 {
         if failure[0] >= 12288 and failure[0] < 16384 {
             let at = node_start(tree,failure[0] -% 12288);
             return reject(file,src,if at <= src.len { at } else { 0 },"[capacity]: valueIds capacity exceeded (4096)");
+        }
+        let leaving = leave_rule(failure[0]);
+        if leaving.len > 0 {
+            let at = node_start(tree,leave_site(failure[0]));
+            return reject(file,src,if at <= src.len { at } else { 0 },leaving);
         }
         let get_at = unchecked_map_read(src,tree);
         if get_at > 0 and get_at < src.len {

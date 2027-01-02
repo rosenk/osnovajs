@@ -14,7 +14,7 @@ fn numeric_method(label: []u8) -> bool {
     equal(label,"asin") or equal(label,"acos") or equal(label,"atan") or
     equal(label,"atan2") or equal(label,"sqrt") or equal(label,"pow") or
     equal(label,"hypot") or equal(label,"exp") or equal(label,"log") or
-    equal(label,"log1p") or equal(label,"imul") or equal(label,"sign") or
+    equal(label,"expm1") or equal(label,"log1p") or equal(label,"imul") or equal(label,"sign") or
     equal(label,"trunc") or equal(label,"fround") or equal(label,"random")
 }
 

@@ -1,0 +1,140 @@
+use body { byte, word }
+use fold { closed_callee, scalar_op }
+use lexer { equal }
+use numbers { peek }
+use syntax { node_end, node_start, same_key, spelling, subtree }
+use std/host { HostIO, pause }
+
+// The values of an expression are emitted before the conditional that uses
+// them. Most of them are pure. A text operation fails for a missing argument,
+// so it runs under the tests of every `?:`, `&&` and `||` that encloses it.
+// The other path gives a value that no selected arm can read.
+
+// The end of the expression around a node.
+fn arm_end(tree: []u8, node: u64) -> u64 / {HostIO}
+where tree.len <= 65536 {
+    let n = tree.len / 16;
+    if node >= n { return node; }
+    for j in node + 1..n {
+        pause();
+        let k = peek(tree,j * 16);
+        if subtree(tree,j) <= node and (k == 24u8 or k == 25u8 or k == 32u8 or k == 33u8 or k == 37u8 or k >= 47u8 and k <= 51u8) { return j; }
+    }
+    n
+}
+
+// The value of the test that decides if `owner` evaluates `node`, times two.
+// An odd result means that a false test selects the node. Zero means that
+// `owner` does not choose, or that it already has a block for each arm.
+fn arm_test(s: []u8, tree: []u8, node: u64, owner: u64, types: []u8, values: []u64, guarded: []bool) -> u64
+where types.len == 4096, values.len == 4096, guarded.len == 4096 {
+    if owner == 0 or owner >= 4096 or subtree(tree,owner) > node { return 0; }
+    let k = peek(tree,owner * 16);
+    if k != 28u8 and k != 31u8 or guarded[owner] { return 0; }
+    let right = subtree(tree,owner - 1);
+    let left = right -% 1;
+    let mut test = left;
+    let mut inverse = node >= right;
+    if k == 31u8 {
+        let yes = subtree(tree,left);
+        if node < yes { return 0; }
+        test = yes -% 1;
+    } else {
+        if node < right { return 0; }
+        let op = scalar_op(s,node_end(tree,left),node_start(tree,owner - 1));
+        if equal(op,"&&") { inverse = false; } else if not equal(op,"||") { return 0; }
+    }
+    let at = test;
+    if at >= 4096 { return 0; }
+    if types[at] != 3u8 { return 0; }
+    values[at] *% 2 +% if inverse { 1 } else { 0 }
+}
+
+fn arm_unused(mut buf: []u8, at: u64, kind: u8, file: u64, row: u64, col: u64) -> u64 {
+    if kind == 3u8 { return lower_boolean(mut buf,at,0,file,row,col); }
+    let mut p = byte(mut buf,at,0);
+    p = byte(mut buf,p,3);
+    p = word(mut buf,p,0);
+    p = byte(mut buf,p,1);
+    io_span(mut buf,p,file,row,col)
+}
+
+// Open the tests from the outermost one. Without a test both functions
+// write nothing. The caller writes the position of the whole expression.
+fn arms_open(mut buf: []u8, at: u64, s: []u8, tree: []u8, node: u64, kind: u8, types: []u8, values: []u64, guarded: []bool,
+    file: u64, row: u64, col: u64) -> u64 / {HostIO}
+where tree.len <= 65536, types.len == 4096, values.len == 4096, guarded.len == 4096 {
+    let end = arm_end(tree,node);
+    let mut p = at;
+    let mut owner = end;
+    for j in node..end {
+        pause();
+        owner = owner -% 1;
+        let test = if owner > node { arm_test(s,tree,node,owner,types,values,guarded) } else { 0 };
+        if test != 0 {
+            p = byte(mut buf,p,2);
+            p = io_var(mut buf,p,0,test / 2);
+            if test % 2 == 1 { p = arm_unused(mut buf,p,kind,file,row,col); }
+        }
+    }
+    p
+}
+
+fn arms_close(mut buf: []u8, at: u64, s: []u8, tree: []u8, node: u64, kind: u8, types: []u8, values: []u64, guarded: []bool,
+    file: u64, row: u64, col: u64) -> u64 / {HostIO}
+where tree.len <= 65536, types.len == 4096, values.len == 4096, guarded.len == 4096 {
+    let end = arm_end(tree,node);
+    let mut p = at;
+    for owner in node..end {
+        pause();
+        let test = if owner > node { arm_test(s,tree,node,owner,types,values,guarded) } else { 0 };
+        if test != 0 {
+            p = io_span(mut buf,p,file,row,col);
+            if test % 2 == 0 { p = arm_unused(mut buf,p,kind,file,row,col); }
+        }
+    }
+    p
+}
+
+// The read of a method fails for a missing argument before the operands of
+// the call run. The operation itself fails later, which a program can only
+// observe if an operand runs code of the program or can fail in another way.
+fn reads_first(s: []u8, tree: []u8, method: u64) -> bool / {HostIO}
+where tree.len <= 65536 {
+    let call = exit_parent(tree,method);
+    if call >= tree.len / 16 or call <= method or peek(tree,call *% 16) != 12u8 { return false; }
+    for j in method..call {
+        pause();
+        let k = peek(tree,j * 16);
+        if k == 15u8 or k == 12u8 and not builtin_call(s,tree,j) { return true; }
+    }
+    false
+}
+
+// A call that only computes a value, and never fails for a present argument.
+fn builtin_call(s: []u8, tree: []u8, call: u64) -> bool / {HostIO}
+where tree.len <= 65536 {
+    let callee = closed_callee(tree,call);
+    if callee >= call or callee >= 4096 { return false; }
+    let key = spelling(s,tree,callee);
+    if peek(tree,callee * 16) == 2u8 {
+        return (equal(key,"Number") or equal(key,"parseInt") or equal(key,"parseFloat") or equal(key,"String")) and not declared(s,tree,callee);
+    }
+    if peek(tree,callee * 16) != 21u8 or callee < 2 { return false; }
+    let owner = callee - 2;
+    let space = spelling(s,tree,owner);
+    if peek(tree,owner * 16) == 2u8 and (equal(space,"Math") or equal(space,"Number")) { return not declared(s,tree,owner); }
+    let prop = spelling(s,tree,callee - 1);
+    (text_method(prop) != 0u8 or equal(prop,"charCodeAt")) and not declared(s,tree,callee - 1)
+}
+
+// A binding has the name, or a class or an object has a member with it.
+fn declared(s: []u8, tree: []u8, name: u64) -> bool / {HostIO}
+where tree.len <= 65536 {
+    for j in 0..tree.len / 16 {
+        pause();
+        let k = peek(tree,j * 16);
+        if (k == 8u8 or k == 3u8 and peek(tree,(j + 1) * 16) != 21u8) and same_key(s,tree,j,name) { return true; }
+    }
+    false
+}

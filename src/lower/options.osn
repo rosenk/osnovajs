@@ -48,6 +48,9 @@ pub fn formal_rule(code: u64) -> []u8 {
     if reason == 15 { return "[unsupported]: this field is missing and has no default, so the operation reads undefined"; }
     if reason == 16 { return "[unsupported]: one path of this value can be undefined, so the default of its field cannot be chosen"; }
     if reason == 17 { return "[unsupported]: destructured parameter of an arrow function"; }
+    if reason == 18 { return "[unsupported]: cannot prove the identity of this object in Object.is"; }
+    if reason == 19 { return "[unsupported]: cannot prove that this argument of Object.is is a primitive value"; }
+    if reason == 20 { return "[unsupported]: Object.is needs exactly two arguments here"; }
     "[unsupported]: destructuring"
 }
 
@@ -219,7 +222,7 @@ where types.len == 4096, tree.len <= 65536 {
     let kind = peek(tree,parent *% 16);
     if kind == 12u8 or kind == 15u8 {
         let callee = closed_callee(tree,parent);
-        return callee < 4096 and callee < at and (types[callee] == 9u8 or types[callee] == 19u8 or types[callee] == 23u8);
+        return callee < 4096 and callee < at and (types[callee] == 9u8 or types[callee] == 19u8 or types[callee] == 23u8 or types[callee] == 161u8);
     }
     kind == 38u8 or kind == 22u8 or kind == 68u8
 }

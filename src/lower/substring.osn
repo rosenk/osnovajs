@@ -1,0 +1,101 @@
+use core { Code, F64, U64, literal, select, variable }
+use numbers { peek }
+use syntax { same_key, subtree }
+use std/host { HostIO, pause }
+
+// A substring is a range of UTF-16 units in a command-line argument. The
+// range is never decoded into text, so half of a surrogate pair survives
+// until the output or a code unit read. One number holds the argument and
+// the ID of the start. The ID of the end is 4096 higher.
+const SUBSTRING_ROOT:u64 = 4294967296;
+
+fn substring_range(id: u64, index: u64) -> u64 { id +% index *% SUBSTRING_ROOT }
+
+// The output helper limits the end and fails for a missing argument itself.
+// Without effects in the indices nothing can observe that it does so later.
+fn substring_output(tree: []u8, method: u64) -> bool / {HostIO}
+where tree.len <= 65536 {
+    if method >= 4096 { return false; }
+    for i in method + 1..tree.len / 16 {
+        pause();
+        let k = peek(tree,i * 16);
+        if k == 12u8 {
+            return subtree(tree,i) == subtree(tree,method) and peek(tree,(i + 1) * 16) == 12u8 and peek(tree,(i + 2) * 16) == 32u8;
+        }
+        // Names, numbers, parentheses, binary and unary operators.
+        if k != 2u8 and k != 9u8 and k != 11u8 and k != 26u8 and k != 29u8 { return false; }
+    }
+    false
+}
+
+// Clamp both indices to 0..length, then order them. `to_u64` drops the
+// fraction and gives zero for NaN, for -0 and for every negative number.
+fn substring_bounds(mut buf: []u8, at: u64, units: Code[F64], start: Code[F64], end: Code[F64], id: u64, temps: u64,
+    file: u64, row: u64, col: u64, mut extra: []u64) -> u64
+where extra.len == 1 {
+    let a = variable[U64](temps);
+    let b = variable[U64](temps +% 1);
+    let first = core(mut buf,at,step_site(temps,temps,file,row,col)) {
+        let size = units.to_u64();
+        let index = start.to_u64();
+        select(index.below(size),index,size)
+    };
+    if first.at == BAD_OFFSET { return BAD_OFFSET; }
+    let mut p = io_span(mut buf,first.at,file,row,col);
+    let second = core(mut buf,p,step_site(temps +% 1,temps +% 1,file,row,col)) {
+        let size = units.to_u64();
+        let index = end.to_u64();
+        select(index.below(size),index,size)
+    };
+    if second.at == BAD_OFFSET { return BAD_OFFSET; }
+    p = io_span(mut buf,second.at,file,row,col);
+    let low = core(mut buf,p,step_site(id,temps +% 2,file,row,col)) { select(b.below(a),b,a).to_f64() };
+    if low.at == BAD_OFFSET { return BAD_OFFSET; }
+    p = io_span(mut buf,low.at,file,row,col);
+    let high = core(mut buf,p,step_site(id +% 4096,temps +% 3,file,row,col)) { select(b.below(a),a,b).to_f64() };
+    extra[0] = 3 +% first.open +% second.open +% low.open +% high.open;
+    high.at
+}
+
+// The position in the argument of one unit of a substring, or -1 outside
+// the substring. The argument can have a unit there that must not be read.
+fn substring_position(mut buf: []u8, at: u64, range: u64, index: Code[F64], temps: u64,
+    file: u64, row: u64, col: u64, mut extra: []u64) -> u64
+where extra.len == 1 {
+    let low = variable[F64](range);
+    let high = variable[F64](range +% 4096);
+    let valid = variable[F64](temps);
+    // An index of -1 or less gives the end, which is always outside.
+    let first = core(mut buf,at,step_site(temps,temps,file,row,col)) {
+        let back = literal(0.0).minus(index).to_u64();
+        select(literal(0).below(back),high,index)
+    };
+    if first.at == BAD_OFFSET { return BAD_OFFSET; }
+    let mut p = io_span(mut buf,first.at,file,row,col);
+    let place = variable[F64](temps +% 1);
+    let second = core(mut buf,p,step_site(temps +% 1,temps +% 1,file,row,col)) {
+        low.plus(valid.to_u64().to_f64())
+    };
+    if second.at == BAD_OFFSET { return BAD_OFFSET; }
+    p = io_span(mut buf,second.at,file,row,col);
+    let third = core(mut buf,p,step_site(temps +% 2,temps +% 2,file,row,col)) {
+        select(place.below(high),place,literal(-1.0))
+    };
+    extra[0] = 3 +% first.open +% second.open +% third.open;
+    third.at
+}
+
+// Another binding can also have the name of an omitted index.
+fn undefined_hidden(s: []u8, tree: []u8, from: u64, to: u64, types: []u8) -> bool / {HostIO}
+where types.len == 4096 {
+    for i in from..to {
+        pause();
+        if i < 4096 and types[i] == 13u8 {
+            for j in 0..tree.len / 16 {
+                pause();
+                if peek(tree,j * 16) == 8u8 and same_key(s,tree,j,i) { return true; }
+            }
+        }
+    }
+    false
+}

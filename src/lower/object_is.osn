@@ -1,0 +1,122 @@
+use body { byte }
+use fold { closed_callee }
+use lexer { equal }
+use numbers { peek }
+use syntax { same_key, spelling, subtree }
+use std/host { HostIO, pause }
+
+// Object.is differs from === only for two numbers. Kind 160 is the
+// built-in `Object` of such a call and 161 is its method.
+
+// Does a declaration with this name have a scope around the read? An
+// unknown place of a declaration counts as the whole module.
+fn hidden_name(s: []u8, tree: []u8, read: u64) -> bool / {HostIO}
+where tree.len <= 65536 {
+    for j in 0..tree.len / 16 {
+        pause();
+        if peek(tree,j * 16) == 8u8 and same_key(s,tree,j,read) {
+            let mut scope = enclosing(tree,j);
+            let mut variable_word = false;
+            // The name of a function or a class belongs to the outer scope.
+            if peek(tree,scope *% 16) == 33u8 or peek(tree,scope *% 16) == 34u8 { scope = enclosing(tree,scope); }
+            for level in 0..4096 {
+                let k = peek(tree,scope *% 16);
+                if declaration_word(s,tree,scope) == 'v' { variable_word = true; }
+                let block = k == 18u8 or k == 48u8 or k == 50u8;
+                if scope != 0 and k != 1u8 and k != 17u8 and k != 33u8 and k != 37u8 and (variable_word or not block) {
+                    pause();
+                    scope = enclosing(tree,scope);
+                }
+            }
+            if scope == 0 or subtree(tree,scope) <= read and read < scope { return true; }
+        }
+    }
+    false
+}
+
+// The name `Object` in a call of the built-in `Object.is`. Every other
+// use of the name stays unresolved.
+fn same_value_owner(s: []u8, tree: []u8, i: u64) -> bool / {HostIO}
+where tree.len <= 65536 {
+    let n = tree.len / 16;
+    if n > 4096 or i >= n or i + 2 >= n or not equal(spelling(s,tree,i),"Object") { return false; }
+    let member = i + 2;
+    if peek(tree,member * 16) != 21u8 or subtree(tree,member) != i or peek(tree,(i + 1) * 16) != 3u8 or
+        not equal(spelling(s,tree,i + 1),"is") { return false; }
+    let call = enclosing(tree,member);
+    peek(tree,call *% 16) == 12u8 and closed_callee(tree,call) == member and not hidden_name(s,tree,i)
+}
+
+// The global NaN as an argument of Object.is.
+fn same_value_nan(s: []u8, tree: []u8, i: u64, types: []u8) -> bool / {HostIO}
+where types.len == 4096, tree.len <= 65536 {
+    if not equal(spelling(s,tree,i),"NaN") { return false; }
+    let call = enclosing(tree,i);
+    let callee = closed_callee(tree,call);
+    peek(tree,call *% 16) == 12u8 and callee < 4096 and types[callee] == 161u8 and not hidden_name(s,tree,i)
+}
+
+const SAME_NUMBERS:u64 = 0;
+const SAME_NEVER:u64 = 1;
+const SAME_ALWAYS:u64 = 2;
+const SAME_STRICT:u64 = 3;
+
+// Choose how to compare two arguments by their proven types, or return
+// the reason of a refusal. A command-line argument is a text or undefined.
+fn same_value_rule(s: []u8, tree: []u8, types: []u8, method: u64, call: u64) -> u64 / {HostIO}
+where types.len == 4096, tree.len <= 65536 {
+    let r = call -% 1;
+    let l = subtree(tree,r) -% 1;
+    if method >= r or l <= method or l >= r or r >= 4096 or subtree(tree,l) != method +% 1 { return formal_code(20,method -% 1); }
+    for turn in 0..2 {
+        let at = if turn == 0 { l } else { r };
+        let t = types[at];
+        let object = t == 7u8 or t == 8u8 or t == 41u8 or t == 42u8 or t == 66u8 or t == 93u8 or t == 97u8 or t == 131u8 or t == 136u8 or
+            t == 153u8 or t == 210u8 or t == 211u8 or t == 19u8 or t == 23u8;
+        if object { return formal_code(18,at); }
+        if not (t >= 1u8 and t <= 4u8 or t == 13u8 or t == 91u8 or t == 101u8 or t == 152u8) { return formal_code(19,at); }
+        pause();
+        if t == 13u8 and equal(spelling(s,tree,at),"undefined") and hidden_name(s,tree,at) { return formal_code(19,at); }
+    }
+    let a = types[l];
+    let b = types[r];
+    if a == 1u8 and b == 1u8 { return SAME_NUMBERS; }
+    // The strict comparison knows the missing value of a Map and one
+    // character of a text only beside these types.
+    if a == 101u8 or a == 91u8 { return if b == if a == 101u8 { 13u8 } else { 2u8 } { SAME_STRICT } else { formal_code(19,l) }; }
+    if b == 101u8 or b == 91u8 { return if a == if b == 101u8 { 13u8 } else { 2u8 } { SAME_STRICT } else { formal_code(19,r) }; }
+    if a == b { return if a == 13u8 or a == 152u8 { SAME_ALWAYS } else { SAME_STRICT }; }
+    if a == 4u8 and (b == 2u8 or b == 13u8) or b == 4u8 and (a == 2u8 or a == 13u8) { return SAME_STRICT; }
+    SAME_NEVER
+}
+
+// Equal bits separate the two zeros. Every NaN is the same value, also
+// with other bits. Three Lets stay open.
+fn same_number(mut buf: []u8, at: u64, ids: []u64, id: u64, x: u64, y: u64, row: u64, col: u64) -> u64
+where ids.len == 44 {
+    let mut p = at;
+    for side in 0..2 {
+        p = io_var(mut buf,p,1,id +% (side + 1) *% 4096);
+        p = byte(mut buf,p,5);
+        p = byte(mut buf,p,2);
+        p = io_var(mut buf,p,0,if side == 0 { x } else { y });
+        p = io_span(mut buf,p,ids[10],row,col);
+    }
+    p = io_var(mut buf,p,1,id +% 12288);
+    p = byte(mut buf,p,3);
+    p = byte(mut buf,p,14);
+    p = io_var(mut buf,p,0,x);
+    p = io_var(mut buf,p,0,x);
+    p = io_span(mut buf,p,ids[10],row,col);
+    p = io_var(mut buf,p,1,id);
+    p = byte(mut buf,p,2);
+    p = io_var(mut buf,p,0,id +% 12288);
+    p = byte(mut buf,p,3);
+    p = byte(mut buf,p,14);
+    p = io_var(mut buf,p,0,id +% 4096);
+    p = io_var(mut buf,p,0,id +% 8192);
+    p = io_span(mut buf,p,ids[10],row,col);
+    p = io_call(mut buf,p,ids[8],1);
+    p = io_var(mut buf,p,0,y);
+    io_span(mut buf,p,ids[10],row,col)
+}

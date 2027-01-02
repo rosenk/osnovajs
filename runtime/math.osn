@@ -77,9 +77,7 @@ fn js_exp(x: f64) -> f64 {
     // The thresholds compare the high word, as fdlibm does.
     let top = a.bits() >> 32;
     if top < 1043333120 { return 1.0 + x; }
-    let n = if top <= 1071001154 { 0 }
-        else if top < 1072734898 { 1 }
-        else { u64(1.4426950408889634 * a + 0.5) };
+    let n = ln2_count(a);
     let k = if x < 0.0 { -f64(n) } else { f64(n) };
     let high = x - k * 0.6931471803691238;
     let low = k * 0.00000000019082149292705877;
@@ -164,6 +162,7 @@ fn js_unary(op: u64, x: f64) -> f64 {
     if op == 22 { return atan2_64(((1.0 - x) * (1.0 + x)).sqrt(),x); }
     if op == 23 { return f64(f32(x)); }
     if op == 27 { return js_log1p(x); }
+    if op == 28 { return expm1(x); }
     let n = js_uint(x);
     if op == 24 {
         let count = for j in 0..32 with zeros = 32 { if n >> j > 0 { 31 - j } else { zeros } };

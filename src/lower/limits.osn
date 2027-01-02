@@ -161,7 +161,8 @@ fn integer_guard(s: []u8, tree: []u8, test: u64, name_at: u64) -> bool / {HostIO
     let low = high - 4;
     peek(tree,prefix * 16) == 28u8 and peek(tree,(prefix - 1) * 16) == 26u8 and
         peek(tree,(low - 1) * 16) == 12u8 and equal(spelling(s,tree,first),"Number") and
-        equal(spelling(s,tree,first + 1),"isInteger") and same_key(s,tree,low - 2,name_at) and
+        (equal(spelling(s,tree,first + 1),"isInteger") or equal(spelling(s,tree,first + 1),"isSafeInteger")) and
+        same_key(s,tree,low - 2,name_at) and
         same_key(s,tree,low,name_at) and peek(tree,(low + 1) * 16) == 9u8 and
         equal(scalar_op(s,node_end(tree,low - 1),node_start(tree,low)),"&&") and
         equal(scalar_op(s,node_end(tree,low),node_start(tree,low + 1)),">=") and
