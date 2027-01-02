@@ -200,9 +200,33 @@ def around_old_capacity(folder):
         print(f"compiled: {found} bytes near the old capacity of {OLD}, output matches")
 
 
+
+def body_capacity(folder):
+    """Distinguish overflow while emitting an operation or its closing spans."""
+    src = folder / "capacity.js"
+    out = folder / "capacity.osnc"
+    prefix = "const n = Number(process.argv[2]);\n"
+
+    def refuse(source, reason):
+        src.write_text(source)
+        result = subprocess.run([ROOT / "target/osnovajs", src, out], capture_output=True)
+        assert result.returncode == 1 and not out.exists(), result
+        assert result.stderr.startswith(reason) and b" --> " in result.stderr, result.stderr[:250]
+
+    body = b"error[capacity]: bodyBytes capacity exceeded (262144)"
+    for size in (29000, 30000):
+        refuse(sorts([32, 20], "x" * size)[0], body)
+    direct = 'function f(x){return (x+1)*2/2;}\nlet y=Number(process.argv[2]);\n'
+    refuse(direct + 'console.log("' + 'x' * 261700 + '");\ny=f(y);\nconsole.log(y);\n', body)
+    refuse(sorts([32, 20, 20])[0], b"error[capacity]: valueIds capacity exceeded (4096)")
+    refuse(prefix + 'console.log(Math.max(n,"3"));\n', b"error[unsupported]")
+    print("body overflow during emission and closing, unsupported argument distinguished")
+
+
 if __name__ == "__main__":
     (ROOT / "target").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=ROOT / "target") as name:
         synthetic(Path(name))
         compiled(Path(name))
         around_old_capacity(Path(name))
+        body_capacity(Path(name))

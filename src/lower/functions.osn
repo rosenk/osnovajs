@@ -110,10 +110,10 @@ where values.len == 4096, actual.len == 4096 {
             if peek(tree,j * 16) == 8u8 {
                 let arg = actual[j];
                 if arg < 4096 { p = io_var(mut buf,p,0,values[arg]); }
-                else { return buf.len; }
+                else { return buf.len +% 1; }
             }
         }
         return p;
     }
-    buf.len
+    buf.len +% 1
 }

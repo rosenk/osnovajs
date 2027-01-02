@@ -229,7 +229,7 @@
           "lower_increment: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower::lower_member: region here payload: at most 16 bytes (0.015625 KiB)",
           "lower_args: region here payload: at most 160 bytes (0.15625 KiB)",
-          "lower: region here payload: at most 1319104 bytes (1288.1875 KiB)",
+          "lower: region here payload: at most 1319112 bytes (1288.1953125 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 16 bytes (0.015625 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -594,7 +594,7 @@
       {
         "title": "program",
         "lines": [
-          "version 81189e10555c8541244ae3239372d4df",
+          "version 17c73d2da72e8119dce2a35078af2ea0",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -609,7 +609,7 @@
         ]
       }
     ],
-    "version": "81189e10555c8541244ae3239372d4df",
+    "version": "17c73d2da72e8119dce2a35078af2ea0",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 3094016,
@@ -1653,7 +1653,7 @@
       {
         "function": "lower",
         "region": "here",
-        "bytes": 1319104
+        "bytes": 1319112
       },
       {
         "function": "lower",
