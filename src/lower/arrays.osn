@@ -1,5 +1,5 @@
 use numbers { byte }
-use osnc { integer_atom, unit_expr, word }
+use osnc { integer_atom, word }
 
 // Fixed numeric storage. JS evaluates arithmetic in binary64, including
 // values read back from binary32 storage.
@@ -190,7 +190,7 @@ fn array_join(mut buf: []u8, at: u64, ids: []u64, arr: u64, narrow: bool, sep: u
     p = io_var(mut buf,p,0,temp +% 4097);
     p = part_call(mut buf,p,ids,2u8,sep,0);
     p = io_span(mut buf,p,file,row,col);
-    p = unit_expr(mut buf,p,row,col);
+    p = io_unit(mut buf,p,file,row,col);
     p = io_span(mut buf,p,file,row,col);
     p = array_access(mut buf,p,temp +% 8193,arr,index,false,false,0);
     p = io_span(mut buf,p,file,row,col);
@@ -233,5 +233,5 @@ fn byte_store(mut buf: []u8, at: u64, id: u64, arr: u64, index: u64, value: u64,
     p = io_var(mut buf,p,0,index);
     p = integer_atom(mut buf,p,value,8);
     p = io_span(mut buf,p,file,row,col);
-    unit_expr(mut buf,p,row,col)
+    io_unit(mut buf,p,file,row,col)
 }

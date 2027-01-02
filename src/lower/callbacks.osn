@@ -2,7 +2,6 @@ use numbers { byte, peek }
 use syntax { subtree, same_key, spelling, node_start }
 use fold { binding_name, closed_callee }
 use std/host { HostIO, pause }
-use osnc { unit_expr }
 
 // Only expression arrows over ordinary records. In particular no calls,
 // writes, computed reads or nested functions may be speculated.
@@ -78,12 +77,12 @@ where ids.len == 44 {
         p = io_call(mut buf,p,ids[7],1);
         p = io_var(mut buf,p,0,sep);
         p = io_span(mut buf,p,ids[10],row,col);
-        p = unit_expr(mut buf,p,row,col);
+        p = io_unit(mut buf,p,ids[10],row,col);
         p = io_span(mut buf,p,ids[10],row,col);
         p = io_call(mut buf,p,ids[7],1);
         p = io_var(mut buf,p,0,slot);
         for span in 0..3 { p = io_span(mut buf,p,ids[10],row,col); }
-        p = unit_expr(mut buf,p,row,col);
+        p = io_unit(mut buf,p,ids[10],row,col);
         p = io_span(mut buf,p,ids[10],row,col);
     }
     p = io_call(mut buf,p,ids[6],0);

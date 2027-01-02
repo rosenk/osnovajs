@@ -2,7 +2,7 @@ use diagnostics { first_row, next_row, row_file, row_line }
 use lexer { equal }
 use fold { binding_name, closed_callee, scalar_op, simple_class, trunc_number }
 use numbers { byte, peek, raw, read_number }
-use osnc { integer_atom, location, name, unit_expr, word }
+use osnc { integer_atom, location, name, word }
 use syntax { node_end, node_start, record_field, same_key, spelling, subtree }
 use std/bytes { little_u64, put_little_u32 }
 use std/host { HostIO, pause }
@@ -289,6 +289,14 @@ fn lower_increment(mut buf: []u8, at: u64, id: u64, cell: u64, stride: u64, file
     p = io_var(mut buf,p,0,id +% 4096);
     for j in 0..3 { p = io_span(mut buf,p,file,row,col); }
     p
+}
+
+// Linked rows include a module index. Use the same source mapping
+// for an empty branch as for the operation in the other branch.
+fn io_unit(mut buf: []u8, at: u64, file: u64, row: u64, col: u64) -> u64 {
+    let p = byte(mut buf,at,0);
+    let q = byte(mut buf,p,5);
+    io_span(mut buf,q,file,row,col)
 }
 
 fn io_ref(mut buf: []u8, at: u64, id: u64, file: u64, row: u64, col: u64) -> u64 {
@@ -892,7 +900,7 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                 if done < 4096 { active[done] = false; }
                 let arm = split[frame];
                 if arm > frame and arm < n {
-                    p = unit_expr(mut buf,p,row,col);
+                    p = io_unit(mut buf,p,ids[10],row,col);
                     p = lower_close(mut buf,p,spans,depth,saved[arm],ids[10]);
                     depth = saved[arm];
                 }
@@ -1733,7 +1741,7 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                 if item < 4096 { bindings[f] = links[item]; } else { return 0; }
                 if bindings[f] != 0 { pc = f + 4; }
                 else if f + 3 < i and types[f + 3] == 122u8 {
-                    p = unit_expr(mut buf,p,row,col);
+                    p = io_unit(mut buf,p,ids[10],row,col);
                     p = lower_close(mut buf,p,spans,depth,saved[i],ids[10]);
                     depth = saved[i];
                     if links[i] != 0 {
@@ -1938,11 +1946,11 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                 }
             }
             else if k == 47u8 and i > 0 {
-                p = unit_expr(mut buf,p,row,col);
+                p = io_unit(mut buf,p,ids[10],row,col);
                 p = lower_close(mut buf,p,spans,depth,saved[i],ids[10]);
                 depth = saved[i];
                 let prior = subtree(tree,i - 1) -% 1;
-                if prior >= i or split[prior] != i { p = unit_expr(mut buf,p,row,col); }
+                if prior >= i or split[prior] != i { p = io_unit(mut buf,p,ids[10],row,col); }
             } else if k == 48u8 or k == 51u8 {
                 let inc = step[i];
                 if inc > 0 and inc < i {
@@ -2188,7 +2196,7 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                     links[i] = list_first[r];
                     sizes[i] = values[test];
                 } else if guarded[i] and yes < r and types[yes] == 8u8 and types[r] == 8u8 and values[yes] == values[r] {
-                    p = unit_expr(mut buf,p,row,col);
+                    p = io_unit(mut buf,p,ids[10],row,col);
                     p = lower_close(mut buf,p,spans,depth,saved[i],ids[10]);
                     depth = saved[i];
                     types[i] = 8u8;
@@ -2779,7 +2787,7 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
             }
             let other = split[i];
             if other > i and other < n and current_frame == frame {
-                p = unit_expr(mut buf,p,row,col);
+                p = io_unit(mut buf,p,ids[10],row,col);
                 p = lower_close(mut buf,p,spans,depth,saved[other],ids[10]);
                 depth = saved[other];
             }
@@ -2799,7 +2807,7 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
     }
     if valid { table[3] = 0; }
     if pc != n - 1 or current_frame != 0 or not valid or not runtime_used or logs == 0 or p >= buf.len { return 0; }
-    p = unit_expr(mut buf,p,1,1);
+    p = io_unit(mut buf,p,ids[10],1,1);
     p = lower_close(mut buf,p,spans,depth,0,ids[10]);
     if controls { p = io_span(mut buf,p,ids[10],1,1); }
     p
