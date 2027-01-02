@@ -172,6 +172,8 @@
           "message_handler: region here payload: at most 0 bytes (0 KiB)",
           "throws_message: region here payload: at most 0 bytes (0 KiB)",
           "invoke_update: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "drain_declaration: region here payload: at most 16 bytes (0.015625 KiB)",
+          "remaining_count: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower::comparison: region here payload: at most 8 bytes (0.0078125 KiB)",
           "truth_text: region here payload: at most 8 bytes (0.0078125 KiB)",
           "truth_start: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -221,9 +223,10 @@
           "lower_increment: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower::lower_member: region here payload: at most 16 bytes (0.015625 KiB)",
           "lower_args: region here payload: at most 160 bytes (0.15625 KiB)",
-          "lower: region here payload: at most 1286312 bytes (1256.1640625 KiB)",
+          "lower: region here payload: at most 1286336 bytes (1256.1875 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 32 bytes (0.03125 KiB)",
+          "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 24 bytes (0.0234375 KiB)",
           "lower: region here payload: at most 16 bytes (0.015625 KiB)",
@@ -564,7 +567,7 @@
       {
         "title": "program",
         "lines": [
-          "version f953681ad34630aa2825eb645d6523bf",
+          "version f86aba9e75240800f871db4c165d1c45",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -579,7 +582,7 @@
         ]
       }
     ],
-    "version": "f953681ad34630aa2825eb645d6523bf",
+    "version": "f86aba9e75240800f871db4c165d1c45",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 3094080,
@@ -1336,6 +1339,16 @@
         "bytes": 8
       },
       {
+        "function": "drain_declaration",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "remaining_count",
+        "region": "here",
+        "bytes": 8
+      },
+      {
         "function": "lower::comparison",
         "region": "here",
         "bytes": 8
@@ -1583,7 +1596,7 @@
       {
         "function": "lower",
         "region": "here",
-        "bytes": 1286312
+        "bytes": 1286336
       },
       {
         "function": "lower",
@@ -1594,6 +1607,11 @@
         "function": "lower",
         "region": "here",
         "bytes": 32
+      },
+      {
+        "function": "lower",
+        "region": "here",
+        "bytes": 8
       },
       {
         "function": "lower",

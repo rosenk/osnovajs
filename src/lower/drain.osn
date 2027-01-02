@@ -1,0 +1,82 @@
+use fold { scalar_op }
+use lexer { equal }
+use numbers { byte, peek, read_number }
+use osnc { word }
+use syntax { node_start, node_end, subtree, same_key, spelling, record_field }
+use std/host { HostIO, pause }
+
+// A non-aliased list of fresh records can be consumed one item at a time.
+// The first statement of the body must always remove exactly the head.
+// Return the end of that declaration, or zero for any other control flow.
+fn drain_declaration(s: []u8, tree: []u8, head: u64, root: u64) -> u64 / {HostIO}
+where tree.len <= 65536 {
+    let n = tree.len / 16;
+    if root >= n or root < 2 or head >= root or peek(tree,root * 16) != 51u8 or
+        peek(tree,(root - 1) * 16) != 18u8 or not single_path(tree,root) { return 0; }
+    let body = subtree(tree,root - 1);
+    if body >= root or body < head + 8 or peek(tree,(body - 1) * 16) != 28u8 or
+        peek(tree,(head + 2) * 16) != 21u8 or not equal(spelling(s,tree,head + 1),"length") or
+        subtree(tree,body - 2) != head + 3 or not same_key(s,tree,head,head + 3) or
+        peek(tree,(head + 4) * 16) != 9u8 or read_number(spelling(s,tree,head + 4)) != 0.0 or
+        peek(tree,(head + 5) * 16) != 13u8 or
+        not equal(scalar_op(s,node_end(tree,head + 2),node_start(tree,body - 2)),"&&") { return 0; }
+    let mut end = 0;
+    for j in body..root {
+        pause();
+        if end == 0 and peek(tree,j * 16) == 23u8 { end = j; }
+    }
+    let decl = end;
+    if decl >= root or decl < body + 9 or subtree(tree,decl) != body or declaration_word(s,tree,decl) != 'c' or
+        peek(tree,(decl - 1) * 16) != 24u8 or peek(tree,(decl - 2) * 16) != 12u8 or
+        peek(tree,(decl - 3) * 16) != 21u8 or not equal(spelling(s,tree,decl - 4),"shift") or
+        not same_key(s,tree,head,decl - 5) or peek(tree,(decl - 6) * 16) != 43u8 or
+        subtree(tree,decl - 2) != decl - 5 or subtree(tree,decl - 6) != body { return 0; }
+    // No earlier escape or mutation, no repeated shift and no shadowing.
+    // Once drained, the only observable part of the list is its length.
+    let mut named = false;
+    for j in 0..n {
+        pause();
+        let k = peek(tree,j * 16);
+        if k == 8u8 and same_key(s,tree,j,head) {
+            if named or j >= head { return 0; }
+            named = true;
+        }
+        if k == 2u8 and same_key(s,tree,j,head) and j != head and j != head + 3 and j != decl - 5 {
+            if j < root or peek(tree,(j + 2) * 16) != 21u8 or not equal(spelling(s,tree,j + 1),"length") { return 0; }
+        }
+        if j >= head + 3 and j < body - 1 or j > decl and j < root - 1 {
+            if k != 2u8 and k != 3u8 and k != 9u8 and k != 11u8 and k != 13u8 and k != 21u8 and
+                k != 26u8 and not (j > decl and (k == 27u8 or k == 32u8)) { return 0; }
+        }
+    }
+    decl
+}
+
+// Bind shorthand names to already evaluated numeric fields. The record
+// belongs exclusively to this queue and has not been mutated.
+fn drain_fields(s: []u8, tree: []u8, decl: u64, item: u64, types: []u8, mut bindings: []u64) -> bool / {HostIO}
+where types.len == 4096, bindings.len == 4096 {
+    if decl < 9 or decl >= 4096 or item >= decl or peek(tree,item * 16) != 16u8 { return false; }
+    let first = subtree(tree,decl);
+    let end = decl - 6;
+    if first >= end or (end - first) % 3 != 0 { return false; }
+    for j in first..end {
+        pause();
+        if (j - first) % 3 == 0 {
+            if j >= 4096 or peek(tree,j * 16) != 8u8 or peek(tree,(j + 2) * 16) != 44u8 or
+                not same_key(s,tree,j,j + 1) { return false; }
+            let value = record_field(s,tree,item,j);
+            if value < item and value < 4096 and types[value] == 1u8 { bindings[j] = value; }
+            else { return false; }
+        }
+    }
+    true
+}
+
+fn remaining_count(mut buf: []u8, at: u64, count: u64, file: u64, row: u64, col: u64) -> u64 {
+    let mut p = byte(mut buf,at,0);
+    p = byte(mut buf,p,3);
+    p = word(mut buf,p,f64(count).bits());
+    p = byte(mut buf,p,1);
+    io_span(mut buf,p,file,row,col)
+}

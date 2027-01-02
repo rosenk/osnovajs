@@ -314,8 +314,18 @@ Membership tests compare against each insertion. Size compares each pair.
 
 Straight-line lists support single-element `push`, `pop`, `shift`, literal
 indices and iteration over records. Membership must be known during
-translation. Element values can depend on input. Empty removals and
-conditional changes to membership are rejected.
+translation. Element values can depend on input. An unguarded removal
+from an empty list is rejected.
+
+A [guarded queue](tests/conformance/20-collections/queue-drained-by-time.mjs)
+can consume a prefix of a private list of record literals at runtime.
+The loop tests `queue.length && queue[0].at <= cutoff` and starts its body
+with a single `const { at, key } = queue.shift()`. The compiler emits one
+nested condition per record. The first failed test returns the remaining
+length. An empty suffix returns zero without reading a record.
+Only numeric shorthand fields and straight-line updates are supported
+here. After the loop, only `.length` can observe the queue.
+Run `python3 tests/drain.py` for empty, unordered and exhausted queues.
 
 For a nonempty list of up to 64 records, pure expression arrows can
 filter by a boolean, project a text field from the result for immediate
