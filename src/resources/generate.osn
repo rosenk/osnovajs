@@ -158,12 +158,38 @@ fn bare_expression(s: []u8, tree: []u8, g: []u64, i: u64) -> bool {
 
 fn chain_part(k: u8) -> bool { k == 65u8 or k == 21u8 or k == 13u8 or k == 12u8 }
 
+// The parser has 1024 nesting slots. Bound native recursion separately
+// from the number of nodes, and check both targets in compiler_stack.py.
+const GEN_DEPTH:u64 = 1024;
+
+// Children precede their parent. Before evaluation the value stack is
+// unused, so one word per node can hold its subtree height.
+fn measure_heights(tree: []u8, g: []u64, mut m: []u64) -> unit / {HostIO} {
+    let n = tree.len / 16;
+    for i in 0..n {
+        pause();
+        let height = at(m,STACK_AT +% i) +% 1;
+        put(mut m,STACK_AT +% i,height);
+        let parent = fact(g,i,PARENT);
+        if i < parent and parent < n and height > at(m,STACK_AT +% parent) {
+            put(mut m,STACK_AT +% parent,height);
+        }
+    }
+}
+
+fn gen_root(s: []u8, tree: []u8, mut g: []u64, mut m: []u64, mut pool: []u8, i: u64) -> unit / {HostIO} {
+    let height = at(m,STACK_AT +% i);
+    let depth = if height < GEN_DEPTH { height } else { GEN_DEPTH };
+    gen(s,tree,mut g,mut m,mut pool,i,depth);
+}
+
 // Emit the code of a syntax node. An expression leaves one value.
 fn gen(s: []u8, tree: []u8, mut g: []u64, mut m: []u64, mut pool: []u8, i: u64, left: u64) -> unit / {HostIO}
-where left <= 64 decreases left {
+where left <= GEN_DEPTH decreases left {
     pause();
-    if left == 0 or i >= 4096 { unknown(mut m); return; }
     if at(m,BAD) != 0 or at(m,STATE) != 0 { return; }
+    if i >= 4096 { unknown(mut m); return; }
+    if left == 0 { halt(mut m,2,GEN_STACK,i); return; }
     let k = kind(tree,i);
     let a = first_child(g,i);
     let b = if a < 4096 { next_child(g,a) } else { 4096 };
@@ -639,7 +665,7 @@ fn gen_function(s: []u8, tree: []u8, mut g: []u64, mut m: []u64, mut pool: []u8,
             let value = next_child(g,d);
             if value < 4096 {
                 let skip = instruction(mut m,DEFAULT,0,fact(g,d,SLOT),d);
-                gen(s,tree,mut g,mut m,mut pool,value,64);
+                gen_root(s,tree,mut g,mut m,mut pool,value);
                 pause();
                 instruction(mut m,STORE,fact(g,d,SLOT),0,d);
                 land_one(mut m,skip);
@@ -653,21 +679,22 @@ fn gen_function(s: []u8, tree: []u8, mut g: []u64, mut m: []u64, mut pool: []u8,
     if c < 4096 { unknown(mut m); return; }
     pause();
     if peek(s,node_start(tree,body)) == '{' {
-        gen(s,tree,mut g,mut m,mut pool,body,64);
+        gen_root(s,tree,mut g,mut m,mut pool,body);
         pause();
         push_constant(mut m,UNDEFINED,0,body);
     } else {
-        gen(s,tree,mut g,mut m,mut pool,first_child(g,first_child(g,body)),64);
+        gen_root(s,tree,mut g,mut m,mut pool,first_child(g,first_child(g,body)));
         pause();
     }
     instruction(mut m,RETURN,0,0,body);
 }
 
 fn gen_program(s: []u8, tree: []u8, mut g: []u64, mut m: []u64, mut pool: []u8) -> unit / {HostIO} {
+    measure_heights(tree,g,mut m);
     instruction(mut m,END,0,0,0);
     instruction(mut m,EACH,0,0,0);
     instruction(mut m,EACH_RESULT,0,0,0);
-    gen(s,tree,mut g,mut m,mut pool,tree.len / 16 -% 1,64);
+    gen_root(s,tree,mut g,mut m,mut pool,tree.len / 16 -% 1);
     pause();
     instruction(mut m,END,0,0,0);
     for f in 1..256 {

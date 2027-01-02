@@ -27,6 +27,9 @@ def late(body):
 
 
 ACCEPTED = {}
+for n in 30, 31, 32, 33, 100, 510:
+    ACCEPTED[f"nested-if-{n}"] = late("if (x < 1) {\n" * n + "x++;\n" + "}\n" * n)
+
 for n in 1, 511, 512, 513, 514, 1000, 2047:
     ACCEPTED[f"numbers-{n}"] = "0;" * n
 for n in 509, 510, 511, 900:  # four more statements are around them
@@ -136,6 +139,18 @@ def refused(base):
         assert errors[0] == errors[1], (name, errors)
 
 
+def depth_capacity(base):
+    # The program takes one frame and each if with its block takes two.
+    # The condition of the 512th if is the first node beyond 1024 frames.
+    main, packet = base / "depth.mjs", base / "depth.osnc"
+    main.write_text(late("if (x < 1) {\n" * 520 + "x++;\n" + "}\n" * 520))
+    done = run(TOOL, main, packet)
+    error = done.stderr.decode()
+    assert done.returncode == 1 and not packet.exists(), done
+    assert error.startswith("error[capacity]: compiler stack exhausted"), error
+    assert f" --> {main}:514:5\n" in error, error
+
+
 def capacity(base):
     """A full table of instructions is a capacity, and not a missing feature."""
     # Each `continue` drops the values of 27 open switches and then jumps, so
@@ -167,5 +182,6 @@ if __name__ == "__main__":
         print("Five sparse arrays refused")
         refused(base)
         print("Diagnostics after the former limit passed")
+        depth_capacity(base)
         capacity(base)
         print("A full table of instructions passed")

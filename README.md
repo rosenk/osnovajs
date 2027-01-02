@@ -920,6 +920,10 @@ The [compiler trust report](docs/trust.json) gives a Linux x86-64 stack
 bound of 3094016 bytes, zero Grow and Busy, and finite per-region bounds.
 The Windows x86-64 bound is 3094016 bytes. The closed program evaluator
 and export translator each allow up to 2048 nested traversal steps.
+The code generator for programs with system effects measures each subtree
+before emitting instructions. It allows up to 1024 nested generation steps
+and reports `[capacity]` at the first node beyond that limit. A block and
+its enclosing `if` each take one step. Siblings reuse the same stack space.
 The following check keeps both compiler bounds below the 4 MiB reserved
 in the Windows executable.
 

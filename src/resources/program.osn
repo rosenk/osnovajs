@@ -9,6 +9,7 @@ use std/host { HostIO, pause }
 // the entry function answers each effect with calls of the system.
 
 fn reason_text(reason: u64) -> []u8 {
+    if reason == GEN_STACK { return "[capacity]: compiler stack exhausted while generating code for this nested expression or statement"; }
     if reason == CAPACITY { return "[capacity]: the program needs too much memory during the translation"; }
     if reason == COMMA_EXPRESSION { return "[unsupported]: comma expression in return, throw or case"; }
     if reason == ABSENT { return "[unsupported]: this value can be undefined"; }
