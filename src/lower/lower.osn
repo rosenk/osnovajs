@@ -99,10 +99,23 @@ where failure.len == 1, tree.len <= 65536, s.len <= 2097152, file.len <= 65536 {
     let mut ids = [44]0;
     for j in 0..44 { ids[j] = little_u64(lib,j * 8); }
     let mut body = [262144]0u8;
-    let mut functions = [262144]0u8;
+    let mut none = [0]0u8;
     let mut table = [4]0;
-    let size = lower(mut body,s,tree,ids,mut functions,mut table);
+    let size = lower(mut body,s,tree,ids,mut none,mut table);
     if size == 0 or size >= body.len { failure[0] = table[3]; return 0; }
+    // The first pass has measured the standalone functions. If there are
+    // any, the second one writes them into an array of exactly this size.
+    let room = table[0];
+    if room > FUNCTION_RATE * n { return broken_package(file,"[internal]: the functions are longer than their syntax permits"); }
+    let mut functions = [room]0u8;
+    if room > 0 {
+        let mut again = [4]0;
+        pause();
+        if lower(mut body,s,tree,ids,mut functions,mut again) != size or
+            again[0] != room or again[1] != table[1] or again[2] != table[2] {
+            return broken_package(file,"[internal]: function emission disagrees with measurement");
+        }
+    }
     link_package(output,mut image,ids,table,body[0..size],functions,file,s)
 }
 
@@ -353,7 +366,7 @@ where actual.len == 4096 {
 // concatenation. Kind 7 holds a record root and 132 a kept text. Kinds 10..16 are unshadowed builtins, 20 is a log.
 // Each emitted let remains open until the unit result closes the body.
 fn lower(mut buf: []u8, s: []u8, tree: []u8, ids: []u64, mut functions: []u8, mut table: []u64) -> u64 / {HostIO}
-where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.len == 262144 {
+where table.len == 4, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.len == 262144 {
     let n = tree.len / 16;
     if n < 6 or n > 4096 { return 0; }
     let base = ids[9];
@@ -930,7 +943,7 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                         let at = table[0];
                         let count = table[1];
                         let used = direct_decl(mut functions,at,s,tree,decl,types,loads,field_count,base,result,buf[start..end],ids[10],row,col);
-                        if used >= functions.len { return 0; }
+                        if used == 0 { return 0; }
                         compiled[decl] = ids[17] +% count;
                         results[decl] = result;
                         table[0] = used;

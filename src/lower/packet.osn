@@ -5,6 +5,17 @@ use std/fs { write_all }
 use std/host { DiskError, HostIO, HostWait, pause }
 use std/text { copy }
 
+// A standalone function takes at most 123 bytes for each of its syntax
+// nodes. A body has no loop, no nested function and no call of another
+// function, and it is compiled once. So each node is lowered once. The
+// most expensive one is a number in the arguments of Math.max or Math.min:
+// 40 bytes for its value and 83 bytes for the step that compares it.
+// The rest of a function takes at most 203 bytes, because `spelling`
+// returns at most 64 bytes of a name. At least five nodes emit nothing:
+// the name, the list of parameters, `return`, the block and the function.
+const FUNCTION_RATE:u64 = 123;
+const FUNCTION_BYTES:u64 = 503808; // 123 for each of 4096 nodes
+
 // A package is a sequence of measured parts. The writers in this file
 // return the position after their part even when the part does not fit.
 // So an empty array gives the exact size, and an array that is one byte
@@ -25,10 +36,14 @@ fn put_part(mut out: []u8, at: u64, part: []u8) -> u64 / {HostIO} {
     at +% part.len
 }
 
+fn put_number(mut out: []u8, at: u64, n: u64) -> u64 / {HostIO} {
+    let mut bytes = [8]0u8;
+    put_little_u64(mut bytes,0,n);
+    put_part(mut out,at,bytes)
+}
+
 fn put_label(mut out: []u8, at: u64, text: []u8) -> u64 / {HostIO} {
-    let mut size = [8]0u8;
-    put_little_u64(mut size,0,text.len);
-    let p = put_part(mut out,at,size);
+    let p = put_number(mut out,at,text.len);
     put_part(mut out,p,text)
 }
 
@@ -60,7 +75,7 @@ where split <= boundary, boundary <= end, end <= lib.len {
 fn save_package(output: []u8, lib: []u8, split: u64, boundary: u64, end: u64, body: []u8, functions: []u8,
     file: []u8, s: []u8) -> u64 / {HostIO, HostWait, Fail[DiskError | CompileError]}
 where split <= boundary, boundary <= end, end <= lib.len, lib.len <= RUNTIME_BYTES,
-    body.len <= 262144, functions.len <= 262144, s.len <= 2097152 {
+    body.len <= 262144, functions.len <= FUNCTION_BYTES, s.len <= 2097152 {
     let mut none = [0]0u8;
     let names = source_names(mut none,0,file,s);
     // A marker line has four bytes besides its path, so its label of
@@ -80,7 +95,7 @@ where split <= boundary, boundary <= end, end <= lib.len, lib.len <= RUNTIME_BYT
 // compiler build or of the disk, and another lowering must not hide it.
 fn link_package(output: []u8, mut image: []u8, ids: []u64, table: []u64, body: []u8, functions: []u8,
     file: []u8, s: []u8) -> u64 / {HostIO, HostWait, Fail[DiskError | CompileError]}
-where image.len == RUNTIME_BYTES, ids.len == 44, table.len == 4, body.len <= 262144, functions.len == 262144,
+where image.len == RUNTIME_BYTES, ids.len == 44, table.len == 4, body.len <= 262144, functions.len <= FUNCTION_BYTES,
     s.len <= 2097152 {
     let mismatch = "[internal]: the runtime library does not match its table";
     let count = ids[13];
@@ -96,10 +111,7 @@ where image.len == RUNTIME_BYTES, ids.len == 44, table.len == 4, body.len <= 262
     let split = ids[11];
     let boundary = split +% ids[19];
     let end = split +% ids[12];
-    let length = table[0];
-    if split > boundary or boundary > end or end > image.len - start or length >= functions.len {
-        return broken_package(file,mismatch);
-    }
+    if split > boundary or boundary > end or end > image.len - start { return broken_package(file,mismatch); }
     // The count of functions and the count of source files are in the library.
     if not put_count(mut image[start..start + split],ids[18],ids[17] +% table[1]) { return broken_package(file,mismatch); }
     if linked(s) {
@@ -109,7 +121,7 @@ where image.len == RUNTIME_BYTES, ids.len == 44, table.len == 4, body.len <= 262
         }
     }
     pause();
-    save_package(output,image[start..image.len],split,boundary,end,body,functions[0..length],file,s)
+    save_package(output,image[start..image.len],split,boundary,end,body,functions,file,s)
 }
 
 fn put_busy(mut lib: []u8, at: u64) -> bool {

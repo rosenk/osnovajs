@@ -33,8 +33,14 @@ appears in it.
 After successful runtime lowering, [the package writer](../src/lower/packet.osn)
 allocates exactly the combined length of the library payload, entry body,
 additional functions and source labels. It checks the final offset before
-writing the file. The temporary body and function buffers still have
-262144 bytes each. Other compilation paths have separate limits.
+writing the file. The first pass measures standalone functions. When
+there are any, a second pass writes them into a buffer of exactly that
+size. The compiler checks that the two passes agree on body size, function
+bytes, function count and runtime flags. Programs without standalone
+functions need only one pass. The temporary entry body still has a
+262144-byte buffer. Other compilation paths have separate limits.
+Run `python3 tests/function_size.py` to check exact fits, short buffers
+and the size bound for standalone functions.
 Run `python3 tests/package_size.py` to check the writer and execute real
 programs on both sides of the former 917504-byte package limit.
 

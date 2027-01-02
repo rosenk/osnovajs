@@ -1,6 +1,5 @@
 use lexer { equal }
-use numbers { long_raw, peek }
-use osnc { fill_bytes, name, word }
+use numbers { peek }
 use syntax { node_start, same_key, spelling, subtree }
 use std/host { HostIO, pause }
 
@@ -41,42 +40,56 @@ where types.len == 4096, actual.len == 4096 {
     false
 }
 
+// The next writers reuse the encoders of `lower`. Each array has one spare
+// byte, because those encoders return the length of a full array as an error.
+// The same IDs and positions are in the body, where one above 32 bits stops
+// the lowering. So they fit here.
+fn put_id(mut out: []u8, at: u64, id: u64) -> u64 / {HostIO} {
+    let mut bytes = [5]0u8;
+    let _ = io_id(mut bytes,0,id);
+    put_part(mut out,at,bytes[0..4])
+}
+
+fn put_type(mut out: []u8, at: u64, kind: u8) -> u64 / {HostIO} {
+    let mut bytes = [3]0u8;
+    let n = export_type(mut bytes,0,kind);
+    if n <= bytes.len { put_part(mut out,at,bytes[0..n]) } else { at }
+}
+
+fn put_site(mut out: []u8, at: u64, file: u64, row: u64, col: u64) -> u64 / {HostIO} {
+    let mut bytes = [13]0u8;
+    let _ = io_span(mut bytes,0,file,row,col);
+    put_part(mut out,at,bytes[0..12])
+}
+
+// Write one standalone function and return the position after it, even when
+// it does not fit. So the same calls measure the functions of a program and
+// then write them. Zero means that `decl` has no list of parameters.
 fn direct_decl(mut out: []u8, at: u64, s: []u8, tree: []u8, decl: u64, types: []u8, loads: []u64, fields: u64,
     base: u64, result: u8, body: []u8, file: u64, row: u64, col: u64) -> u64 / {HostIO}
 where types.len == 4096, loads.len == 4096, body.len <= 262144 {
     let params = subtree(tree,decl -% 1) -% 1;
-    let first = if fields > 0 { subtree(tree,decl) } else { subtree(tree,params) };
-    let mut p = word(mut out,at,0);
-    p = name(mut out,p,spelling(s,tree,first -% 1));
-    pause();
-    p = word(mut out,p,0);
-    if fields > 0 and first < decl and decl < 4096 {
-        p = word(mut out,p,fields);
-        for j in first..decl {
-            pause();
-            if loads[j] > 0 {
-                p = io_id(mut out,p,base +% j);
-                p = export_type(mut out,p,1u8);
-            }
+    let method = fields > 0;
+    let first = if method { subtree(tree,decl) } else { subtree(tree,params) };
+    let end = if method { decl } else { params };
+    let count = if method { fields } else { (params -% first) / 2 };
+    if first > end or end >= 4096 { return 0; }
+    let mut p = put_number(mut out,at,0);
+    p = put_label(mut out,p,spelling(s,tree,first -% 1));
+    p = put_number(mut out,p,0);
+    p = put_number(mut out,p,count);
+    for j in first..end {
+        // A method gets the value of each field that it reads.
+        let taken = if method { loads[j] > 0 } else { peek(tree,j * 16) == 8u8 };
+        if taken {
+            p = put_id(mut out,p,base +% j);
+            p = put_type(mut out,p,if method { 1u8 } else { types[j] });
         }
-    } else if first <= params and params < 4096 {
-        let count = (params - first) / 2;
-        p = word(mut out,p,count);
-        for j in first..params {
-            pause();
-            if peek(tree,j * 16) == 8u8 {
-                p = io_id(mut out,p,base +% j);
-                p = export_type(mut out,p,types[j]);
-            }
-        }
-    } else { return out.len; }
-    p = export_type(mut out,p,result);
-    p = fill_bytes(mut out,p,64,0);
-    p = fill_bytes(mut out,p,11,0);
-    pause();
-    p = long_raw(mut out,p,body);
-    pause();
-    io_span(mut out,p,file,row,col)
+    }
+    p = put_type(mut out,p,result);
+    p = put_part(mut out,p,[75]0u8);
+    p = put_part(mut out,p,body);
+    put_site(mut out,p,file,row,col)
 }
 
 // Calls with another argument signature can still follow the general

@@ -201,7 +201,11 @@
           "text_search: region here payload: at most 8 bytes (0.0078125 KiB)",
           "text_output: region here payload: at most 8 bytes (0.0078125 KiB)",
           "direct_body: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "put_id: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "put_type: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "put_site: region here payload: at most 16 bytes (0.015625 KiB)",
           "direct_decl: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "direct_decl: region here payload: at most 80 bytes (0.078125 KiB)",
           "direct_call: region here payload: at most 8 bytes (0.0078125 KiB)",
           "clamp_limit: region here payload: at most 8 bytes (0.0078125 KiB)",
           "separate_local: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -265,7 +269,7 @@
           "method_fields: region here payload: at most 8 bytes (0.0078125 KiB)",
           "method_call: region here payload: at most 16 bytes (0.015625 KiB)",
           "optional_cells: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "put_label: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "put_number: region here payload: at most 8 bytes (0.0078125 KiB)",
           "assemble: region here payload: at most 8 bytes (0.0078125 KiB)",
           "first_index: region here payload: at most 8 bytes (0.0078125 KiB)",
           "found_output: region here payload: at most 16 bytes (0.015625 KiB)",
@@ -532,7 +536,8 @@
           "compile: region here payload: at most 6144 bytes (6 KiB)",
           "check_statements: region here payload: at most 0 bytes (0 KiB)",
           "resource_library: region here payload: at most 579976 bytes (566.3828125 KiB)",
-          "lower_package: region here payload: at most 1256176 bytes (1226.734375 KiB)",
+          "lower_package: region here payload: at most 1497840 bytes (1462.734375 KiB)",
+          "lower_package: region here payload: at most 32 bytes (0.03125 KiB)",
           "closed_program: region here payload: at most 5870360 bytes (5732.7734375 KiB)",
           "closed_program: region here payload: at most 2048 bytes (2 KiB)",
           "exported_program: region here payload: at most 5833224 bytes (5696.5078125 KiB)",
@@ -558,7 +563,7 @@
           "fixed_predicate: region here payload: at most 2064 bytes (2.015625 KiB)",
           "fixed_predicate: region here payload: at most 2048 bytes (2 KiB)",
           "resources::refuse: region here payload: at most 0 bytes (0 KiB)",
-          "save_package: region here payload: at most 5450352 bytes (5322.609375 KiB)",
+          "save_package: region here payload: at most 5692016 bytes (5558.609375 KiB)",
           "resources::report: region here payload: at most 0 bytes (0 KiB)",
           "check_default: region here payload: at most 16 bytes (0.015625 KiB)",
           "measure_modules: region here payload: at most 110640 bytes (108.046875 KiB)",
@@ -595,7 +600,7 @@
       {
         "title": "program",
         "lines": [
-          "version fa91a59b6d24168edcaaa3493cd3b7f4",
+          "version c5be1b83718b7314c6af402c6c77d8b8",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -610,7 +615,7 @@
         ]
       }
     ],
-    "version": "fa91a59b6d24168edcaaa3493cd3b7f4",
+    "version": "c5be1b83718b7314c6af402c6c77d8b8",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 3094016,
@@ -1512,9 +1517,29 @@
         "bytes": 8
       },
       {
+        "function": "put_id",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "put_type",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "put_site",
+        "region": "here",
+        "bytes": 16
+      },
+      {
         "function": "direct_decl",
         "region": "here",
         "bytes": 8
+      },
+      {
+        "function": "direct_decl",
+        "region": "here",
+        "bytes": 80
       },
       {
         "function": "direct_call",
@@ -1832,7 +1857,7 @@
         "bytes": 8
       },
       {
-        "function": "put_label",
+        "function": "put_number",
         "region": "here",
         "bytes": 8
       },
@@ -3169,7 +3194,12 @@
       {
         "function": "lower_package",
         "region": "here",
-        "bytes": 1256176
+        "bytes": 1497840
+      },
+      {
+        "function": "lower_package",
+        "region": "here",
+        "bytes": 32
       },
       {
         "function": "closed_program",
@@ -3299,7 +3329,7 @@
       {
         "function": "save_package",
         "region": "here",
-        "bytes": 5450352
+        "bytes": 5692016
       },
       {
         "function": "resources::report",
