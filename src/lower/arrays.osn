@@ -1,7 +1,20 @@
-use core { Array, Code, Core, F32, F64, Fragment, Region, Site, U64, U8, core as fragment, fold, literal, repeat, select, variable, when }
+use std/text { copy }
+use body { byte, integer_atom, word }
+use core { Array, Code, Core, F32, F64, Fragment, Region, Site, U64, U8, Outcome, core as encode_fragment, fold, literal, repeat, select, variable, when }
 use diagnostics { row_file, row_line }
-use numbers { byte }
-use osnc { integer_atom, word }
+
+// These fixed array operations have at most six temporaries. Encode
+// locally so the Core builder can backpatch even on the measuring pass.
+fn fragment[t](mut buf: []u8, at: u64, site: Site, move body: fn() -> Code[t] / {Core}) -> Fragment {
+    let mut bytes = [1024]0u8;
+    let part = encode_fragment(mut bytes,0,site,move body);
+    let n = part.at;
+    let ok = match part.outcome { Outcome::Complete => true, _ => false };
+    if ok and n <= bytes.len and at <= buf.len and n <= buf.len - at {
+        copy(mut buf[at..at + n],bytes[0..n]);
+    }
+    Fragment { at: if ok { at +% n } else { BAD_OFFSET }, open: part.open, outcome: part.outcome }
+}
 
 // Steps of one syntax node. Its serial ID names the last step. The three
 // temporaries use the free IDs at a distance of 4096 from `temps`.

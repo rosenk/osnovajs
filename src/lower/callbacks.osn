@@ -1,4 +1,5 @@
-use numbers { byte, peek }
+use body { byte }
+use numbers { peek }
 use syntax { subtree, same_key, spelling, node_start }
 use fold { binding_name, closed_callee }
 use std/host { HostIO, pause }

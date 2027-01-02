@@ -221,7 +221,7 @@ def numeric_sorts(folder):
 
 
 def body_capacity(folder):
-    """Distinguish overflow while emitting an operation or its closing spans."""
+    """Cross the former body limit during both emission and closing."""
     src = folder / "capacity.js"
     out = folder / "capacity.osnc"
     prefix = "const n = Number(process.argv[2]);\n"
@@ -232,14 +232,61 @@ def body_capacity(folder):
         assert result.returncode == 1 and not out.exists(), result
         assert result.stderr.startswith(reason) and b" --> " in result.stderr, result.stderr[:250]
 
-    body = b"error[capacity]: bodyBytes capacity exceeded (262144)"
     for size in (29000, 30000):
-        refuse(sorts([32, 20], "x" * size)[0], body)
+        source, want = sorts([32, 20], "x" * size)
+        src.write_text(source)
+        package(folder, src.name)
+        execute(folder, want)
     direct = 'function f(x){return (x+1)*2/2;}\nlet y=Number(process.argv[2]);\n'
-    refuse(direct + 'console.log("' + 'x' * 261700 + '");\ny=f(y);\nconsole.log(y);\n', body)
+    for size in (261700, 300000):
+        src.write_text(direct + 'console.log("' + 'x' * size + '");\ny=f(y);\nconsole.log(y);\n')
+        package(folder, src.name)
+        execute(folder, "x" * size + "\n6\n")
     refuse(sorts([32, 20, 20])[0], b"error[capacity]: valueIds capacity exceeded (4096)")
     refuse(prefix + 'console.log(Math.max(n,"3"));\n', b"error[unsupported]")
-    print("body overflow during emission and closing, unsupported argument distinguished")
+    print("large bodies run across the old limit, value ID and argument refusals preserved")
+
+
+def measured_body_limit(folder):
+    """Expand one literal at nine call sites and vary the final byte."""
+    src = folder / "expanded.js"
+    out = folder / "expanded.osnc"
+    limit = 15 * 1024 * 1024
+
+    def compile_body(chunk, tail):
+        src.write_text('const n = Number(process.argv[2]);\n'
+                       'function show(x){console.log("' + "a" * chunk + '");console.log(x);}\n'
+                       + "show(n);\n" * 9 + 'console.log("' + "x" * tail + '");\n')
+        out.unlink(missing_ok=True)
+        return subprocess.run([ROOT / "target/osnovajs", src, out], capture_output=True, text=True)
+
+    def rejected(done, line):
+        prefix = f"error[capacity]: bodyBytes capacity exceeded ({limit}): this program needs "
+        assert done.returncode == 1 and not out.exists() and done.stderr.startswith(prefix), done
+        assert f" --> {src}:{line}:1\n" in done.stderr and "  | ^" in done.stderr, done.stderr
+        return int(done.stderr[len(prefix):].split()[0])
+
+    # This body exceeds 9 MiB. The input itself is just over 1 MiB.
+    done = compile_body(1024 * 1024, 1)
+    assert done.returncode == 0 and out.stat().st_size > 9 * 1024 * 1024, done.stderr
+    exe = folder / "expanded"
+    subprocess.run([OSNOVA, "build", "--forbid-busy", "-o", exe, out], check=True)
+    got = subprocess.check_output([exe, "5"], timeout=30)
+    assert got == (b"a" * (1024 * 1024) + b"\n5\n") * 9 + b"x\n", len(got)
+    print("expanded body above 9 MiB built and produced the exact output")
+
+    chunk = 1800000
+    overhead = rejected(compile_body(chunk, 1), 11) - 9 * chunk - 1
+    assert 0 < overhead < 4096
+    chunk, tail = divmod(limit - overhead - 9, 9)
+    sizes = []
+    for extra in (8, 9):
+        done = compile_body(chunk, tail + extra)
+        assert done.returncode == 0, done.stderr
+        sizes.append(out.stat().st_size)
+    assert sizes[1] == sizes[0] + 1
+    assert rejected(compile_body(chunk, tail + 10), 12) == limit + 1
+    print("body: exact 15 MiB accepted, one byte over reports the measured need")
 
 
 if __name__ == "__main__":
@@ -249,4 +296,5 @@ if __name__ == "__main__":
         compiled(Path(name))
         around_old_capacity(Path(name))
         body_capacity(Path(name))
+        measured_body_limit(Path(name))
         numeric_sorts(Path(name))

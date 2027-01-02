@@ -31,14 +31,21 @@ The result is a standalone OSNC v1 program. The private header never
 appears in it.
 
 After successful runtime lowering, [the package writer](../src/lower/packet.osn)
-allocates exactly the combined length of the library payload, entry body,
-additional functions and source labels. It checks the final offset before
-writing the file. The first pass measures standalone functions. When
-there are any, a second pass writes them into a buffer of exactly that
-size. The compiler checks that the two passes agree on body size, function
-bytes, function count and runtime flags. Programs without standalone
-functions need only one pass. The temporary entry body still has a
-262144-byte buffer. Other compilation paths have separate limits.
+checks the full layout and prepares the source labels before opening the
+output file. It writes the sections in order, without allocating a second
+copy of the package. The first pass over the syntax tree measures both the
+entry body and the standalone functions. A function temporarily occupies
+the tail of the body before its bytes move to the function section. The
+compiler records the highest offset before each rewind and allocates that
+peak on the second pass. Only the final body length goes into the file.
+The two passes must agree on peak space, final lengths, function count
+and runtime flags. Neither pass runs JavaScript.
+
+The working body can use up to 15 MiB. Initializing this array takes at
+most 983040 steps at 16 bytes per step. The compiler pauses before and
+after allocation. Functions, labels and the runtime have separate storage.
+Other compilation paths have separate limits. Run `osnova test src` to
+check the peak with an exact buffer and a buffer one byte too short.
 Run `python3 tests/function_size.py` to check exact fits, short buffers
 and the size bound for standalone functions.
 Run `python3 tests/package_size.py` to check the writer and execute real

@@ -1,0 +1,50 @@
+use lexer { lex, token_bytes }
+use syntax { nodes, node_bytes }
+use std/fail { Result, catch }
+use std/host { HostIO, pause }
+use std/test { Test }
+
+fn check_body_room(s: []u8, temporary: bool) -> unit / {Test, HostIO}
+where s.len <= 2097152 {
+    match catch {
+        let mut tokens = [token_bytes("test.js",s)]0u8;
+        let _ = lex("test.js",s,mut tokens);
+        let mut tree = [node_bytes("test.js",s,tokens)]0u8;
+        let _ = nodes("test.js",s,tokens,mut tree);
+        let mut ids = [44]1;
+        ids[9] = 100;
+        let mut measure = [5]0;
+        let mut empty = [0]0u8;
+        let mut none = [0]0u8;
+        if tree.len <= 65536 {
+            pause();
+            let size = lower(mut empty,s,tree,ids,mut none,mut measure);
+            let peak = measure[4];
+            let room = measure[0];
+            Test::check(size > 0 and size <= peak and peak < 65536 and room < 65536);
+            Test::check((peak > size) == temporary);
+            if peak > 1 and peak < 65536 and room < 65536 {
+                let mut functions = [room]0u8;
+                let mut body = [peak]0u8;
+                let mut actual = [5]0;
+                pause();
+                Test::equal(lower(mut body,s,tree,ids,mut functions,mut actual),size);
+                Test::equal(actual[0],room);
+                Test::equal(actual[4],peak);
+                let mut short = [5]0;
+                pause();
+                Test::equal(lower(mut body[0..peak - 1],s,tree,ids,mut functions,mut short),0);
+                Test::equal(short[4],peak);
+            }
+        } else { Test::check(false); }
+        ()
+    } {
+        Result::Ok(_) => (),
+        Result::Err(_) => Test::check(false),
+    }
+}
+
+fn exact_body_and_temporary_peak() -> unit / {Test, HostIO} {
+    check_body_room("console.log(Number(process.argv[2])+1);",false);
+    check_body_room("function f(x){return Math.max(x,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20);}console.log(f(Number(process.argv[2])));",true);
+}

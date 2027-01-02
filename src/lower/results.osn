@@ -1,5 +1,5 @@
-use numbers { byte, peek }
-use osnc { integer_atom }
+use body { byte, integer_atom }
+use numbers { peek }
 use syntax { record_field, same_key, subtree }
 use std/host { HostIO, pause }
 
@@ -184,7 +184,7 @@ where ids.len == 44, types.len == 4096, values.len == 4096 {
         }
         return io_span(mut buf,p,ids[10],row,col);
     }
-    buf.len +% 1
+    BAD_OFFSET
 }
 
 // Number of a choice converts the selected value only.
@@ -207,7 +207,7 @@ where ids.len == 44, types.len == 4096, values.len == 4096 {
         }
         return p;
     }
-    buf.len +% 1
+    BAD_OFFSET
 }
 
 // Both present arguments compare as strings. With a numeric default,

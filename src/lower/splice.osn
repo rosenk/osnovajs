@@ -1,7 +1,7 @@
-use numbers { byte, peek, read_number }
+use body { byte, word }
+use numbers { peek, read_number }
 use syntax { subtree, same_key, spelling }
 use lexer { equal }
-use osnc { word }
 use std/host { HostIO, pause }
 
 // The guard and the splice must read the same index and the same array.

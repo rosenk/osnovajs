@@ -1,7 +1,7 @@
-use osnc { integer_atom }
+use body { integer_atom, byte }
 use fold { scalar_op }
 use lexer { equal }
-use numbers { byte, peek, read_number }
+use numbers { peek, read_number }
 use syntax { node_end, node_start, spelling }
 use std/host { HostIO, pause }
 

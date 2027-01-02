@@ -1,7 +1,7 @@
+use body { byte, word }
 use fold { scalar_op }
 use lexer { equal }
-use numbers { byte, peek, read_number }
-use osnc { word }
+use numbers { peek, read_number }
 use syntax { subtree, same_key, spelling, node_start, node_end }
 use std/host { HostIO, pause }
 

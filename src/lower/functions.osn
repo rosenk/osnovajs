@@ -66,8 +66,8 @@ fn put_site(mut out: []u8, at: u64, file: u64, row: u64, col: u64) -> u64 / {Hos
 // it does not fit. So the same calls measure the functions of a program and
 // then write them. Zero means that `decl` has no list of parameters.
 fn direct_decl(mut out: []u8, at: u64, s: []u8, tree: []u8, decl: u64, types: []u8, loads: []u64, fields: u64,
-    base: u64, result: u8, body: []u8, file: u64, row: u64, col: u64) -> u64 / {HostIO}
-where types.len == 4096, loads.len == 4096, body.len <= 262144 {
+    base: u64, result: u8, body: []u8, length: u64, file: u64, row: u64, col: u64) -> u64 / {HostIO}
+where types.len == 4096, loads.len == 4096 {
     let params = subtree(tree,decl -% 1) -% 1;
     let method = fields > 0;
     let first = if method { subtree(tree,decl) } else { subtree(tree,params) };
@@ -88,7 +88,9 @@ where types.len == 4096, loads.len == 4096, body.len <= 262144 {
     }
     p = put_type(mut out,p,result);
     p = put_part(mut out,p,[75]0u8);
-    p = put_part(mut out,p,body);
+    if out.len == 0 { p = p +% length; }
+    else if body.len == length { p = put_part(mut out,p,body); }
+    else { return 0; }
     put_site(mut out,p,file,row,col)
 }
 
@@ -123,10 +125,10 @@ where values.len == 4096, actual.len == 4096 {
             if peek(tree,j * 16) == 8u8 {
                 let arg = actual[j];
                 if arg < 4096 { p = io_var(mut buf,p,0,values[arg]); }
-                else { return buf.len +% 1; }
+                else { return BAD_OFFSET; }
             }
         }
         return p;
     }
-    buf.len +% 1
+    BAD_OFFSET
 }

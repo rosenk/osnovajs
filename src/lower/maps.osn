@@ -1,7 +1,7 @@
+use body { byte, integer_atom, name }
 use fold { closed_callee, scalar_op }
 use lexer { equal }
-use numbers { byte, peek }
-use osnc { integer_atom, name }
+use numbers { peek }
 use syntax { node_start, node_end, spelling, subtree, same_key }
 use std/host { HostIO, pause }
 

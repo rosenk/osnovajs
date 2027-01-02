@@ -1,9 +1,10 @@
+use body { byte, integer_atom, long_name, name, word }
 use core { Array, F32, F64, literal, variable }
-use diagnostics { CompileError, place, place_column, place_row, row_file, row_line }
+use diagnostics { CompileError, reject_need, place, place_column, place_row, row_file, row_line }
 use lexer { equal }
 use fold { binding_name, closed_callee, plain_text, scalar_op, simple_class, trunc_number }
-use numbers { byte, peek, read_number }
-use osnc { integer_atom, location, long_name, name, word }
+use numbers { peek, read_number }
+use osnc { location }
 use syntax { node_end, node_places, node_start, record_field, same_key, spelling, subtree }
 use std/bytes { little_u64, put_little_u32 }
 use std/fail { Fail }
@@ -22,7 +23,7 @@ fn io_id(mut buf: []u8, p: u64, id: u64) -> u64 {
         put_little_u32(mut buf,p,id);
         return p + 4;
     }
-    buf.len
+    p +% 4
 }
 
 fn io_call(mut buf: []u8, at: u64, id: u64, count: u64) -> u64 {
@@ -33,9 +34,10 @@ fn io_call(mut buf: []u8, at: u64, id: u64, count: u64) -> u64 {
 }
 
 fn io_span(mut buf: []u8, at: u64, file: u64, row: u64, col: u64) -> u64 {
+    if at > buf.len or 12 > buf.len - at { return at +% 12; }
     let p = location(mut buf,at,row_line(row),col);
     let index = file +% row_file(row);
-    if p < buf.len and p >= 12 and index <= 4294967295 { put_little_u32(mut buf,p - 12,index); }
+    if p <= buf.len and p >= 12 and index <= 4294967295 { put_little_u32(mut buf,p - 12,index); }
     p
 }
 
@@ -98,23 +100,29 @@ where failure.len == 1, tree.len <= 65536, s.len <= 2097152, file.len <= 65536 {
     let lib = image[0..used];
     let mut ids = [44]0;
     for j in 0..44 { ids[j] = little_u64(lib,j * 8); }
-    let mut body = [262144]0u8;
+    let mut empty = [0]0u8;
     let mut none = [0]0u8;
-    let mut table = [4]0;
-    let size = lower(mut body,s,tree,ids,mut none,mut table);
-    if size == 0 or size >= body.len { failure[0] = table[3]; return 0; }
-    // The first pass has measured the standalone functions. If there are
-    // any, the second one writes them into an array of exactly this size.
+    let mut table = [5]0;
+    let size = lower(mut empty,s,tree,ids,mut none,mut table);
+    if size == 0 { failure[0] = table[3]; return 0; }
+    let peak = table[4];
     let room = table[0];
     if room > FUNCTION_RATE * n { return broken_package(file,"[internal]: the functions are longer than their syntax permits"); }
+    if peak > BODY_BYTES {
+        let at = node_start(tree,table[3]);
+        reject_need(file,s,if at <= s.len { at } else { 0 },"[capacity]: bodyBytes capacity exceeded (15728640)",peak,"bytes");
+        return 0;
+    }
+    if peak < size { return broken_package(file,"[internal]: inconsistent body measurement"); }
+    pause();
+    let mut body = [peak]0u8;
+    pause();
     let mut functions = [room]0u8;
-    if room > 0 {
-        let mut again = [4]0;
-        pause();
-        if lower(mut body,s,tree,ids,mut functions,mut again) != size or
-            again[0] != room or again[1] != table[1] or again[2] != table[2] {
-            return broken_package(file,"[internal]: function emission disagrees with measurement");
-        }
+    let mut again = [5]0;
+    pause();
+    if lower(mut body,s,tree,ids,mut functions,mut again) != size or
+        again[4] != peak or again[0] != room or again[1] != table[1] or again[2] != table[2] {
+        return broken_package(file,"[internal]: body emission disagrees with measurement");
     }
     link_package(output,mut image,ids,table,body[0..size],functions,file,s)
 }
@@ -182,7 +190,7 @@ where serial.len == 4096, ids.len == 44, types.len == 4096, values.len == 4096, 
         if c > method + 1 and c <= root {
             pause();
             let arg = c - 1;
-            if types[arg] != 1u8 { return buf.len +% 1; }
+            if types[arg] != 1u8 { return BAD_OFFSET; }
             cursor = subtree(tree,arg);
             if j == method + 1 { acc = values[arg]; }
             else {
@@ -198,7 +206,7 @@ where serial.len == 4096, ids.len == 44, types.len == 4096, values.len == 4096, 
             }
         }
     }
-    if cursor != method + 1 or count > 4096 { return buf.len +% 1; }
+    if cursor != method + 1 or count > 4096 { return BAD_OFFSET; }
     if root == method + 1 {
         p = byte(mut buf,p,0);
         p = byte(mut buf,p,3);
@@ -366,7 +374,7 @@ where actual.len == 4096 {
 // concatenation. Kind 7 holds a record root and 132 a kept text. Kinds 10..16 are unshadowed builtins, 20 is a log.
 // Each emitted let remains open until the unit result closes the body.
 fn lower(mut buf: []u8, s: []u8, tree: []u8, ids: []u64, mut functions: []u8, mut table: []u64) -> u64 / {HostIO}
-where table.len == 4, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.len == 262144 {
+where table.len == 5, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.len <= BODY_BYTES {
     let n = tree.len / 16;
     if n < 6 or n > 4096 { return 0; }
     let base = ids[9];
@@ -549,8 +557,6 @@ where table.len == 4, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
     }
     let mut heads = [4096]0;
     let mut depth = 0;
-    // Byte writers saturate at buf.len. Helpers rejecting an operand
-    // return one past that, checked before the next write can mask it.
     let mut p = 0;
     let region_id = base +% 16384;
     if controls {
@@ -558,12 +564,10 @@ where table.len == 4, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
         p = byte(mut buf,p,0);
     }
     let mut valid = true;
-    // Retain the first node that fills the body. If only the closing
-    // spans overflow, use the last operation that wrote bytes.
-    let mut last_write = 0;
     let mut runtime_used = false;
     let mut logs = 0;
     let mut pc = 0;
+    let mut body_site = 0;
     // A node may be visited repeatedly when a function is expanded.
     // Allocate IDs per visit, including temporaries for variadic calls.
     let mut ranges = [4096]0;
@@ -577,7 +581,10 @@ where table.len == 4, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
             pause();
             pc = i + 1;
             let k = peek(tree,i * 16);
-            let before = p;
+            // Name the expanding call rather than the shared literal.
+            if p <= BODY_BYTES and table[4] <= BODY_BYTES {
+                body_site = if frame > 0 { frame } else { i };
+            }
             // Preserve the first rejected operation through deferred and
             // immediate exits. Zero means no runtime diagnosis is available.
             if valid { table[3] = i + 1; }
@@ -702,6 +709,7 @@ where table.len == 4, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                         let site = step_site(array,tmp,ids[10],push_row,push_col);
                         let made = sized_array(mut buf,p,site,variable(region_id),variable(tmp),cap,literal(0.0));
                         p = made.at;
+                        if p == BAD_OFFSET { return 0; }
                         count = count +% made.open +% 1;
                     }
                     p = io_span(mut buf,p,ids[10],push_row,push_col);
@@ -852,7 +860,7 @@ where table.len == 4, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                 if owner == 0 { values[frame] = values[r]; }
                 else if owner < 4096 {
                     p = exit_store(mut buf,p,id,slot[owner],values[r],mut spans,mut state,ids[10],row,col);
-                    if p > buf.len { return 0; }
+                    if p == BAD_OFFSET { return 0; }
                     depth = state[1];
                     before = p;
                 }
@@ -864,7 +872,7 @@ where table.len == 4, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                     let prior = subtree(tree,r) -% 1;
                     if fresh >= 4096 { return 0; }
                     p = exit_join(mut buf,p,i,subtree(tree,prior) != f,base +% fresh,joined,mut spans,mut saved,mut slot,mut state,ids[10],row,col);
-                    if p > buf.len { return 0; }
+                    if p == BAD_OFFSET { return 0; }
                     fresh = fresh +% 1;
                     depth = state[1];
                     before = p;
@@ -873,7 +881,7 @@ where table.len == 4, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                 let done = methods[frame];
                 if i != done -% 2 or types[frame] != 1u8 and types[frame] != 3u8 { return 0; }
                 p = exit_close(mut buf,p,outer[frame],false,values[frame],mut spans,saved,outer,slot,mut state,ids[10],row,col);
-                if p > buf.len { return 0; }
+                if p == BAD_OFFSET { return 0; }
                 depth = state[1];
                 before = p;
                 exit_names(tree,i,mut bindings);
@@ -935,14 +943,17 @@ where table.len == 4, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                     p = lower_close(mut buf,p,spans,depth,outer_depth,ids[10]);
                     let start = body_start;
                     let end = p;
-                    if end >= buf.len {
-                        if valid { table[3] = 8192 +% i; }
-                        return 0;
-                    }
-                    if start < end and end < buf.len {
+                    // This function temporarily occupies the entry body's
+                    // tail. Record the peak before rewinding to start.
+                    if end > table[4] { table[4] = end; }
+                    if start < end and (buf.len == 0 or end <= buf.len) {
                         let at = table[0];
                         let count = table[1];
-                        let used = direct_decl(mut functions,at,s,tree,decl,types,loads,field_count,base,result,buf[start..end],ids[10],row,col);
+                        let used = if end <= buf.len {
+                            direct_decl(mut functions,at,s,tree,decl,types,loads,field_count,base,result,buf[start..end],end - start,ids[10],row,col)
+                        } else {
+                            direct_decl(mut functions,at,s,tree,decl,types,loads,field_count,base,result,"",end - start,ids[10],row,col)
+                        };
                         if used == 0 { return 0; }
                         compiled[decl] = ids[17] +% count;
                         results[decl] = result;
@@ -966,12 +977,14 @@ where table.len == 4, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                 if limit == 0 { return 0; }
                 let made = sized_array(mut buf,p,step_site(id,id,ids[10],row,col),variable(region_id),variable(values[r]),limit,literal(0u8));
                 p = made.at;
+                if p == BAD_OFFSET { return 0; }
                 extra = made.open;
                 types[i] = 136u8;
             } else if k == 15u8 and f < r and r < i and f + 1 == r and types[f] == 43u8 and types[r] == 1u8 and peek(tree,r * 16) == 2u8 {
                 let limit = allocation_limit(s,tree,f,r);
                 let made = sized_array(mut buf,p,step_site(id,id,ids[10],row,col),variable(region_id),variable(values[r]),limit,literal(0.0f32));
                 p = made.at;
+                if p == BAD_OFFSET { return 0; }
                 extra = made.open;
                 types[i] = 42u8;
             } else if k == 15u8 and f < r and r < i and f + 1 == r and types[f] == 43u8 and peek(tree,r * 16) == 9u8 {
@@ -1110,7 +1123,7 @@ where table.len == 4, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                         types[i] = results[decl];
                         p = io_var(mut buf,p,1,id);
                         p = direct_call(mut buf,p,tree,decl,compiled[decl],values,actual);
-                        if p > buf.len { return 0; }
+                        if p == BAD_OFFSET { return 0; }
                         // A standalone body is pure, so a conditional may
                         // compute it first. A statement needs the mark.
                         if peek(tree,(i + 1) * 16) != 32u8 { methods[i] = 0; }
@@ -1689,6 +1702,7 @@ where table.len == 4, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                         let site = step_site(index,base +% fresh,ids[10],row,col);
                         let made = offset_index(mut buf,p,site,variable(values[key_at]),bound,u64(add));
                         p = made.at;
+                        if p == BAD_OFFSET { return 0; }
                         extra = made.open;
                         fresh = fresh +% 1;
                     } else if owner > i and owner < n {
@@ -1829,6 +1843,7 @@ where table.len == 4, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                         let value = u8(u64(v) % 256);
                         let made = byte_store(mut buf,p,step_site(id,id,ids[10],row,col),variable(values[f]),variable(values[l]),value);
                         p = made.at;
+                        if p == BAD_OFFSET { return 0; }
                         extra = made.open;
                     } else if f < l and peek(tree,l * 16) == 13u8 and (types[f] == 41u8 or types[f] == 42u8) and
                         types[r] == 1u8 and equal(scalar_op(s,node_end(tree,l),node_start(tree,r)),"=") {
@@ -1837,6 +1852,7 @@ where table.len == 4, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                         let site = step_site(id,id,ids[10],row,col);
                         let made = number_store(mut buf,p,site,values[f],ix,variable(values[r]),types[f] == 42u8);
                         p = made.at;
+                        if p == BAD_OFFSET { return 0; }
                         extra = made.open;
                     } else if slot < 4096 and types[l] == 90u8 and types[r] == 1u8 and equal(scalar_op(s,node_end(tree,l),node_start(tree,r)),"=") {
                         p = io_var(mut buf,p,1,id +% 4096);
@@ -2472,6 +2488,7 @@ where table.len == 4, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                         array_sum(mut buf,p,site,base +% fresh,variable[Array[F64]](xs),variable(values[r]),fn(x) { x })
                     };
                     p = made.at;
+                    if p == BAD_OFFSET { return 0; }
                     extra = made.open;
                     fresh = fresh +% 3;
                     types[i] = 1u8;
@@ -2482,6 +2499,7 @@ where table.len == 4, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                     if fresh > 4094 { return 0; }
                     let made = array_fill(mut buf,p,step_site(id,id,ids[10],row,col),base +% fresh,variable(values[callee_at]),variable(values[r]));
                     p = made.at;
+                    if p == BAD_OFFSET { return 0; }
                     extra = made.open;
                     fresh = fresh +% 2;
                     types[i] = 71u8;
@@ -2533,7 +2551,7 @@ where table.len == 4, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                         if test == 0 or kept_end(owners,first) != first +% 2 { return 0; }
                         types[i] = 1u8;
                         p = number_choice(mut buf,p,ids,types,values,test,first,id,row,col);
-                        if p > buf.len { return 0; }
+                        if p == BAD_OFFSET { return 0; }
                     } else if arg < i and arg < 4096 and subtree(tree,arg) == callee_at + 1 {
                         if mode == 1 and (peek(tree,r * 16) != 9u8 or read_number(spelling(s,tree,r)) != 10.0) { return 0; }
                         if types[arg] != 4u8 and types[arg] != 82u8 and types[arg] != 2u8 { return 0; }
@@ -2548,7 +2566,7 @@ where table.len == 4, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                     types[i] = 1u8;
                     p = io_var(mut buf,p,1,id);
                     p = math_extreme(mut buf,p,tree,types,values,serial,ids,method,i,row,col);
-                    if p > buf.len { return 0; }
+                    if p == BAD_OFFSET { return 0; }
                 } else if callee < r and subtree(tree,callee) == f {
                     let call = types[callee];
                     if (call >= 30u8 and call <= 40u8 or call >= 44u8 and call <= 54u8 or call == 57u8) and types[r] == 1u8 {
@@ -2684,7 +2702,7 @@ where table.len == 4, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                                                 skipped = kept and links[u] != 0;
                                                 p = if skipped { write_choice(mut buf,p,ids,types,values,links[u],u,base +% fresh,row,col) }
                                                     else { write_part(mut buf,p,ids,types[u],values[u],targets[u],base +% fresh,row,col) };
-                                                if p > buf.len { return 0; }
+                                                if p == BAD_OFFSET { return 0; }
                                             }
                                             fresh = fresh +% 1;
                                             written = written +% 1;
@@ -2861,7 +2879,7 @@ where table.len == 4, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                 }
                 state[1] = depth;
                 p = exit_open(mut buf,p,choice,values[i],base +% fresh,region_id,exits,joined,mut spans,mut saved,mut outer,mut slot,mut state,ids[10],row,col);
-                if p > buf.len { return 0; }
+                if p == BAD_OFFSET { return 0; }
                 depth = state[1];
                 fresh = fresh +% 1;
                 if exits[choice] % 8 == 3u8 { pc = subtree(tree,choice -% 1); }
@@ -2897,21 +2915,20 @@ where table.len == 4, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                     exit_names(tree,i,mut bindings);
                     state[1] = depth;
                     p = exit_arm(mut buf,p,owner,joined[i] != 0,values[frame],exits,mut spans,saved,outer,slot,mut state,ids[10],row,col);
-                    if p > buf.len { return 0; }
+                    if p == BAD_OFFSET { return 0; }
                     depth = state[1];
                     pc = if owner < 4096 and exits[owner] % 8 == 3u8 { subtree(tree,subtree(tree,i) -% 1) } else { i + 1 };
                 }
             }
-            if p > before { last_write = i; }
         }
     }
     if valid { table[3] = 0; }
     if pc != n - 1 or current_frame != 0 or not valid or not runtime_used or logs == 0 { return 0; }
-    // Node diagnostics use 1..4096, binding failures start at 65537.
-    table[3] = 8192 +% last_write;
-    if p >= buf.len { return buf.len; }
     p = io_unit(mut buf,p,ids[10],1,1);
     p = lower_close(mut buf,p,spans,depth,0,ids[10]);
     if controls { p = io_span(mut buf,p,ids[10],1,1); }
+    if p > table[4] { table[4] = p; }
+    if table[4] > BODY_BYTES { table[3] = body_site; }
+    if buf.len != 0 and table[4] > buf.len { return 0; }
     p
 }

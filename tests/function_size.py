@@ -43,9 +43,9 @@ fn show(room: u64, need: u64) -> unit / {HostIO} {
 // function again. Each position follows from the one before it.
 fn three(mut out: []u8, s: []u8, tree: []u8, types: []u8, loads: []u64, body: []u8, decl: u64) -> u64 / {HostIO}
 where types.len == 4096, loads.len == 4096, body.len <= 262144 {
-    let mut p = direct_decl(mut out,0,s,tree,decl,types,loads,0,BASE,1u8,body,FILE,ROW,COL);
-    p = direct_decl(mut out,p,s,tree,decl,types,loads,2,BASE,3u8,body,FILE,ROW,COL);
-    direct_decl(mut out,p,s,tree,decl,types,loads,0,BASE,1u8,"",FILE,ROW,COL)
+    let mut p = direct_decl(mut out,0,s,tree,decl,types,loads,0,BASE,1u8,body,body.len,FILE,ROW,COL);
+    p = direct_decl(mut out,p,s,tree,decl,types,loads,2,BASE,3u8,body,body.len,FILE,ROW,COL);
+    direct_decl(mut out,p,s,tree,decl,types,loads,0,BASE,1u8,"",0,FILE,ROW,COL)
 }
 
 pub fn cases(total: u64) -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]}
@@ -83,7 +83,7 @@ where 1 <= total, total <= 65536 {
     let mut none = [0]0u8;
     show(total,three(mut none,s,tree,types,loads,body,decl));
     // Nothing precedes node 0, so it has no parameters.
-    print_text(if direct_decl(mut none,0,s,tree,0,types,loads,0,BASE,1u8,body,FILE,ROW,COL) == 0 { "refused" } else { "accepted" });
+    print_text(if direct_decl(mut none,0,s,tree,0,types,loads,0,BASE,1u8,body,body.len,FILE,ROW,COL) == 0 { "refused" } else { "accepted" });
 }
 """
 

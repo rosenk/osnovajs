@@ -1,6 +1,6 @@
+use body { byte, word }
 use diagnostics { place }
-use numbers { byte, peek }
-use osnc { word }
+use numbers { peek }
 use syntax { node_end, node_start, same_key, subtree }
 use std/host { HostIO, pause }
 
@@ -223,7 +223,7 @@ fn exit_value(mut buf: []u8, at: u64, empty: bool, id: u64, file: u64, row: u64,
 fn exit_step(mut buf: []u8, at: u64, mut spans: []u64, mut state: []u64, file: u64, row: u64, col: u64) -> u64
 where spans.len == 8192, state.len == 3 {
     let depth = state[1];
-    if depth >= 8191 { return buf.len +% 1; }
+    if depth >= 8191 { return BAD_OFFSET; }
     spans[depth] = place(row,col);
     state[1] = depth + 1;
     io_span(mut buf,at,file,row,col)
@@ -244,12 +244,12 @@ where spans.len == 8192, saved.len == 4096, outer.len == 4096, slot.len == 4096,
             p = lower_close(mut buf,p,spans,state[1],saved[root],file);
             state[1] = saved[root];
             p = exit_step(mut buf,p,mut spans,mut state,file,row,col);
-            if p > buf.len { return p; }
+            if p == BAD_OFFSET { return p; }
             state[2] = slot[root] +% 12288;
             state[0] = outer[root];
-        } else { return buf.len +% 1; }
+        } else { return BAD_OFFSET; }
     }
-    buf.len +% 1
+    BAD_OFFSET
 }
 
 // The test of a planned if is ready. A slot has room for four names: the
@@ -259,7 +259,7 @@ fn exit_open(mut buf: []u8, at: u64, root: u64, test: u64, id: u64, region_id: u
     file: u64, row: u64, col: u64) -> u64
 where exits.len == 4096, joined.len == 4096, spans.len == 8192, saved.len == 4096, outer.len == 4096,
     slot.len == 4096, state.len == 3 {
-    if root >= 4096 { return buf.len +% 1; }
+    if root >= 4096 { return BAD_OFFSET; }
     let tag = exits[root] % 8;
     let mut p = at;
     let mut chosen = test;
@@ -271,7 +271,7 @@ where exits.len == 4096, joined.len == 4096, spans.len == 8192, saved.len == 409
         p = byte(mut buf,p,4);
         p = byte(mut buf,p,0);
         p = exit_step(mut buf,p,mut spans,mut state,file,row,col);
-        if p > buf.len { return p; }
+        if p == BAD_OFFSET { return p; }
         chosen = id;
     } else if tag == 4u8 and joined[root] == 0 {
         p = io_var(mut buf,p,1,id +% 4096);
@@ -281,14 +281,14 @@ where exits.len == 4096, joined.len == 4096, spans.len == 8192, saved.len == 409
         p = word(mut buf,p,0);
         p = byte(mut buf,p,1);
         p = exit_step(mut buf,p,mut spans,mut state,file,row,col);
-        if p > buf.len { return p; }
+        if p == BAD_OFFSET { return p; }
         p = io_var(mut buf,p,1,id +% 8192);
         p = byte(mut buf,p,12);
         p = io_var(mut buf,p,0,region_id);
         p = byte(mut buf,p,4);
         p = byte(mut buf,p,0);
         p = exit_step(mut buf,p,mut spans,mut state,file,row,col);
-        if p > buf.len { return p; }
+        if p == BAD_OFFSET { return p; }
     }
     saved[root] = state[1];
     outer[root] = state[0];
@@ -306,7 +306,7 @@ where spans.len == 8192, state.len == 3 {
     p = io_var(mut buf,p,23,cells +% 4096);
     p = io_var(mut buf,p,0,value);
     p = exit_step(mut buf,p,mut spans,mut state,file,row,col);
-    if p > buf.len { return p; }
+    if p == BAD_OFFSET { return p; }
     p = io_var(mut buf,p,1,id +% 4096);
     p = io_var(mut buf,p,23,cells +% 8192);
     p = byte(mut buf,p,4);
@@ -318,9 +318,9 @@ where spans.len == 8192, state.len == 3 {
 fn exit_arm(mut buf: []u8, at: u64, root: u64, empty: bool, value: u64, exits: []u8, mut spans: []u64,
     saved: []u64, outer: []u64, slot: []u64, mut state: []u64, file: u64, row: u64, col: u64) -> u64 / {HostIO}
 where exits.len == 4096, spans.len == 8192, saved.len == 4096, outer.len == 4096, slot.len == 4096, state.len == 3 {
-    if root >= 4096 or slot[root] == 0 { return buf.len +% 1; }
+    if root >= 4096 or slot[root] == 0 { return BAD_OFFSET; }
     let mut p = exit_close(mut buf,at,outer[root],empty,value,mut spans,saved,outer,slot,mut state,file,row,col);
-    if p > buf.len { return p; }
+    if p == BAD_OFFSET { return p; }
     p = exit_value(mut buf,p,empty,state[2],file,row,col);
     p = lower_close(mut buf,p,spans,state[1],saved[root],file);
     state[1] = saved[root];
@@ -333,18 +333,18 @@ where exits.len == 4096, spans.len == 8192, saved.len == 4096, outer.len == 4096
 fn exit_join(mut buf: []u8, at: u64, root: u64, pair: bool, id: u64, joined: []u64, mut spans: []u64,
     mut saved: []u64, mut slot: []u64, mut state: []u64, file: u64, row: u64, col: u64) -> u64
 where joined.len == 4096, spans.len == 8192, saved.len == 4096, slot.len == 4096, state.len == 3 {
-    if root >= 4096 { return buf.len +% 1; }
+    if root >= 4096 { return BAD_OFFSET; }
     let owner = joined[root];
     let inner = owner != 0;
     let cells = if not inner { slot[root] } else if owner < 4096 { slot[owner] } else { 0 };
     let mut p = at;
     if not pair { p = exit_value(mut buf,p,true,0,file,row,col); }
     p = exit_step(mut buf,p,mut spans,mut state,file,row,col);
-    if p > buf.len { return p; }
+    if p == BAD_OFFSET { return p; }
     p = io_var(mut buf,p,1,id);
     p = io_var(mut buf,p,22,cells +% 8192);
     p = exit_step(mut buf,p,mut spans,mut state,file,row,col);
-    if p > buf.len { return p; }
+    if p == BAD_OFFSET { return p; }
     p = io_var(mut buf,p,1,id +% 12288);
     p = byte(mut buf,p,2);
     p = io_var(mut buf,p,0,id);

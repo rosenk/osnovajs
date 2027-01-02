@@ -1,4 +1,5 @@
-use numbers { byte, peek }
+use body { byte }
+use numbers { peek }
 use syntax { node_start, subtree }
 
 // Return a zero-argument arrow whose only expression updates a local

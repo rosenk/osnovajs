@@ -1,6 +1,6 @@
-use numbers { byte, peek }
+use body { byte, integer_atom }
+use numbers { peek }
 use syntax { subtree }
-use osnc { integer_atom }
 
 // Pure case values may be loaded before the selection. Only numeric
 // literals and reads from known records qualify. Require one return

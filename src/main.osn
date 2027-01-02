@@ -148,10 +148,6 @@ where src.len <= 2097152, tokens.len <= 2097152, tree.len <= 65536 {
             let early = node_start(tree,failure[0] -% 65537);
             if early < src.len { return reject(file,src,early,"[binding]: this name is read before its declaration"); }
         }
-        if failure[0] >= 8192 and failure[0] < 12288 {
-            let at = node_start(tree,failure[0] -% 8192);
-            return reject(file,src,if at <= src.len { at } else { 0 },"[capacity]: bodyBytes capacity exceeded (262144)");
-        }
         if failure[0] >= 12288 and failure[0] < 16384 {
             let at = node_start(tree,failure[0] -% 12288);
             return reject(file,src,if at <= src.len { at } else { 0 },"[capacity]: valueIds capacity exceeded (4096)");

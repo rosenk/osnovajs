@@ -1,4 +1,4 @@
-use numbers { byte }
+use body { byte }
 use std/host { HostIO, pause }
 
 // The insertion sequence is fixed. Each entry keeps the value captured

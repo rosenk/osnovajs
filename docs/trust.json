@@ -5,7 +5,7 @@
       {
         "title": "proved for every run",
         "lines": [
-          "others wait for at most 947857 calls",
+          "others wait for at most 983042 calls",
           "open at one time: at most 1 File",
           "stack: at most 3094016 bytes",
           "asks the system only for: write, read, close, open"
@@ -130,7 +130,7 @@
           "same_key: region here payload: at most 0 bytes (0 KiB)",
           "record_field: region here payload: at most 16 bytes (0.015625 KiB)",
           "node_places: region here payload: at most 16408 bytes (16.0234375 KiB)",
-          "integer_atom: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "osnc::integer_atom: region here payload: at most 8 bytes (0.0078125 KiB)",
           "exact_result: region here payload: at most 8 bytes (0.0078125 KiB)",
           "signature: region here payload: at most 8 bytes (0.0078125 KiB)",
           "constant_fn: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -146,6 +146,7 @@
           "read_number: region here payload: at most 960 bytes (0.9375 KiB)",
           "read_number: region here payload: at most 8 bytes (0.0078125 KiB)",
           "read_number: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "lower::fragment: region here payload: at most 1024 bytes (1 KiB)",
           "lower::core: region here payload: at most 24 bytes (0.0234375 KiB)",
           "array_new: region here payload: at most 8 bytes (0.0078125 KiB)",
           "array_round: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -536,8 +537,7 @@
           "compile: region here payload: at most 6144 bytes (6 KiB)",
           "check_statements: region here payload: at most 0 bytes (0 KiB)",
           "resource_library: region here payload: at most 579976 bytes (566.3828125 KiB)",
-          "lower_package: region here payload: at most 1497840 bytes (1462.734375 KiB)",
-          "lower_package: region here payload: at most 32 bytes (0.03125 KiB)",
+          "lower_package: region here payload: at most 16964384 bytes (16566.78125 KiB)",
           "closed_program: region here payload: at most 5870360 bytes (5732.7734375 KiB)",
           "closed_program: region here payload: at most 2048 bytes (2 KiB)",
           "exported_program: region here payload: at most 5833224 bytes (5696.5078125 KiB)",
@@ -563,7 +563,7 @@
           "fixed_predicate: region here payload: at most 2064 bytes (2.015625 KiB)",
           "fixed_predicate: region here payload: at most 2048 bytes (2 KiB)",
           "resources::refuse: region here payload: at most 0 bytes (0 KiB)",
-          "save_package: region here payload: at most 5692016 bytes (5558.609375 KiB)",
+          "save_package: region here payload: at most 4194568 bytes (4096.2578125 KiB)",
           "resources::report: region here payload: at most 0 bytes (0 KiB)",
           "check_default: region here payload: at most 16 bytes (0.015625 KiB)",
           "measure_modules: region here payload: at most 110640 bytes (108.046875 KiB)",
@@ -600,7 +600,7 @@
       {
         "title": "program",
         "lines": [
-          "version c5be1b83718b7314c6af402c6c77d8b8",
+          "version ba2cf7f51dc75b628fa73cc8d70b9949",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -615,11 +615,11 @@
         ]
       }
     ],
-    "version": "c5be1b83718b7314c6af402c6c77d8b8",
+    "version": "ba2cf7f51dc75b628fa73cc8d70b9949",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 3094016,
-    "pace_calls": 947857,
+    "pace_calls": 983042,
     "regions": [
       {
         "function": "print_size",
@@ -1162,7 +1162,7 @@
         "bytes": 16408
       },
       {
-        "function": "integer_atom",
+        "function": "osnc::integer_atom",
         "region": "here",
         "bytes": 8
       },
@@ -1240,6 +1240,11 @@
         "function": "read_number",
         "region": "here",
         "bytes": 8
+      },
+      {
+        "function": "lower::fragment",
+        "region": "here",
+        "bytes": 1024
       },
       {
         "function": "lower::core",
@@ -3194,12 +3199,7 @@
       {
         "function": "lower_package",
         "region": "here",
-        "bytes": 1497840
-      },
-      {
-        "function": "lower_package",
-        "region": "here",
-        "bytes": 32
+        "bytes": 16964384
       },
       {
         "function": "closed_program",
@@ -3329,7 +3329,7 @@
       {
         "function": "save_package",
         "region": "here",
-        "bytes": 5692016
+        "bytes": 4194568
       },
       {
         "function": "resources::report",

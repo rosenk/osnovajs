@@ -1,8 +1,8 @@
+use body { byte, word }
 use fold { scalar_op }
 use lexer { equal }
-use numbers { byte, peek }
+use numbers { peek }
 use syntax { node_start, subtree, same_key }
-use osnc { word }
 use std/host { HostIO, pause }
 
 fn written_parameter(s: []u8, tree: []u8, param: u64, method: u64) -> bool / {HostIO} {

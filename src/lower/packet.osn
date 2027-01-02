@@ -1,9 +1,14 @@
 use diagnostics { CompileError, linked, reject }
 use std/bytes { little_u64, put_little_u64 }
-use std/fail { Fail }
-use std/fs { write_all }
+use std/fail { Fail, fail }
+use std/fs { close, create, write }
 use std/host { DiskError, HostIO, HostWait, pause }
 use std/text { copy }
+
+// A single allocation of 15 MiB takes 983040 initialization steps
+// at 16 bytes per step. Pause on both sides. Only allocate the peak.
+const BODY_BYTES:u64 = 15728640;
+const BAD_OFFSET:u64 = 18446744073709551615;
 
 // A standalone function takes at most 123 bytes for each of its syntax
 // nodes. A body has no loop, no nested function and no call of another
@@ -69,33 +74,45 @@ where split <= boundary, boundary <= end, end <= lib.len {
     put_part(mut out,p,lib[end..lib.len])
 }
 
-// Allocate the exact size of the package and write it. The array has no
-// spare byte and no capacity of its own. The file is created only after
-// the parts have filled the array.
+// Validate the full layout and materialize just the source labels before
+// opening the file. Write the existing slices in assembly order so the
+// runtime image and the body never need a second contiguous allocation.
 fn save_package(output: []u8, lib: []u8, split: u64, boundary: u64, end: u64, body: []u8, functions: []u8,
     file: []u8, s: []u8) -> u64 / {HostIO, HostWait, Fail[DiskError | CompileError]}
 where split <= boundary, boundary <= end, end <= lib.len, lib.len <= RUNTIME_BYTES,
-    body.len <= 262144, functions.len <= FUNCTION_BYTES, s.len <= 2097152 {
+    body.len <= BODY_BYTES, functions.len <= FUNCTION_BYTES, s.len <= 2097152 {
     let mut none = [0]0u8;
     let names = source_names(mut none,0,file,s);
     // A marker line has four bytes besides its path, so its label of
     // eight bytes and the path cannot take more than twice the line. A
     // single file has one label, and `arg` reads at most 256 bytes.
     if names > 2 * s.len + 264 { return broken_package(file,"[internal]: the file names are longer than the source permits"); }
-    let mut packet = [lib.len + body.len + functions.len + names]0u8;
-    if assemble(mut packet,lib,split,boundary,end,body,functions,file,s) != packet.len {
+    pause();
+    let mut labels = [names]0u8;
+    let size = lib.len + body.len + functions.len + names;
+    if source_names(mut labels,0,file,s) != labels.len or
+        assemble(mut none,lib,split,boundary,end,body,functions,file,s) != size {
         return broken_package(file,"[internal]: the package does not have its measured size");
     }
     pause();
-    write_all(output,packet);
-    packet.len
+    let f = create(output);
+    write(f,lib[0..split]);
+    write(f,body);
+    write(f,lib[split..boundary]);
+    write(f,functions);
+    write(f,lib[boundary..end]);
+    write(f,labels);
+    write(f,lib[end..lib.len]);
+    let status = close(move f);
+    if status != 0 { fail(DiskError::Other(status)); }
+    size
 }
 
 // The lowering has succeeded. From here on a failure is an error of the
 // compiler build or of the disk, and another lowering must not hide it.
 fn link_package(output: []u8, mut image: []u8, ids: []u64, table: []u64, body: []u8, functions: []u8,
     file: []u8, s: []u8) -> u64 / {HostIO, HostWait, Fail[DiskError | CompileError]}
-where image.len == RUNTIME_BYTES, ids.len == 44, table.len == 4, body.len <= 262144, functions.len <= FUNCTION_BYTES,
+where image.len == RUNTIME_BYTES, ids.len == 44, table.len == 5, body.len <= BODY_BYTES, functions.len <= FUNCTION_BYTES,
     s.len <= 2097152 {
     let mismatch = "[internal]: the runtime library does not match its table";
     let count = ids[13];
