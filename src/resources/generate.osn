@@ -368,7 +368,9 @@ where left <= 64 decreases left {
         link(s,tree,mut m,a,1);
         let mut next = b;
         let mut count = 0;
-        for j in 0..32 {
+        // Every argument has its own node before the call. Evaluate even
+        // arguments beyond the declared parameters, in source order.
+        for j in b..i {
             pause();
             let item = next;
             if item < 4096 {

@@ -71,6 +71,18 @@ for n in 31, 32, 33, 64:
 ACCEPTED["template-empty"] = late("x = ``;")
 ACCEPTED["template-nested"] = late("x = `a${`b${x + 1}c`}d`;")
 
+# The final argument supplies the maximum. With no arguments the
+# result is -Infinity, and a missing formal parameter is undefined.
+for n in 0, 31, 32, 33, 64:
+    args = ", ".join(map(str, range(n)))
+    ACCEPTED[f"max-{n}"] = late(f"x = Math.max({args});")
+    # Keep both the first argument and an ordered trace of all calls.
+    calls = ", ".join(f"mark({i})" for i in range(1, n + 1))
+    ACCEPTED[f"extra-{n}"] = late(
+        "function mark(i) { x = (x * 7 + i) % 100003; return i; }\n"
+        "function first(a) { return a === undefined ? 0 : a; }\n"
+        f"const y = first({calls}); x = x * 100 + y;")
+
 
 def holes(base):
     for name, items in (("leading", ",1"), ("middle", "1,,2"), ("trailing", "1,,"),
