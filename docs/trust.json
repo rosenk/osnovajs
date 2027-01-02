@@ -557,6 +557,7 @@
           "decimal_literal: region here payload: at most 8 bytes (0.0078125 KiB)",
           "fixed_predicate: region here payload: at most 2064 bytes (2.015625 KiB)",
           "fixed_predicate: region here payload: at most 2048 bytes (2 KiB)",
+          "resources::refuse: region here payload: at most 0 bytes (0 KiB)",
           "save_package: region here payload: at most 5444080 bytes (5316.484375 KiB)",
           "resources::report: region here payload: at most 0 bytes (0 KiB)",
           "check_default: region here payload: at most 16 bytes (0.015625 KiB)",
@@ -594,7 +595,7 @@
       {
         "title": "program",
         "lines": [
-          "version 17c73d2da72e8119dce2a35078af2ea0",
+          "version e51b24c71d307daac834035a557c83b1",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -609,7 +610,7 @@
         ]
       }
     ],
-    "version": "17c73d2da72e8119dce2a35078af2ea0",
+    "version": "e51b24c71d307daac834035a557c83b1",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 3094016,
@@ -3289,6 +3290,11 @@
         "function": "fixed_predicate",
         "region": "here",
         "bytes": 2048
+      },
+      {
+        "function": "resources::refuse",
+        "region": "here",
+        "bytes": 0
       },
       {
         "function": "save_package",

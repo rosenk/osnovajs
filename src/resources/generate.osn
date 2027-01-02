@@ -153,6 +153,22 @@ fn drop_result(s: []u8, tree: []u8, g: []u64, mut m: []u64, a: u64, node: u64) -
     if plain and (code == ASSIGN or code == ASSIGN_BOX) { put(mut m,last +% 2,1); } else { instruction(mut m,DROP,0,0,node); }
 }
 
+// The tree has no expression statement around an expression that starts with
+// a literal. Such a statement must drop its value too.
+fn bare_expression(s: []u8, tree: []u8, g: []u64, i: u64) -> bool {
+    let k = kind(tree,i);
+    let p = fact(g,i,PARENT);
+    let above = kind(tree,p);
+    let first = first_child(g,p) == i;
+    let last = next_child(g,i) >= 4096;
+    let value = k == 5u8 or k == 6u8 or k == 9u8 or k == 10u8 or k == 12u8 or k == 13u8 or k == 21u8 or k == 26u8 or k == 27u8 or k == 28u8 or k == 31u8 or k == 56u8 or k == 57u8 or k == 65u8;
+    let list = above == 1u8 or above == 17u8 or above == 18u8;
+    let clause = above == 59u8 and (not first or keyword(s,tree,p,"default"));
+    let branch = above == 47u8 and not first;
+    let body = (above == 48u8 or above == 50u8 or above == 51u8) and last or above == 62u8 and first;
+    value and (list or clause or branch or body)
+}
+
 fn chain_part(k: u8) -> bool { k == 65u8 or k == 21u8 or k == 13u8 or k == 12u8 }
 
 // Emit the code of a syntax node. An expression leaves one value.
@@ -160,7 +176,7 @@ fn gen(s: []u8, tree: []u8, mut g: []u64, mut m: []u64, mut pool: []u8, i: u64, 
 where left <= 64 decreases left {
     pause();
     if left == 0 or i >= 4096 { unknown(mut m); return; }
-    if at(m,BAD) != 0 { return; }
+    if at(m,BAD) != 0 or at(m,STATE) != 0 { return; }
     let k = kind(tree,i);
     let a = first_child(g,i);
     let b = if a < 4096 { next_child(g,a) } else { 4096 };
@@ -176,7 +192,9 @@ where left <= 64 decreases left {
         if k != 23u8 { enter_block(s,tree,g,mut m,f,i); }
         else if keyword(s,tree,i,"var") or keyword(s,tree,i,"using") { unknown(mut m); }
         let mut next = a;
-        for j in 0..512 {
+        // The children end before the block, so their nodes are between
+        // the first child and the block.
+        for j in a..i {
             pause();
             let item = next;
             if item < 4096 {
@@ -428,10 +446,12 @@ where left <= 64 decreases left {
         if not plain_function(s,tree,g,i) { unknown(mut m); }
         make_function(g,mut m,f,i);
     } else if k == 25u8 {
-        if f == 0 { unknown(mut m); }
+        // `return 1, 2` has two children and the value of the last one.
+        if f == 0 or b < 4096 { unknown(mut m); }
         if a < 4096 { gen(s,tree,mut g,mut m,mut pool,a,left - 1); pause(); } else { push_constant(mut m,UNDEFINED,0,i); }
         instruction(mut m,RETURN,0,0,i);
     } else if k == 54u8 {
+        if b < 4096 { unknown(mut m); }
         gen(s,tree,mut g,mut m,mut pool,a,left - 1);
         pause();
         instruction(mut m,THROW,0,0,i);
@@ -536,14 +556,18 @@ where left <= 64 decreases left {
         put(mut m,loop_at +% 3,2);
         let mut other = 4096;
         let mut next = b;
-        for j in 0..64 {
+        for j in b..i {
             pause();
             let item = next;
             if item < 4096 {
                 next = next_child(g,item);
                 if keyword(s,tree,item,"default") { other = item; } else {
                     instruction(mut m,COPY,0,0,item);
-                    gen(s,tree,mut g,mut m,mut pool,first_child(g,item),left - 1);
+                    // `case 1, 2:` has one value and no statement.
+                    let test = first_child(g,item);
+                    let after = next_child(g,test);
+                    if after < 4096 and gap(s,tree,test,after) == word_code(",") { unknown(mut m); }
+                    gen(s,tree,mut g,mut m,mut pool,test,left - 1);
                     pause();
                     instruction(mut m,BINARY,SAME,0,item);
                     let found = instruction(mut m,WHEN,0,0,item);
@@ -555,14 +579,14 @@ where left <= 64 decreases left {
         if next < 4096 { unknown(mut m); }
         let default_jump = instruction(mut m,JUMP,0,0,i);
         next = b;
-        for j in 0..64 {
+        for j in b..i {
             pause();
             let item = next;
             if item < 4096 {
                 next = next_child(g,item);
                 land_one(mut m,if item == other { default_jump } else { fact(g,item,SHARED) });
                 let mut statement = if item == other { first_child(g,item) } else { next_child(g,first_child(g,item)) };
-                for q in 0..64 {
+                for q in statement..item {
                     pause();
                     let work = statement;
                     if work < 4096 {
@@ -591,6 +615,8 @@ where left <= 64 decreases left {
         land(mut m,first);
         put(mut m,CHAIN,outer);
     }
+    pause();
+    if bare_expression(s,tree,g,i) { drop_result(s,tree,g,mut m,i,i); }
     pause();
 }
 

@@ -336,6 +336,12 @@ fn emit_start(tree: []u8, mut buf: []u8, mut g: []u64, mut m: []u64, used: u64) 
 // moves to its final place afterwards.
 const BODY:u64 = 4096;
 
+fn refuse(file: []u8, s: []u8, tree: []u8, m: []u64) -> u64 / {HostIO, Fail[CompileError]} {
+    let place = node_start(tree,at(m,PLACE));
+    reject(file,s,if place <= s.len { place } else { 0 },reason_text(at(m,REASON)));
+    0
+}
+
 // Return the size of the package, or zero for another kind of module.
 pub fn environment_program(mut buf: []u8, file: []u8, s: []u8, tree: []u8) -> u64 / {HostIO, Fail[CompileError]}
 where s.len <= 2097152, tree.len <= 65536 {
@@ -356,7 +362,10 @@ where s.len <= 2097152, tree.len <= 65536 {
     function_slots(tree,mut g,mut m);
     captures(tree,mut g,mut m);
     gen_program(s,tree,mut g,mut m,mut pool);
-    if at(m,BAD) != 0 or at(m,STATE) != 0 { return 0; }
+    // A full table stops the generation, and the open constructs around it
+    // can then set BAD too.
+    if at(m,STATE) != 0 { return refuse(file,s,tree,m); }
+    if at(m,BAD) != 0 { return 0; }
     let literals = at(m,TOP);
     put(mut m,LITERALS,literals);
     locations(s,tree,mut g);
@@ -364,11 +373,7 @@ where s.len <= 2097152, tree.len <= 65536 {
     put(mut g,POSITION,BODY);
     let finished = evaluate(tree,mut buf,mut g,mut m,mut pool,mut log);
     pause();
-    if not finished {
-        let place = node_start(tree,at(m,PLACE));
-        reject(file,s,if place <= s.len { place } else { 0 },reason_text(at(m,REASON)));
-        return 0;
-    }
+    if not finished { return refuse(file,s,tree,m); }
     emit_span(tree,mut buf,mut g,0);
     let end = at(g,POSITION);
     if end >= buf.len { return buf.len; }
