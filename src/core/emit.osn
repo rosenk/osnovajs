@@ -371,7 +371,9 @@ fn put_step(mut buf: []u8, at: u64, s: Step) -> u64 {
             put_atom(mut buf, p, s.a)
         },
         Op::Add => put_operator(mut buf, at, 0u8, s.a, s.b),
+        Op::Minus => put_operator(mut buf, at, 1u8, s.a, s.b),
         Op::Less => put_operator(mut buf, at, 15u8, s.a, s.b),
+        Op::Equal => put_operator(mut buf, at, 14u8, s.a, s.b),
         Op::ToU64 => {
             let mut p = byte(mut buf, at, 4);
             p = put_atom(mut buf, p, s.a);

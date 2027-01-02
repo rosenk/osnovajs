@@ -1,5 +1,7 @@
 use body { byte, word }
 use diagnostics { place }
+use fold { scalar_op }
+use lexer { equal }
 use numbers { peek }
 use syntax { node_end, node_start, same_key, subtree }
 use std/host { HostIO, pause }
@@ -11,6 +13,7 @@ use std/host { HostIO, pause }
 //   if           the low three bits: 1 the first arm always returns,
 //                3 only the second arm always returns, so it is emitted first,
 //                4 some path in an arm returns and another continues
+//   for-of       5 some turn can return
 //   arm          8 is an arm that ends here, 16 is the arm that continues
 //                after its sibling although it precedes it in the source
 //   call         the type of a result that is ready for the caller
@@ -47,12 +50,58 @@ where s.len <= 2097152 {
     true
 }
 
-// The node that ends the path of a return: an arm or the function body.
+// The operand that gives the kind of this expression.
+fn exit_operand(tree: []u8, value: u64) -> u64 / {HostIO} {
+    let mut at = value;
+    for j in 0..4096 {
+        let k = peek(tree,at *% 16);
+        if k == 11u8 or k == 31u8 { pause(); at = at -% 1; }
+    }
+    at
+}
+
+// The syntax alone shows that the result is true or false.
+fn decided_boolean(s: []u8, tree: []u8, at: u64) -> bool {
+    let k = peek(tree,at *% 16);
+    if k == 5u8 or k == 28u8 { return true; }
+    if k == 29u8 { return peek(s,node_start(tree,at)) == '!'; }
+    if k != 26u8 or at == 0 { return false; }
+    let right = at - 1;
+    let op = scalar_op(s,node_end(tree,subtree(tree,right) -% 1),node_start(tree,right));
+    equal(op,"<") or equal(op,">") or equal(op,"<=") or equal(op,">=") or equal(op,"===") or equal(op,"!==")
+}
+
+// The cell of a join needs its kind before the first return. One decided
+// result is enough, because all results of a function have the same kind.
+// A join without a loop keeps numbers only.
+fn exit_boolean(s: []u8, tree: []u8, exits: []u8, owner: u64, body: u64) -> bool / {HostIO}
+where tree.len <= 65536, exits.len == 4096 {
+    let mut turns = false;
+    let start = subtree(tree,owner);
+    if start <= owner and owner < 4096 {
+        for j in start..owner + 1 {
+            pause();
+            if j < 4096 { if exits[j] == 5u8 and peek(tree,j *% 16) == 50u8 { turns = true; } }
+        }
+    }
+    let first = subtree(tree,body);
+    if turns and first < body and body < 4096 {
+        for j in first..body {
+            pause();
+            if peek(tree,j * 16) == 25u8 and subtree(tree,j) < j {
+                if decided_boolean(s,tree,exit_operand(tree,j -% 1)) { return true; }
+            }
+        }
+    }
+    false
+}
+
+// The node that ends the path of a return: an arm, a loop or the body.
 fn exit_end(tree: []u8, exits: []u8, i: u64) -> u64 / {HostIO}
 where tree.len <= 65536, exits.len == 4096 {
     for j in i..tree.len / 16 {
         pause();
-        if j < 4096 and subtree(tree,j) <= i and (exits[j] / 8 == 1u8 or peek(tree,j * 16) == 17u8) { return j; }
+        if j < 4096 and subtree(tree,j) <= i and (exits[j] / 8 == 1u8 or exits[j] % 8 == 5u8 or peek(tree,j * 16) == 17u8) { return j; }
     }
     4096
 }
@@ -162,9 +211,15 @@ where s.len <= 2097152, tree.len <= 65536, branch.len == 4096, split.len == 4096
                 for j in f..i {
                     pause();
                     if peek(tree,j * 16) == 25u8 {
-                        // The switch itself requires a return in every case.
-                        if k != 58u8 or i + 1 != body { return 0u8; }
-                        facts[i] = 2u8;
+                        if k == 50u8 {
+                            // The list can be empty, so the next statement stays reachable.
+                            facts[i] = 1u8;
+                            several = true;
+                        } else {
+                            // The switch itself requires a return in every case.
+                            if k != 58u8 or i + 1 != body { return 0u8; }
+                            facts[i] = 2u8;
+                        }
                     }
                 }
             }
@@ -194,6 +249,10 @@ where s.len <= 2097152, tree.len <= 65536, branch.len == 4096, split.len == 4096
                 let start = subtree(tree,i);
                 if tag == 4u8 and start < i { for j in start..i { pause(); joined[j] = i; } }
             } else { return 2u8; }
+        } else if peek(tree,i * 16) == 50u8 and facts[i] == 1u8 {
+            exits[i] = exits[i] +% 5u8;
+            let start = subtree(tree,i);
+            if start < i { for j in start..i { pause(); joined[j] = i; } }
         }
     }
     1u8
@@ -252,9 +311,33 @@ where spans.len == 8192, saved.len == 4096, outer.len == 4096, slot.len == 4096,
     BAD_OFFSET
 }
 
+fn exit_zero(mut buf: []u8, at: u64, boolean: bool) -> u64 {
+    if boolean { let p = byte(mut buf,at,4); return byte(mut buf,p,0); }
+    let mut p = byte(mut buf,at,3);
+    p = word(mut buf,p,0);
+    byte(mut buf,p,1)
+}
+
+// The result and the flag of a join. They start as zero or false.
+fn exit_cells(mut buf: []u8, at: u64, id: u64, region_id: u64, boolean: bool, mut spans: []u64, mut state: []u64,
+    file: u64, row: u64, col: u64) -> u64
+where spans.len == 8192, state.len == 3 {
+    let mut p = io_var(mut buf,at,1,id +% 4096);
+    p = byte(mut buf,p,12);
+    p = io_var(mut buf,p,0,region_id);
+    p = exit_zero(mut buf,p,boolean);
+    p = exit_step(mut buf,p,mut spans,mut state,file,row,col);
+    if p == BAD_OFFSET { return p; }
+    p = io_var(mut buf,p,1,id +% 8192);
+    p = byte(mut buf,p,12);
+    p = io_var(mut buf,p,0,region_id);
+    p = exit_zero(mut buf,p,true);
+    exit_step(mut buf,p,mut spans,mut state,file,row,col)
+}
+
 // The test of a planned if is ready. A slot has room for four names: the
 // inverted test, the result and flag of a join, and the value of the If.
-fn exit_open(mut buf: []u8, at: u64, root: u64, test: u64, id: u64, region_id: u64, exits: []u8, joined: []u64,
+fn exit_open(mut buf: []u8, at: u64, root: u64, test: u64, id: u64, region_id: u64, boolean: bool, exits: []u8, joined: []u64,
     mut spans: []u64, mut saved: []u64, mut outer: []u64, mut slot: []u64, mut state: []u64,
     file: u64, row: u64, col: u64) -> u64
 where exits.len == 4096, joined.len == 4096, spans.len == 8192, saved.len == 4096, outer.len == 4096,
@@ -274,20 +357,7 @@ where exits.len == 4096, joined.len == 4096, spans.len == 8192, saved.len == 409
         if p == BAD_OFFSET { return p; }
         chosen = id;
     } else if tag == 4u8 and joined[root] == 0 {
-        p = io_var(mut buf,p,1,id +% 4096);
-        p = byte(mut buf,p,12);
-        p = io_var(mut buf,p,0,region_id);
-        p = byte(mut buf,p,3);
-        p = word(mut buf,p,0);
-        p = byte(mut buf,p,1);
-        p = exit_step(mut buf,p,mut spans,mut state,file,row,col);
-        if p == BAD_OFFSET { return p; }
-        p = io_var(mut buf,p,1,id +% 8192);
-        p = byte(mut buf,p,12);
-        p = io_var(mut buf,p,0,region_id);
-        p = byte(mut buf,p,4);
-        p = byte(mut buf,p,0);
-        p = exit_step(mut buf,p,mut spans,mut state,file,row,col);
+        p = exit_cells(mut buf,p,id,region_id,boolean,mut spans,mut state,file,row,col);
         if p == BAD_OFFSET { return p; }
     }
     saved[root] = state[1];

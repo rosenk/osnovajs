@@ -71,6 +71,26 @@ where tree.len <= 65536 {
     false
 }
 
+// The literal of `const name = literal`. No other binding may have this
+// name, so each read of the name gives the same number. Zero is unknown.
+fn constant_number(s: []u8, tree: []u8, at: u64) -> u64 / {HostIO}
+where tree.len <= 65536 {
+    let n = tree.len / 16;
+    if at >= n or peek(tree,at * 16) != 2u8 { return 0; }
+    let mut found = 0;
+    for j in 0..n {
+        pause();
+        if peek(tree,j * 16) == 8u8 and same_key(s,tree,j,at) {
+            if found != 0 or j +% 3 >= at or peek(tree,(j + 1) * 16) != 9u8 or peek(tree,(j + 2) * 16) != 24u8 or
+                subtree(tree,j + 2) != j { return 0; }
+            let list = enclosing(tree,j + 2);
+            if declaration_word(s,tree,list) != 'c' { return 0; }
+            found = j + 1;
+        }
+    }
+    found
+}
+
 // Closed Core loops still test the original JS condition on every
 // turn. A false comparison remains false because neither operand changes.
 fn loop_limit(s: []u8, tree: []u8, root: u64, head: u64, step: u64, stride: u64) -> u64 / {HostIO}
@@ -90,8 +110,9 @@ where tree.len <= 65536 {
     let mut limit = 0;
     let mut allowed = 4096;
     let mut scope = root;
-    if peek(tree,rhs * 16) == 9u8 {
-        let end = read_number(spelling(s,tree,rhs));
+    let fixed = if peek(tree,rhs * 16) == 9u8 { rhs } else { constant_number(s,tree,rhs) };
+    if fixed > 0 {
+        let end = read_number(spelling(s,tree,fixed));
         if end >= 0.0 and end <= 65535.0 and trunc_number(end) == end { limit = u64(end) +% 1; }
     } else if peek(tree,rhs * 16) == 2u8 {
         // Walk previous siblings of the enclosing loop.

@@ -3,6 +3,10 @@ use std/host { HostIO, pause }
 use std/text { copy }
 
 const RUNTIME_BYTES:u64 = 731489;
+const HOST_EFFECT:u64 = 4;
+const HOST_CLOSE:u64 = 1;
+const HOST_NEW_POLL:u64 = 22;
+const HOST_WAIT:u64 = 32;
 
 // Osnova proves that the sections fill the image exactly.
 fn load_runtime(mut image: []u8) -> unit / {HostIO}

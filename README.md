@@ -111,6 +111,27 @@ A timer runs only after the rest of the program ends. Timers run in the
 order of their due times. Timers with the same due time run in the order of
 their `setTimeout` calls. A delay below 1 becomes 1, as in Node.js.
 
+A program that reads `process.argv` keeps its timers until run time. The
+callback must be the name of a function without parameters that the module
+declares. The compiler must prove how often each call of `setTimeout` runs.
+A function that starts its own timer again needs a module counter and a
+fixed limit:
+
+```js
+let frame = 0;
+function tick() {
+  frame++;
+  if (frame < 3) setTimeout(tick, 0);
+}
+setTimeout(tick, 0);
+```
+
+Every write must move the counter in one direction by a whole number. The
+limit can be a literal, a `const`, a result of `Math.min` with a literal, or
+a `let` with an earlier fixed clamp. Without such a proof the compiler
+reports the call with `[infer]`. At most 65536 timers can wait together.
+Run `python3 tests/timers.py` to compare with Node.
+
 ## Closed programs
 
 A program without input runs during the translation, and its package contains
@@ -360,6 +381,27 @@ once per pass in source order. Repeated references share the same fields
 but have separate membership flags. Only the resulting length is exposed.
 Run `python3 tests/entities.py` to compare with Node.
 
+A counted `for` loop can fill an empty list with one record literal per turn,
+as in the [object pool](tests/conformance/22-patterns/object-pool.mjs):
+
+```js
+const pool = [];
+for (let i = 0; i < 4; i++) pool.push({ alive: false, x: 0 });
+```
+
+The loop bound gives the capacity. It can be a literal, the name of a `const`
+literal or a variable below a guard such as `if (!(n >= 0 && n <= 8)) n = 8;`.
+Each record has its own number and boolean fields, and all records have the
+same fields. After the loop the length is fixed.
+
+Use `for (const p of pool)`, `pool[i].x`, `const p = pool[i]` or a function
+argument to reach a record. All names of a record share its fields. A function
+can return a number or a boolean from a `for...of` loop over the list. The
+turns after this return have no effect. Osnova reports `A4` for a field of
+`pool[i]` when the index is not proven to be below the length.
+Run `python3 tests/object_pool.py` to compare with Node and to check the
+rejected programs.
+
 Record searches support `some`, `every`, `findIndex` and a guarded text
 read such as `hit ? hit.name : "none"` after `find`. The selectors can
 evaluate all predicates, so calls and mutations inside these arrows are
@@ -451,6 +493,22 @@ a missing argument selects the default and an empty argument remains
 a string. Ordering a defaulted value against another command-line
 argument compares two strings when both are present. When the numeric
 default applies, the comparison converts the other argument to a number.
+
+A parameter can destructure a record, as in
+`function configure({ speed = 1, name = "rider" } = {})`. Functions and class
+methods support this form, and arrow functions do not. A default applies
+to an absent field and to `undefined`. It does not replace `0`, an empty
+string or `null`. Each default runs only when its field needs it, from left
+to right, and it can read earlier fields and parameters. A field can have
+another local name, as in `{ speed: pace = 1 }`.
+
+The argument must be a record whose fields the compiler knows. When a
+command-line argument can be missing in a field, its default must be a
+number, a string literal or simple arithmetic. The compiler rejects `null`,
+nested patterns, rest elements, array patterns, and computed or quoted keys.
+A call that gives `undefined` to a pattern without a default throws
+`TypeError` in JavaScript, so the compiler rejects it. Run
+`python3 tests/options.py` to compare these programs with Node.
 
 Run `python3 tests/declaration_lists.py`, `python3 tests/early_returns.py`
 and `python3 tests/call_results.py` for optional comparisons against Node.
@@ -973,8 +1031,8 @@ operator values or JavaScript semantics.
 On three.core.js the current tree matches 142369 of 142369 records with
 0 extras. A Linux x86-64 run took 0.19 seconds with 8860 KiB peak RSS.
 The [compiler trust report](docs/trust.json) gives a Linux x86-64 stack
-bound of 3094016 bytes, zero Grow and Busy, and finite per-region bounds.
-The Windows x86-64 bound is 3094016 bytes. The closed program evaluator
+bound of 3225056 bytes, zero Grow and Busy, and finite per-region bounds.
+The Windows x86-64 bound is 3225056 bytes. The closed program evaluator
 and export translator each allow up to 2048 nested traversal steps.
 The code generator for programs with system effects measures each subtree
 before emitting instructions. It allows up to 1024 nested generation steps

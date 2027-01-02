@@ -1,0 +1,386 @@
+use body { byte, integer_atom }
+use fold { binding_name, closed_callee }
+use lexer { equal }
+use numbers { peek }
+use syntax { same_key, spelling, subtree }
+use std/host { HostIO, pause }
+
+// An object pattern in a formal parameter. Each call is expanded, so the
+// shape of its argument is known. A field takes its default only when it
+// is absent or undefined. A default that is not needed is never visited.
+//
+// Nodes of `{ key: name = value } = fallback`, in the order of the tree:
+//   key 3, name 8, value, 68, 44, pattern 43, fallback, 22
+// A short field without a default has its name 8 before its key 3.
+//
+// `actual` of the pattern holds the argument until the first field is
+// reached, and `actual` of a name holds a field that may be missing at
+// run time until its default has a value. Zero means that neither waits.
+
+// A failure code holds a reason and a node. It is above all other codes.
+const FORMAL_CODE:u64 = 1048576;
+
+fn formal_code(reason: u64, at: u64) -> u64 { reason *% FORMAL_CODE +% at }
+
+// The code of the walk for a program that needs too many values.
+fn formal_full(at: u64) -> u64 { 12288 +% at }
+
+pub fn formal_failure(code: u64) -> bool { code >= FORMAL_CODE }
+
+pub fn formal_site(code: u64) -> u64 { code % FORMAL_CODE }
+
+pub fn formal_rule(code: u64) -> []u8 {
+    let reason = code / FORMAL_CODE;
+    if reason == 1 { return "[unsupported]: a destructured parameter needs a record as its argument"; }
+    if reason == 2 { return "[unsupported]: this call throws TypeError, because the destructured parameter is undefined and has no default"; }
+    if reason == 3 { return "[unsupported]: this call throws TypeError, because a default does not replace null"; }
+    if reason == 4 { return "[unsupported]: null in a record field or in a default of a parameter"; }
+    if reason == 5 { return "[unsupported]: rest element in a destructured parameter"; }
+    if reason == 6 { return "[unsupported]: nested pattern in a destructured parameter"; }
+    if reason == 7 { return "[unsupported]: a destructured parameter needs plain names as its keys"; }
+    if reason == 8 { return "[unsupported]: array pattern in a parameter"; }
+    if reason == 9 { return "[binding]: this name is reserved or hides a built-in name"; }
+    if reason == 10 { return "[binding]: duplicate parameter name"; }
+    if reason == 11 { return "[unsupported]: this missing field is inherited from Object.prototype"; }
+    if reason == 12 { return "[unsupported]: a method as the value of a destructured field"; }
+    if reason == 13 { return "[unsupported]: this field can be missing at run time, so its default must be a number, a string literal or simple arithmetic"; }
+    if reason == 14 { return "[unsupported]: this value cannot be bound to a destructured field"; }
+    if reason == 15 { return "[unsupported]: this field is missing and has no default, so the operation reads undefined"; }
+    if reason == 16 { return "[unsupported]: one path of this value can be undefined, so the default of its field cannot be chosen"; }
+    if reason == 17 { return "[unsupported]: destructured parameter of an arrow function"; }
+    "[unsupported]: destructuring"
+}
+
+// A supported pattern does not explain a failure. When the general search
+// stops at one, name the closest statement or expression that can.
+pub fn formal_missing(s: []u8, tree: []u8, candidate: u64) -> u64 / {HostIO}
+where tree.len <= 65536 {
+    let found = unsupported_node(s,tree);
+    if peek(tree,found *% 16) != 43u8 or formal_pattern(tree,enclosing(tree,found)) != found { return found; }
+    let mut at = candidate;
+    for level in 0..64 {
+        if at == 0 or at >= tree.len / 16 { return found; }
+        if missing_rule(peek(tree,at *% 16)).len > 0 { return at; }
+        at = enclosing(tree,at);
+    }
+    found
+}
+
+// The pattern of a formal parameter node, or zero.
+fn formal_pattern(tree: []u8, formal: u64) -> u64 {
+    if formal == 0 or formal >= 4096 or peek(tree,formal *% 16) != 22u8 { return 0; }
+    let last = formal - 1;
+    let prior = subtree(tree,last) -% 1;
+    for turn in 0..2 {
+        let at = if turn == 0 { last } else { prior };
+        if at < formal and (peek(tree,at *% 16) == 43u8 or peek(tree,at *% 16) == 46u8) and
+            subtree(tree,at) == subtree(tree,formal) { return at; }
+    }
+    0
+}
+
+// Record the argument of one pattern. Without an argument the default
+// takes its place, and the pattern itself means that there is no default.
+fn formal_argument(tree: []u8, formal: u64, next: u64, index: u64, args: []u64, mut actual: []u64) -> bool
+where args.len == 16, actual.len == 4096 {
+    let pattern = formal_pattern(tree,formal);
+    if pattern == 0 or pattern >= 4096 or subtree(tree,formal) != next { return false; }
+    actual[pattern] = if index < 16 { args[index] } else { formal -% 1 };
+    true
+}
+
+// The closest node of this kind that holds `at`, before `end`. Zero means none.
+fn formal_owner(tree: []u8, at: u64, end: u64, kind: u8) -> u64 / {HostIO} {
+    if at < end and end <= 4096 {
+        for j in at..end {
+            pause();
+            if peek(tree,j *% 16) == kind and subtree(tree,j) <= at { return j; }
+        }
+    }
+    0
+}
+
+// The pattern to which this node of an active function belongs. Zero
+// means an ordinary node, such as one inside a default.
+fn formal_part(tree: []u8, at: u64, method: u64) -> u64 / {HostIO} {
+    let kind = peek(tree,at *% 16);
+    if kind != 3u8 and kind != 8u8 and kind != 22u8 and kind != 43u8 and kind != 46u8 and kind != 68u8 { return 0; }
+    let params = subtree(tree,method -% 2) -% 1;
+    if at >= params or params >= 4096 { return 0; }
+    let formal = formal_owner(tree,at,params,22u8);
+    let pattern = formal_pattern(tree,formal);
+    if pattern == 0 or at > pattern and at != formal { return 0; }
+    if at == pattern or at == formal or at == subtree(tree,pattern) { return pattern; }
+    let field = formal_owner(tree,at,pattern,44u8);
+    if field > 0 and (at == subtree(tree,field) or kind == 68u8 and at +% 1 == field) { pattern } else { 0 }
+}
+
+// The nodes of the name and the key in one field, or zero.
+fn formal_name(tree: []u8, field: u64) -> u64 {
+    let first = subtree(tree,field);
+    if first +% 2 == field and peek(tree,first *% 16) == 8u8 and peek(tree,(first +% 1) *% 16) == 3u8 { return first; }
+    let name = first +% 1;
+    if peek(tree,first *% 16) != 3u8 or name >= field or peek(tree,name *% 16) != 8u8 { return 0; }
+    if name +% 1 == field or peek(tree,(field -% 1) *% 16) == 68u8 and subtree(tree,field -% 1) == name { name } else { 0 }
+}
+
+fn formal_key(tree: []u8, field: u64) -> u64 {
+    let first = subtree(tree,field);
+    if peek(tree,first *% 16) == 3u8 { first } else { first +% 1 }
+}
+
+// The first problem in the written form of a pattern, or zero.
+fn formal_shape(s: []u8, tree: []u8, pattern: u64, method: u64) -> u64 / {HostIO}
+where pattern < 4096 {
+    if peek(tree,pattern *% 16) != 43u8 { return formal_code(8,pattern); }
+    if peek(tree,(method -% 1) *% 16) == 37u8 { return formal_code(17,pattern); }
+    let first = subtree(tree,pattern);
+    let params = subtree(tree,method -% 2) -% 1;
+    let start = subtree(tree,params);
+    if first > pattern or params >= 4096 or start > params { return formal_code(7,pattern); }
+    let mut cursor = pattern;
+    let mut found = 0;
+    for j in first..pattern {
+        pause();
+        let end = cursor;
+        if end > first and end <= pattern {
+            let field = end - 1;
+            let key = subtree(tree,field);
+            let name = formal_name(tree,field);
+            let kind = peek(tree,field *% 16);
+            if kind != 44u8 { return formal_code(if kind == 63u8 { 5 } else { 6 },field); }
+            if name == 0 {
+                let plain = peek(tree,key *% 16) == 3u8;
+                found = formal_code(if plain { 6 } else { 7 },key +% if plain { 1 } else { 0 });
+            } else {
+                let word = spelling(s,tree,name);
+                if not binding_name(word) or builtin_name(word) { found = formal_code(9,name); }
+                for other in start..params {
+                    pause();
+                    if other != name and peek(tree,other *% 16) == 8u8 and same_key(s,tree,other,name) { found = formal_code(10,name); }
+                }
+            }
+            cursor = key;
+        }
+    }
+    if cursor != first { formal_code(7,pattern) } else { found }
+}
+
+// A name of this list is in its temporal dead zone until its own field
+// or parameter is complete. A default must not see an outer binding.
+fn formal_early(s: []u8, tree: []u8, at: u64, method: u64) -> bool / {HostIO} {
+    let params = subtree(tree,method -% 2) -% 1;
+    let first = subtree(tree,params);
+    if at >= params or at < first or params >= 4096 { return false; }
+    for j in first..params {
+        pause();
+        if peek(tree,j *% 16) == 8u8 and same_key(s,tree,j,at) {
+            let field = formal_owner(tree,j,params,44u8);
+            let end = if field > 0 { field } else { formal_owner(tree,j,params,22u8) };
+            return end > at;
+        }
+    }
+    false
+}
+
+// Every record inherits these names. Reading one never gives undefined.
+fn inherited_name(key: []u8) -> bool {
+    equal(key,"constructor") or equal(key,"toString") or equal(key,"toLocaleString") or equal(key,"valueOf") or
+    equal(key,"hasOwnProperty") or equal(key,"isPrototypeOf") or equal(key,"propertyIsEnumerable") or
+    equal(key,"__proto__") or equal(key,"__defineGetter__") or equal(key,"__defineSetter__") or
+    equal(key,"__lookupGetter__") or equal(key,"__lookupSetter__")
+}
+
+// A kept choice with a command-line argument can still be undefined. The
+// two forms of a default mark their choice with a key in one of its slots.
+fn missing_choice(first: u64, owners: []u64, keys: []u64, types: []u8, links: []u64) -> bool / {HostIO}
+where owners.len == 4096, keys.len == 4096, types.len == 4096, links.len == 4096 {
+    first < 4095 and links[first] != 0 and kept_end(owners,first) == first + 2 and keys[first] == 0 and keys[first + 1] == 0 and
+        (types[first] == 4u8 or types[first + 1] == 4u8)
+}
+
+// Evaluating this default has no effect and cannot throw, so it can run
+// before the test that selects it.
+fn formal_pure(tree: []u8, first: u64, end: u64) -> bool / {HostIO} {
+    if first >= end or end > 4096 { return false; }
+    for j in first..end {
+        pause();
+        let k = peek(tree,j *% 16);
+        if k != 2u8 and k != 9u8 and k != 10u8 and k != 11u8 and k != 26u8 and k != 29u8 { return false; }
+    }
+    true
+}
+
+// Keep null apart from undefined where a parameter can receive it. Every
+// other use of null keeps its own diagnostic.
+fn null_value(tree: []u8, at: u64, types: []u8) -> bool / {HostIO}
+where types.len == 4096, tree.len <= 65536 {
+    let parent = enclosing(tree,at);
+    let kind = peek(tree,parent *% 16);
+    if kind == 12u8 or kind == 15u8 {
+        let callee = closed_callee(tree,parent);
+        return callee < 4096 and callee < at and (types[callee] == 9u8 or types[callee] == 19u8 or types[callee] == 23u8);
+    }
+    kind == 38u8 or kind == 22u8 or kind == 68u8
+}
+
+// A record field that holds undefined. A default can replace it later.
+fn undefined_field(s: []u8, tree: []u8, at: u64, types: []u8) -> bool
+where types.len == 4096 {
+    let value = at -% 1;
+    let key = subtree(tree,at);
+    value < 4096 and types[value] == 13u8 and subtree(tree,value) == key +% 1 and peek(tree,key *% 16) == 3u8 and
+        not equal(spelling(s,tree,key),"__proto__")
+}
+
+// A missing field without a default holds undefined. It can be passed on,
+// but no operation accepts it.
+fn undefined_operand(s: []u8, tree: []u8, at: u64) -> bool / {HostIO}
+where tree.len <= 65536 {
+    let kind = peek(tree,enclosing(tree,at) *% 16);
+    not equal(spelling(s,tree,at),"undefined") and kind != 12u8 and kind != 15u8 and kind != 38u8 and kind != 22u8 and kind != 68u8
+}
+
+// Visit one node of a pattern. `state` holds the next node, the first
+// used slot, a failure code and the number of bindings that stay open
+// before the last one. Return the position after the emitted code.
+fn bind_formal(mut buf: []u8, at: u64, s: []u8, tree: []u8, i: u64, pattern: u64, frame: u64, method: u64, id: u64, region_id: u64,
+    ids: []u64, mut actual: []u64, mut types: []u8, mut values: []u64, mut bindings: []u64, mut targets: []u64, mut cells: []u64,
+    mut owners: []u64, mut keys: []u64, mut links: []u64, mut parts: []bool, mut state: []u64, row: u64, col: u64) -> u64 / {HostIO}
+where ids.len == 44, actual.len == 4096, types.len == 4096, values.len == 4096, bindings.len == 4096, targets.len == 4096, cells.len == 4096,
+    owners.len == 4096, keys.len == 4096, links.len == 4096, parts.len == 4096, state.len == 4, tree.len <= 65536 {
+    let formal = formal_owner(tree,i,method,22u8);
+    if pattern >= 4095 or frame >= 4096 or formal <= pattern or formal >= 4096 or i >= 4096 { state[2] = formal_code(0,frame); return at; }
+    let waiting = actual[pattern];
+    let fallback = formal - 1;
+    if i == formal or waiting != 0 {
+        let problem = formal_shape(s,tree,pattern,method);
+        if problem != 0 { state[2] = problem; return at; }
+        if waiting >= 4096 { state[2] = formal_code(0,frame); return at; }
+        // The default runs after the earlier parameters and before the fields.
+        if i != formal and fallback > pattern and (waiting == fallback or types[waiting] == 13u8) {
+            actual[pattern] = fallback;
+            state[0] = pattern + 1;
+            return at;
+        }
+        if waiting == pattern or types[waiting] == 13u8 { state[2] = formal_code(2,frame); return at; }
+        if types[waiting] == 152u8 { state[2] = formal_code(3,waiting); return at; }
+        if types[waiting] != 7u8 { state[2] = formal_code(1,waiting); return at; }
+        types[pattern] = 7u8;
+        values[pattern] = values[waiting];
+        actual[pattern] = 0;
+        if i == formal { state[0] = subtree(tree,pattern); return at; }
+    }
+    if i == pattern { state[0] = formal + 1; return at; }
+    let field = formal_owner(tree,i,pattern,44u8);
+    let name = formal_name(tree,field);
+    let key = formal_key(tree,field);
+    if field == 0 or field >= 4096 or name == 0 or name >= field { state[2] = formal_code(7,i); return at; }
+    let value = field - 1;
+    let optional = peek(tree,value *% 16) == 68u8;
+    let mut from = value;
+    let mut cell = 0;
+    if i == value and optional {
+        // The default is ready. A field from the command line selects it
+        // only when the argument is missing.
+        from = value -% 1;
+        let source = actual[name];
+        if source > 0 and source < 4096 and from < 4096 {
+            actual[name] = 0;
+            let first = keep_choice(state[1],id,from,source,mut owners,mut types,mut values,mut links);
+            if first <= tree.len / 16 or first >= 4095 { state[2] = if first > 0 { formal_full(i) } else { formal_code(13,from) }; return at; }
+            state[0] = field + 1;
+            state[1] = first;
+            keys[first] = 0;
+            keys[first + 1] = name;
+            bindings[name] = 0;
+            cells[name] = 0;
+            targets[name] = 0;
+            types[name] = 132u8;
+            values[name] = first;
+            let mut p = io_var(mut buf,at,1,id);
+            p = io_call(mut buf,p,ids[1],1);
+            return integer_atom(mut buf,p,values[source],64);
+        }
+    } else {
+        let place = field_place(s,tree,owners,keys,values[pattern],key);
+        let bound = if place < 4096 { bindings[place] } else { 4096 };
+        if place > 4096 and place != 262145 { state[2] = formal_code(1,pattern); return at; }
+        actual[name] = 0;
+        if bound < 4096 and types[bound] != 13u8 {
+            if types[bound] == 9u8 { state[2] = formal_code(12,name); return at; }
+            if types[bound] == 4u8 and optional {
+                // The Core test needs a default that is safe to evaluate first.
+                if not formal_pure(tree,name + 1,value) { state[2] = formal_code(13,name + 1); return at; }
+                actual[name] = bound;
+                state[0] = name + 1;
+                return at;
+            }
+            if optional and types[bound] == 132u8 and missing_choice(values[bound],owners,keys,types,links) {
+                state[2] = formal_code(16,name);
+                return at;
+            }
+            from = bound;
+            if place < 4096 { cell = cells[place]; }
+        } else {
+            if bound >= 4096 and inherited_name(spelling(s,tree,key)) { state[2] = formal_code(11,key); return at; }
+            if optional { state[0] = name + 1; return at; }
+            bindings[name] = 0;
+            cells[name] = 0;
+            targets[name] = 0;
+            types[name] = 13u8;
+            values[name] = id;
+            state[0] = field + 1;
+            return at;
+        }
+    }
+    if from >= 4096 { state[2] = formal_code(14,name); return at; }
+    let mut kind = types[from];
+    let mut result = values[from];
+    if kind == 5u8 or kind == 6u8 {
+        // Keep the parts of a text, which the next visit would change.
+        let yes = subtree(tree,from -% 1) -% 1;
+        let test = subtree(tree,yes) -% 1;
+        let first = if kind == 6u8 {
+            keep_text(tree,from,state[1],mut owners,mut types,mut values,mut targets,mut links,mut parts)
+        } else if test < 4096 {
+            keep_choice(state[1],values[test],yes,from -% 1,mut owners,mut types,mut values,mut links)
+        } else { 0 };
+        if first <= tree.len / 16 { state[2] = if first > 0 { formal_full(i) } else { formal_code(14,name) }; return at; }
+        state[1] = first;
+        kind = 132u8;
+        result = first;
+    }
+    if kind == 152u8 { state[2] = formal_code(4,from); return at; }
+    if kind == 0u8 or kind > 4u8 and kind != 7u8 and kind != 8u8 and kind != 13u8 and kind != 41u8 and kind != 42u8 and kind != 132u8 {
+        state[2] = formal_code(14,name);
+        return at;
+    }
+    // Each call starts with new bindings, because an earlier call could
+    // have left a cell or a value of another type.
+    bindings[name] = 0;
+    cells[name] = 0;
+    targets[name] = 0;
+    types[name] = kind;
+    values[name] = result;
+    state[0] = field + 1;
+    let mut p = at;
+    if cell != 0 {
+        // Read the field now. A later assignment to it must not change the name.
+        values[name] = id +% 4096;
+        p = io_var(mut buf,p,1,id +% 4096);
+        p = io_var(mut buf,p,22,cell);
+    }
+    if kind == 1u8 and written_parameter(s,tree,name,method) {
+        if cell != 0 { p = io_span(mut buf,p,ids[10],row,col); state[3] = 1; }
+        p = io_var(mut buf,p,1,id);
+        p = byte(mut buf,p,12);
+        p = io_var(mut buf,p,0,region_id);
+        p = io_var(mut buf,p,0,values[name]);
+        targets[name] = name + 1;
+        bindings[name] = field;
+        types[field] = 1u8;
+        cells[name] = id;
+    }
+    p
+}

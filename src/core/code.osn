@@ -36,7 +36,7 @@ fn nothing() -> Code[Unit] { Code { atom: Atom::Unit } }
 // One step of Core. Operands are atoms, so every step has one result.
 Value struct Step { op: Op, a: Atom, b: Atom, c: Atom }
 
-Value enum Op { Atom, Add, Less, ToU64, ToF32, ToF64, Array, Length, Load, Store }
+Value enum Op { Atom, Add, Minus, Less, Equal, ToU64, ToF32, ToF64, Array, Length, Load, Store }
 
 // These functions append steps. They do not calculate anything now.
 
@@ -53,11 +53,23 @@ pub fn plus(a: Code[F64], b: Code[F64]) -> Code[F64] / {Core} { step(Op::Add, a.
 /// `a < b`
 pub fn below(a: Code[U64], b: Code[U64]) -> Code[Bool] / {Core} { step(Op::Less, a.atom, b.atom, Atom::Unit) }
 
+/// `a < b`. A NaN operand gives false.
+pub fn below(a: Code[F64], b: Code[F64]) -> Code[Bool] / {Core} { step(Op::Less, a.atom, b.atom, Atom::Unit) }
+
+/// `a == b`. A NaN operand gives false.
+pub fn same(a: Code[F64], b: Code[F64]) -> Code[Bool] / {Core} { step(Op::Equal, a.atom, b.atom, Atom::Unit) }
+
+/// `a - b`, rounded to the nearest binary64 value.
+pub fn minus(a: Code[F64], b: Code[F64]) -> Code[F64] / {Core} { step(Op::Minus, a.atom, b.atom, Atom::Unit) }
+
 /// Drop the fraction and stop at the limits of `u64`. NaN gives 0.
 pub fn to_u64(x: Code[F64]) -> Code[U64] / {Core} { step(Op::ToU64, x.atom, Atom::Unit, Atom::Unit) }
 
 /// The nearest binary32 value.
 pub fn to_f32(x: Code[F64]) -> Code[F32] / {Core} { step(Op::ToF32, x.atom, Atom::Unit, Atom::Unit) }
+
+/// The nearest binary64 value.
+pub fn to_f64(x: Code[U64]) -> Code[F64] / {Core} { step(Op::ToF64, x.atom, Atom::Unit, Atom::Unit) }
 
 /// The same value as binary64.
 pub fn to_f64(x: Code[F32]) -> Code[F64] / {Core} { step(Op::ToF64, x.atom, Atom::Unit, Atom::Unit) }

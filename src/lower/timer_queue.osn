@@ -1,0 +1,361 @@
+use std/text { copy }
+use body { byte, integer_atom, word }
+use core { Array, Code, Core, F64, Fragment, Outcome, Site, U64, core as encode_fragment, either, fold, literal, plus, repeat, select, to_f64, variable, when }
+use diagnostics { place, place_column, place_row, row_file, row_line }
+use numbers { peek }
+use syntax { subtree }
+use std/host { HostIO, pause }
+
+// The queue of waiting timers and the loop that runs them. Time is virtual:
+// a timer is due at the time of the running callback plus its delay. The
+// earliest timer runs first, and equal times keep the order of the calls.
+//
+// due     the time of each waiting timer, or 0 for a free place
+// order   the number of its setTimeout call, which is also its handle
+// what    the node of its function
+// clock   the current time and the last number
+Value struct Queue { due: u64, order: u64, what: u64, clock: u64 }
+
+// The first IDs after the region of the program belong to the queue.
+fn queue_ids(region_id: u64) -> Queue {
+    Queue { due: region_id +% 1, order: region_id +% 2, what: region_id +% 3, clock: region_id +% 4 }
+}
+
+fn timer_fragment[t](mut buf: []u8, at: u64, result: u64, first: u64, file: u64, row: u64, col: u64,
+    move body: fn() -> Code[t] / {Core}) -> Fragment {
+    let mut names = [32]0;
+    for k in 0..32 { names[k] = first +% k % 8 +% 4096 *% (k / 8); }
+    let mut bytes = [4096]0u8;
+    let site = Site { result, names: names[0..32], file: file +% row_file(row), line: row_line(row), col };
+    let part = encode_fragment(mut bytes,0,site,move body);
+    let n = part.at;
+    let ok = match part.outcome { Outcome::Complete => true, _ => false };
+    if ok and n <= bytes.len and at <= buf.len and n <= buf.len - at { copy(mut buf[at..at + n],bytes[0..n]); }
+    Fragment { at: if ok { at +% n } else { BAD_OFFSET }, open: part.open, outcome: part.outcome }
+}
+
+// Create the empty queue and the poll in the region of the program. Leave
+// open Lets for the caller, which closes them at the end of the program.
+fn timer_setup(mut buf: []u8, at: u64, region_id: u64, room: u64, file: u64, row: u64, col: u64) -> u64 {
+    let q = queue_ids(region_id);
+    let mut p = array_new(mut buf,at,q.due,region_id,room,true);
+    p = io_span(mut buf,p,file,row,col);
+    p = array_new(mut buf,p,q.order,region_id,room,true);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_var(mut buf,p,1,q.what);
+    p = byte(mut buf,p,13);
+    p = io_var(mut buf,p,0,region_id);
+    p = integer_atom(mut buf,p,room,64);
+    p = integer_atom(mut buf,p,0,64);
+    p = io_span(mut buf,p,file,row,col);
+    p = array_new(mut buf,p,q.clock,region_id,2,true);
+    io_span(mut buf,p,file,row,col)
+}
+
+// Node and browsers use 1 for a delay outside 1..2147483647 and for NaN.
+fn timer_delay(given: Code[F64]) -> Code[F64] / {Core} {
+    let size = given.to_u64();
+    either(literal(0).below(size),
+        fn() { select(given.below(literal(f64::from_bits(4746794007244308481))),size.to_f64(),literal(1.0)) },
+        fn() { literal(1.0) })
+}
+
+// The value of the call is its handle. The plan proves that a place is free.
+fn timer_schedule(mut buf: []u8, at: u64, id: u64, first: u64, region_id: u64, decl: u64, delay: Code[F64],
+    file: u64, row: u64, col: u64) -> Fragment {
+    let q = queue_ids(region_id);
+    let due = variable[Array[F64]](q.due);
+    let order = variable[Array[F64]](q.order);
+    let what = variable[Array[U64]](q.what);
+    let clock = variable[Array[F64]](q.clock);
+    timer_fragment(mut buf,at,id,first,file,row,col) {
+        let time = clock.get(literal(0)).plus(timer_delay(delay));
+        let number = clock.get(literal(1)).plus(literal(1.0));
+        clock.set(literal(1),number);
+        let room = due.length();
+        let free = fold(literal(0),room,room,fn(i,found) { select(literal(0.0).below(due.get(i)),found,i) });
+        when(free.below(room)) {
+            due.set(free,time);
+            order.set(free,number);
+            what.set(free,literal(decl))
+        };
+        number
+    }
+}
+
+fn timer_cancel(mut buf: []u8, at: u64, id: u64, first: u64, region_id: u64, ticket: Code[F64],
+    file: u64, row: u64, col: u64) -> Fragment {
+    let q = queue_ids(region_id);
+    let due = variable[Array[F64]](q.due);
+    let order = variable[Array[F64]](q.order);
+    timer_fragment(mut buf,at,id,first,file,row,col) {
+        repeat(literal(0),due.length(),fn(i) {
+            when(order.get(i).same(ticket)) { due.set(i,literal(0.0)) }
+        })
+    }
+}
+
+// The place of the next timer, or the length of the queue.
+fn timer_next(mut buf: []u8, at: u64, id: u64, first: u64, region_id: u64, file: u64, row: u64, col: u64) -> Fragment {
+    let q = queue_ids(region_id);
+    let due = variable[Array[F64]](q.due);
+    let order = variable[Array[F64]](q.order);
+    timer_fragment(mut buf,at,id,first,file,row,col) {
+        let room = due.length();
+        fold(literal(0),room,room,fn(i,best) {
+            let time = due.get(i);
+            either(literal(0.0).below(time),fn() {
+                either(best.below(room),fn() {
+                    let least = due.get(best);
+                    either(time.same(least),
+                        fn() { select(order.get(i).below(order.get(best)),i,best) },
+                        fn() { select(time.below(least),i,best) })
+                },fn() { i })
+            },fn() { best })
+        })
+    }
+}
+
+// Take the timer out of the queue and move the clock to its time.
+fn timer_take(mut buf: []u8, at: u64, id: u64, first: u64, region_id: u64, next: Code[U64],
+    file: u64, row: u64, col: u64) -> Fragment {
+    let q = queue_ids(region_id);
+    let due = variable[Array[F64]](q.due);
+    let clock = variable[Array[F64]](q.clock);
+    timer_fragment(mut buf,at,id,first,file,row,col) {
+        let time = due.get(next);
+        let wait = time.minus(clock.get(literal(0))).to_u64();
+        due.set(next,literal(0.0));
+        clock.set(literal(0),time);
+        wait
+    }
+}
+
+fn host_request(mut buf: []u8, at: u64, operation: u64, count: u64) -> u64 {
+    let mut p = byte(mut buf,at,31);
+    p = word(mut buf,p,HOST_EFFECT);
+    p = word(mut buf,p,0);
+    p = word(mut buf,p,operation);
+    word(mut buf,p,count)
+}
+
+fn signed_zero(mut buf: []u8, at: u64) -> u64 {
+    let mut p = byte(mut buf,at,1);
+    p = word(mut buf,p,0);
+    p = word(mut buf,p,0);
+    p = byte(mut buf,p,64);
+    byte(mut buf,p,1)
+}
+
+// Every number here is below 2147483648, so no bit is lost.
+fn to_u32(mut buf: []u8, at: u64, id: u64) -> u64 {
+    let mut p = byte(mut buf,at,4);
+    p = io_var(mut buf,p,0,id);
+    p = byte(mut buf,p,32);
+    p = byte(mut buf,p,0);
+    byte(mut buf,p,1)
+}
+
+// One poll without files serves every wait. If the host has none, its
+// number is not a file, so each wait fails at once. Four open Lets.
+fn open_poll(mut buf: []u8, at: u64, region_id: u64, first: u64, file: u64, row: u64, col: u64) -> u64 {
+    let raw = first;
+    let ready = first +% 1;
+    let poll = first +% 2;
+    let bytes = first +% 3;
+    let mut p = io_var(mut buf,at,1,raw);
+    p = host_request(mut buf,p,HOST_NEW_POLL,0);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_var(mut buf,p,1,ready);
+    p = byte(mut buf,p,3);
+    p = byte(mut buf,p,16);
+    p = signed_zero(mut buf,p);
+    p = io_var(mut buf,p,0,raw);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_var(mut buf,p,1,poll);
+    p = byte(mut buf,p,2);
+    p = io_var(mut buf,p,0,ready);
+    p = to_u32(mut buf,p,raw);
+    p = io_span(mut buf,p,file,row,col);
+    p = byte(mut buf,p,0);
+    p = integer_atom(mut buf,p,4294967295,32);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_var(mut buf,p,1,bytes);
+    p = byte(mut buf,p,13);
+    p = io_var(mut buf,p,0,region_id);
+    p = integer_atom(mut buf,p,12,64);
+    p = integer_atom(mut buf,p,0,8);
+    io_span(mut buf,p,file,row,col)
+}
+
+// Ask the poll to wait. The value tells whether a signal came too early.
+fn wait_once(mut buf: []u8, at: u64, poll: u64, short: u64, first: u64, file: u64, row: u64, col: u64) -> u64 {
+    let lent = first;
+    let came = first +% 1;
+    let mut p = io_var(mut buf,at,1,came);
+    p = io_var(mut buf,p,21,poll +% 1);
+    p = byte(mut buf,p,1);
+    p = io_id(mut buf,p,lent);
+    p = host_request(mut buf,p,HOST_WAIT,4);
+    p = io_var(mut buf,p,0,poll);
+    p = io_var(mut buf,p,0,lent);
+    p = integer_atom(mut buf,p,12,64);
+    p = io_var(mut buf,p,0,short);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_span(mut buf,p,file,row,col);
+    p
+}
+
+fn came_early(mut buf: []u8, at: u64, came: u64, file: u64, row: u64, col: u64) -> u64 {
+    let mut p = byte(mut buf,at,3);
+    p = byte(mut buf,p,15);
+    p = io_var(mut buf,p,0,came);
+    p = signed_zero(mut buf,p);
+    io_span(mut buf,p,file,row,col)
+}
+
+// Wait on the empty poll. An interrupted wait starts again, because a timer
+// can be late and cannot be early. The first wait stands outside the loop,
+// so Osnova sees that every callback follows a wait. Four open Lets.
+fn timer_wait(mut buf: []u8, at: u64, poll: u64, wait: u64, first: u64, file: u64, row: u64, col: u64) -> u64 {
+    let short = first;
+    let early = first +% 1;
+    let again = first +% 2;
+    let mut p = io_var(mut buf,at,1,short);
+    p = to_u32(mut buf,p,wait);
+    p = io_span(mut buf,p,file,row,col);
+    p = wait_once(mut buf,p,poll,short,first +% 4,file,row,col);
+    p = io_var(mut buf,p,1,early);
+    p = came_early(mut buf,p,first +% 5,file,row,col);
+    p = io_var(mut buf,p,1,first +% 3);
+    p = io_var(mut buf,p,38,first +% 4096);
+    p = integer_atom(mut buf,p,1,64);
+    p = integer_atom(mut buf,p,64,64);
+    p = io_id(mut buf,p,again);
+    p = io_var(mut buf,p,0,early);
+    p = io_id(mut buf,p,first +% 4097);
+    p = word(mut buf,p,0);
+    p = byte(mut buf,p,0);
+    p = byte(mut buf,p,0);
+    p = byte(mut buf,p,2);
+    p = io_var(mut buf,p,0,again);
+    p = wait_once(mut buf,p,poll,short,first +% 6,file,row,col);
+    p = came_early(mut buf,p,first +% 7,file,row,col);
+    p = io_span(mut buf,p,file,row,col);
+    p = lower_boolean(mut buf,p,0,file,row,col);
+    p = io_span(mut buf,p,file,row,col);
+    io_span(mut buf,p,file,row,col)
+}
+
+fn close_poll(mut buf: []u8, at: u64, first: u64, file: u64, row: u64, col: u64) -> u64 {
+    let mut p = io_var(mut buf,at,1,first +% 4);
+    p = byte(mut buf,p,2);
+    p = io_var(mut buf,p,0,first +% 1);
+    p = io_var(mut buf,p,1,first +% 5);
+    p = host_request(mut buf,p,HOST_CLOSE,1);
+    p = io_var(mut buf,p,0,first +% 2);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_unit(mut buf,p,file,row,col);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_unit(mut buf,p,file,row,col);
+    io_span(mut buf,p,file,row,col)
+}
+
+// Push the positions of Lets that close at the end of their block.
+fn keep_open(mut spans: []u64, mut state: []u64, count: u64, row: u64, col: u64) -> bool
+where spans.len == 8192, state.len == 3 {
+    let first = state[1];
+    let end = first +% count;
+    if first > end or end >= 8192 { return false; }
+    for j in first..end { spans[j] = place(row,col); }
+    state[1] = end;
+    true
+}
+
+// A callback owns a region, so a long chain of timers keeps no memory.
+fn callback_region(first: u64) -> u64 { first +% 12288 }
+
+// Each visit emits the code between two callbacks. `timer[1]` is the next
+// function to expand or zero at the end. The other words are the depth of
+// the loop, of its body and of the arm, the first ID and the last function.
+fn timer_turn(mut buf: []u8, at: u64, tree: []u8, ids: []u64, region_id: u64, first: u64, timing: []u64,
+    mut timer: []u64, mut spans: []u64, mut state: []u64, row: u64, col: u64) -> u64 / {HostIO}
+where tree.len <= 65536, ids.len == 44, timing.len == 4096, timer.len == 8, spans.len == 8192, state.len == 3 {
+    let file = ids[10];
+    let n = tree.len / 16;
+    let mut p = at;
+    if timer[2] == 0 {
+        timer[2] = first;
+        p = open_poll(mut buf,p,region_id,first,file,row,col);
+        if not keep_open(mut spans,mut state,4,row,col) { return BAD_OFFSET; }
+        timer[3] = state[1];
+        p = lower_loop(mut buf,p,first +% 6,0,0);
+        let next = first +% 7;
+        let found = timer_next(mut buf,p,next,first +% 8,region_id,file,row,col);
+        if found.at == BAD_OFFSET { return BAD_OFFSET; }
+        p = io_span(mut buf,found.at,file,row,col);
+        let some = next +% 4096;
+        p = io_var(mut buf,p,1,some);
+        p = byte(mut buf,p,3);
+        p = byte(mut buf,p,15);
+        p = io_var(mut buf,p,0,next);
+        p = integer_atom(mut buf,p,timer[0],64);
+        p = io_span(mut buf,p,file,row,col);
+        if not keep_open(mut spans,mut state,found.open +% 2,row,col) { return BAD_OFFSET; }
+        p = byte(mut buf,p,2);
+        p = io_var(mut buf,p,0,some);
+        timer[4] = state[1];
+        let wait = next +% 8192;
+        let taken = timer_take(mut buf,p,wait,first +% 16,region_id,variable(next),file,row,col);
+        if taken.at == BAD_OFFSET { return BAD_OFFSET; }
+        p = io_span(mut buf,taken.at,file,row,col);
+        p = array_access(mut buf,p,next +% 12288,region_id +% 3,next,false,false,0);
+        p = io_span(mut buf,p,file,row,col);
+        p = timer_wait(mut buf,p,first +% 2,wait,first +% 24,file,row,col);
+        if not keep_open(mut spans,mut state,taken.open +% 6,row,col) { return BAD_OFFSET; }
+    } else {
+        // Close the arm of the function that just ended.
+        p = io_unit(mut buf,p,file,row,col);
+        p = lower_close(mut buf,p,spans,state[1],timer[5],file);
+        p = io_span(mut buf,p,file,row,col);
+        state[1] = timer[5];
+        p = io_unit(mut buf,p,file,row,col);
+        p = io_span(mut buf,p,file,row,col);
+        if not keep_open(mut spans,mut state,1,row,col) { return BAD_OFFSET; }
+    }
+    let base = timer[2];
+    let what = base +% 7 +% 12288;
+    for decl in timer[1] +% 1..n {
+        pause();
+        if decl < 4096 and timing[decl] == 1 and peek(tree,decl * 16) == 33u8 {
+            let test = first +% 1 +% 4096 *% 3;
+            p = io_var(mut buf,p,1,test);
+            p = byte(mut buf,p,3);
+            p = byte(mut buf,p,14);
+            p = io_var(mut buf,p,0,what);
+            p = integer_atom(mut buf,p,decl,64);
+            p = io_span(mut buf,p,file,row,col);
+            if not keep_open(mut spans,mut state,1,row,col) { return BAD_OFFSET; }
+            p = io_var(mut buf,p,1,first +% 2 +% 4096 *% 3);
+            p = byte(mut buf,p,2);
+            p = io_var(mut buf,p,0,test);
+            p = io_var(mut buf,p,9,callback_region(first));
+            p = byte(mut buf,p,0);
+            timer[1] = decl;
+            timer[5] = state[1];
+            return p;
+        }
+    }
+    p = lower_boolean(mut buf,p,1,file,row,col);
+    p = lower_close(mut buf,p,spans,state[1],timer[4],file);
+    p = lower_boolean(mut buf,p,0,file,row,col);
+    p = io_span(mut buf,p,file,row,col);
+    p = lower_close(mut buf,p,spans,timer[4],timer[3],file);
+    p = io_span(mut buf,p,file,row,col);
+    state[1] = timer[3];
+    p = close_poll(mut buf,p,base,file,row,col);
+    timer[0] = 0;
+    timer[1] = 0;
+    if keep_open(mut spans,mut state,2,row,col) { p } else { BAD_OFFSET }
+}

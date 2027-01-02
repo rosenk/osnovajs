@@ -1,0 +1,614 @@
+use fold { closed_callee, scalar_op, trunc_number }
+use lexer { equal }
+use numbers { peek, read_number }
+use syntax { node_end, node_start, same_key, spelling, subtree }
+use std/host { HostIO, pause }
+
+// The plan of the timers of a program that reads its arguments. Timers run
+// from one queue after the last statement of the module, so their number
+// must have a bound before the package exists.
+//
+// A count is stored plus one. Zero means that nothing bounds it.
+
+// A refused plan holds the call plus this number.
+const TIMER_REFUSED: u64 = 131072;
+const TIMER_CANCEL: u64 = 8192;
+const MANY: u64 = 4503599627370496;
+
+fn times(a: u64, b: u64) -> u64 {
+    if a == 0 or b == 0 { return 0; }
+    let x = a - 1;
+    let y = b - 1;
+    if x == 0 or y == 0 { return 1; }
+    if x >= MANY or y >= MANY or y > MANY / x { return MANY + 1; }
+    x *% y +% 1
+}
+
+fn together(a: u64, b: u64) -> u64 {
+    if a == 0 or b == 0 { return 0; }
+    if a > MANY or b > MANY { return MANY + 1; }
+    a + b - 1
+}
+
+fn unwrapped(tree: []u8, i: u64) -> u64 {
+    let mut at = i;
+    for j in 0..16 { if peek(tree,at *% 16) == 11u8 { at = at -% 1; } }
+    at
+}
+
+fn nothing_known() -> f64 { f64::from_bits(9221120237041090560) }
+
+fn literal_number(s: []u8, tree: []u8, node: u64) -> f64 / {HostIO} {
+    let i = unwrapped(tree,node);
+    let negative = peek(tree,i *% 16) == 29u8 and peek(s,node_start(tree,i)) == '-';
+    let at = if negative { unwrapped(tree,i -% 1) } else { i };
+    let text = spelling(s,tree,at);
+    if peek(tree,at *% 16) != 9u8 or text.len == 0 { return nothing_known(); }
+    let x = read_number(text);
+    if negative { 0.0 - x } else { x }
+}
+
+fn whole(x: f64) -> bool { x >= -4503599627370496.0 and x <= 4503599627370496.0 and trunc_number(x) == x }
+
+fn repeats(k: u8) -> bool { k == 48u8 or k == 49u8 or k == 50u8 or k == 51u8 or k == 62u8 }
+fn holds_code(k: u8) -> bool { k == 33u8 or k == 34u8 or k == 36u8 or k == 37u8 }
+
+// 1 schedules and 2 cancels. Another use of these names is not a call here.
+fn timer_operation(s: []u8, tree: []u8, call: u64) -> u64 {
+    let f = subtree(tree,call);
+    if peek(tree,call *% 16) != 12u8 or f >= call or peek(tree,f *% 16) != 2u8 or closed_callee(tree,call) != f { return 0; }
+    if equal(spelling(s,tree,f),"setTimeout") { 1 } else if equal(spelling(s,tree,f),"clearTimeout") { 2 } else { 0 }
+}
+
+// The only binding of this name in the program, plus one.
+fn only_binding(s: []u8, tree: []u8, name_at: u64) -> u64 / {HostIO}
+where tree.len <= 65536 {
+    let mut found = 0;
+    for j in 0..tree.len / 16 {
+        pause();
+        if peek(tree,j * 16) == 8u8 and same_key(s,tree,j,name_at) {
+            if found > 0 { return 0; }
+            found = j + 1;
+        }
+    }
+    found
+}
+
+// The function or module that runs this node.
+fn code_owner(tree: []u8, i: u64) -> u64 / {HostIO}
+where tree.len <= 65536 {
+    let n = tree.len / 16;
+    if i < n {
+        for j in i + 1..n {
+            pause();
+            if subtree(tree,j) <= i and holds_code(peek(tree,j * 16)) { return j; }
+        }
+    }
+    n -% 1
+}
+
+// The declaration node of a name that belongs to the module.
+fn module_declarator(s: []u8, tree: []u8, name_at: u64, mutable: bool) -> u64 / {HostIO}
+where tree.len <= 65536 {
+    let n = tree.len / 16;
+    if name_at >= n { return 0; }
+    for j in name_at + 1..n {
+        pause();
+        if peek(tree,j * 16) == 24u8 and subtree(tree,j) <= name_at {
+            let list = enclosing(tree,j);
+            let word = declaration_word(s,tree,list);
+            if subtree(tree,j) == name_at and j > name_at + 1 and enclosing(tree,list) == n -% 1 and
+                (word == 'c' or mutable and word == 'l') { return j; }
+            return 0;
+        }
+    }
+    0
+}
+
+// The change of a counter by this node. Zero means that it is not constant.
+fn counter_step(s: []u8, tree: []u8, i: u64, name_at: u64) -> f64 / {HostIO} {
+    let lhs = subtree(tree,i);
+    if lhs >= i or peek(tree,lhs *% 16) != 2u8 or not same_key(s,tree,lhs,name_at) { return 0.0; }
+    if peek(tree,i *% 16) == 30u8 {
+        if lhs != i -% 1 { return 0.0; }
+        let text = spelling(s,tree,i);
+        if text.len < 3 { return 0.0; }
+        if equal(text[0..2],"++") or equal(text[text.len - 2..text.len],"++") { return 1.0; }
+        if equal(text[0..2],"--") or equal(text[text.len - 2..text.len],"--") { return -1.0; }
+        return 0.0;
+    }
+    let rhs = i -% 1;
+    if peek(tree,i *% 16) != 27u8 or subtree(tree,rhs) != lhs + 1 { return 0.0; }
+    let op = scalar_op(s,node_end(tree,lhs),node_start(tree,rhs));
+    let mut amount = 0.0;
+    let mut minus = equal(op,"-=");
+    if minus or equal(op,"+=") { amount = literal_number(s,tree,rhs); }
+    else if equal(op,"=") and peek(tree,rhs *% 16) == 26u8 and rhs > 0 {
+        let left = subtree(tree,rhs);
+        let right = rhs - 1;
+        if left >= right or peek(tree,left *% 16) != 2u8 or not same_key(s,tree,left,name_at) or
+            subtree(tree,right) != left + 1 { return 0.0; }
+        let sum = scalar_op(s,node_end(tree,left),node_start(tree,right));
+        minus = equal(sum,"-");
+        if not minus and not equal(sum,"+") { return 0.0; }
+        amount = literal_number(s,tree,right);
+    }
+    if not whole(amount) { return 0.0; }
+    if minus { 0.0 - amount } else { amount }
+}
+
+// Writes outside this pattern keep their targets in the pattern itself.
+fn pattern_write(tree: []u8, i: u64) -> bool {
+    let k = peek(tree,(subtree(tree,i -% 1) -% 1) *% 16);
+    peek(tree,i *% 16) == 27u8 and k != 2u8 and k != 13u8 and k != 21u8 and k != 11u8
+}
+
+// An upper bound of this number. A dynamic value can also be NaN, and then
+// every comparison with it fails. `exact` refuses such a value. `late` code
+// runs only after the statements of the module.
+fn top_value(s: []u8, tree: []u8, node: u64, exact: bool, late: bool) -> f64 / {HostIO}
+where tree.len <= 65536 {
+    let n = tree.len / 16;
+    let mut at = unwrapped(tree,node);
+    for turn in 0..8 {
+        pause();
+        let x = literal_number(s,tree,at);
+        if x == x { return x; }
+        let i = at;
+        if i >= n { return nothing_known(); }
+        if peek(tree,i *% 16) == 2u8 {
+            let bound = only_binding(s,tree,i);
+            if bound == 0 { return nothing_known(); }
+            let name_at = bound -% 1;
+            let decl = module_declarator(s,tree,name_at,true);
+            if decl == 0 or decl >= n { return nothing_known(); }
+            let mut writes = 0;
+            let mut write_at = 0;
+            for j in 0..n {
+                pause();
+                let k = peek(tree,j * 16);
+                if k == 27u8 or k == 30u8 {
+                    if pattern_write(tree,j) { return nothing_known(); }
+                    if same_key(s,tree,subtree(tree,j),name_at) { writes = writes +% 1; write_at = j; }
+                }
+            }
+            if writes == 0 { at = unwrapped(tree,decl -% 1); }
+            else {
+                let arm = write_at +% 2;
+                if exact or not late or writes != 1 or arm >= n or enclosing(tree,arm) != n -% 1 { return nothing_known(); }
+                let limit = clamp_limit(s,tree,arm,name_at);
+                if limit == 0 { return nothing_known(); }
+                return f64(limit -% 1);
+            }
+        } else if peek(tree,i *% 16) == 12u8 and not exact {
+            let first = subtree(tree,i);
+            if first +% 2 >= i or peek(tree,(first +% 2) *% 16) != 21u8 or not equal(spelling(s,tree,first),"Math") or
+                not equal(spelling(s,tree,first +% 1),"min") { return nothing_known(); }
+            let mut cursor = i;
+            let mut least = nothing_known();
+            for j in first..i {
+                pause();
+                let arg = cursor -% 1;
+                if arg > first +% 2 and arg < i {
+                    let y = literal_number(s,tree,arg);
+                    if y == y and (least != least or y < least) { least = y; }
+                    cursor = subtree(tree,arg);
+                }
+            }
+            return least;
+        } else { return nothing_known(); }
+    }
+    nothing_known()
+}
+
+fn comparison(op: []u8) -> u64 {
+    if equal(op,"<") { 1 } else if equal(op,"<=") { 2 } else if equal(op,">") { 3 } else if equal(op,">=") { 4 } else { 0 }
+}
+
+// How often a call can run behind `counter < limit`. The counter belongs to
+// the module, starts at an integer and every write moves it in one
+// direction. One of the writes runs each time that the call runs, because it
+// is a statement of a block around the call.
+fn counter_limit(s: []u8, tree: []u8, test: u64, call: u64, passed: bool, late: bool) -> u64 / {HostIO}
+where tree.len <= 65536 {
+    let n = tree.len / 16;
+    let cmp = unwrapped(tree,test);
+    if cmp == 0 or cmp >= n or call >= n or peek(tree,cmp *% 16) != 26u8 { return 0; }
+    let right = cmp -% 1;
+    let left = subtree(tree,right) -% 1;
+    if left >= right { return 0; }
+    let code = comparison(scalar_op(s,node_end(tree,left),node_start(tree,right)));
+    if code == 0 { return 0; }
+    let mut best = 0;
+    for side in 0..2 {
+        pause();
+        let counter = unwrapped(tree,if side == 0 { left } else { right });
+        let limit_at = if side == 0 { right } else { left };
+        // `a < b` is `b > a`, and its failure is `a >= b`.
+        let rule = if side == 0 { code } else if code == 1 { 3 } else if code == 2 { 4 } else if code == 3 { 1 } else { 2 };
+        let op = if passed { rule } else if rule == 1 { 4 } else if rule == 2 { 3 } else if rule == 3 { 2 } else { 1 };
+        let bound = if counter < n and peek(tree,counter *% 16) == 2u8 { only_binding(s,tree,counter) } else { 0 };
+        let decl = if bound > 0 { module_declarator(s,tree,bound -% 1,true) } else { 0 };
+        let start = if decl > 0 { literal_number(s,tree,decl -% 1) } else { nothing_known() };
+        let limit = if whole(start) { top_value(s,tree,limit_at,not passed,late) } else { nothing_known() };
+        let rising = op <= 2;
+        // A falling counter needs a lower bound, so its limit must be exact.
+        let lower = if rising { limit } else if whole(start) { top_value(s,tree,limit_at,true,late) } else { limit };
+        if bound > 0 and lower >= -4503599627370496.0 and lower <= 4503599627370496.0 {
+            let name_at = bound -% 1;
+            let t = trunc_number(lower);
+            let floor = if t > lower { t - 1.0 } else { t };
+            let ceil = if t < lower { t + 1.0 } else { t };
+            let last = if op == 1 { ceil - 1.0 } else if op == 2 { floor } else if op == 3 { floor + 1.0 } else { ceil };
+            let room = if rising { last - start } else { start - last };
+            let mut steady = true;
+            for j in 0..n {
+                pause();
+                let k = peek(tree,j * 16);
+                if k == 27u8 or k == 30u8 {
+                    if pattern_write(tree,j) { return 0; }
+                    if same_key(s,tree,subtree(tree,j),name_at) {
+                        let step = counter_step(s,tree,j,name_at);
+                        if not (if rising { step > 0.0 } else { step < 0.0 }) { steady = false; }
+                    }
+                }
+            }
+            if steady {
+                let found = moving_limit(s,tree,test,call,name_at,room);
+                if found > 0 and (best == 0 or found < best) { best = found; }
+            }
+        }
+    }
+    best
+}
+
+fn moving_limit(s: []u8, tree: []u8, test: u64, call: u64, name_at: u64, room: f64) -> u64 / {HostIO}
+where tree.len <= 65536 {
+    let n = tree.len / 16;
+    let mut best = 0;
+    if call >= n { return 0; }
+    for j in call + 1..n {
+        pause();
+        let first = subtree(tree,j);
+        let k = peek(tree,j * 16);
+        if first <= call {
+            if repeats(k) or holds_code(k) { return best; }
+            if k == 17u8 or k == 18u8 {
+                let mut cursor = j;
+                for turn in first..j {
+                    pause();
+                    let item = cursor -% 1;
+                    if item >= first and item < j {
+                        let step = if peek(tree,item *% 16) == 32u8 { counter_step(s,tree,item -% 1,name_at) } else { 0.0 };
+                        let size = u64(if step < 0.0 { 0.0 - step } else { step });
+                        if size > 0 and (item < call or not leaves(tree,call,item)) {
+                            // The counter moved at least once between two runs of the call.
+                            let count = if room < 0.0 { 0 } else {
+                                let full = u64(room) / size;
+                                if item < subtree(tree,test) { full } else { full +% 1 }
+                            };
+                            if best == 0 or count +% 1 < best { best = count +% 1; }
+                        }
+                        cursor = subtree(tree,item);
+                    }
+                }
+            }
+        }
+    }
+    best
+}
+
+// Control can leave the block between these two nodes.
+fn leaves(tree: []u8, from: u64, to: u64) -> bool / {HostIO} {
+    for j in from..to {
+        pause();
+        let k = peek(tree,j *% 16);
+        if k == 25u8 or k == 52u8 or k == 53u8 or k == 54u8 { return true; }
+    }
+    false
+}
+
+// The conditions around a call, up to its function or its innermost loop.
+fn guard_limit(s: []u8, tree: []u8, call: u64, late: bool) -> u64 / {HostIO}
+where tree.len <= 65536 {
+    let n = tree.len / 16;
+    let mut best = 0;
+    if call >= n { return 0; }
+    for j in call + 1..n {
+        pause();
+        let k = peek(tree,j * 16);
+        if subtree(tree,j) <= call {
+            if repeats(k) or holds_code(k) { return best; }
+            if k == 47u8 {
+                let last = j -% 1;
+                let prior = subtree(tree,last) -% 1;
+                let pair = prior < last and subtree(tree,prior) != subtree(tree,j);
+                let arm = if pair { prior } else { last };
+                let test = subtree(tree,arm) -% 1;
+                let passed = subtree(tree,arm) <= call and call <= arm;
+                if test < arm and call > test {
+                    let mut at = test;
+                    for turn in test..test +% 64 {
+                        pause();
+                        let part = at;
+                        let root = unwrapped(tree,part);
+                        let right = root -% 1;
+                        let left = subtree(tree,right) -% 1;
+                        let both = passed and root < n and peek(tree,root *% 16) == 28u8 and left < right and
+                            equal(scalar_op(s,node_end(tree,left),node_start(tree,right)),"&&");
+                        if part < n {
+                            let count = counter_limit(s,tree,if both { right } else { part },call,passed,late);
+                            if count > 0 and (best == 0 or count < best) { best = count; }
+                            at = if both { left } else { n };
+                        }
+                    }
+                }
+            }
+        }
+    }
+    best
+}
+
+// How often the loops inside the function run this node in one call.
+fn loop_times(s: []u8, tree: []u8, i: u64, step: []u64, strides: []u64) -> u64 / {HostIO}
+where tree.len <= 65536, step.len == 4096, strides.len == 4096 {
+    let n = tree.len / 16;
+    let mut count = 2;
+    if i >= n { return 0; }
+    for j in i + 1..n {
+        pause();
+        let k = peek(tree,j * 16);
+        if subtree(tree,j) <= i {
+            if holds_code(k) { return count; }
+            if k == 48u8 and j < 4096 {
+                let test = subtree(tree,step[j]) -% 1;
+                let limit = if step[j] > 0 and test < j { loop_limit(s,tree,j,subtree(tree,test),step[j],strides[j]) } else { 0 };
+                count = if limit == 0 { 0 } else { times(count,limit +% 1) };
+            } else if repeats(k) { count = 0; }
+        }
+    }
+    count
+}
+
+// A call or a callback names a function of the module. Return its node.
+fn module_function(s: []u8, tree: []u8, name_at: u64, skip: []u64) -> u64 / {HostIO}
+where tree.len <= 65536, skip.len == 4096 {
+    let n = tree.len / 16;
+    let bound = if peek(tree,name_at *% 16) == 2u8 { only_binding(s,tree,name_at) } else { 0 };
+    if bound == 0 or bound > 4096 { return 0; }
+    let decl = skip[bound -% 1];
+    if decl < bound or decl >= n or peek(tree,decl *% 16) != 33u8 or subtree(tree,decl) != bound -% 1 or
+        enclosing(tree,decl) != n -% 1 { return 0; }
+    for j in 0..n {
+        pause();
+        let k = peek(tree,j * 16);
+        if (k == 27u8 or k == 30u8) and (pattern_write(tree,j) or same_key(s,tree,subtree(tree,j),name_at)) { return 0; }
+    }
+    decl
+}
+
+// Fill `timing`: a schedule holds its function plus one, a cancel holds
+// TIMER_CANCEL and the function of a timer holds one. `timer[0]` is the
+// largest number of timers that can wait together. Zero means no timers.
+// A nonzero result names the call that has no plan.
+fn plan_timers(s: []u8, tree: []u8, skip: []u64, step: []u64, strides: []u64,
+    mut deferred: []bool, mut timing: []u64, mut timer: []u64) -> u64 / {HostIO}
+where s.len <= 2097152, tree.len <= 65536, skip.len == 4096, step.len == 4096, strides.len == 4096,
+    deferred.len == 4096, timing.len == 4096, timer.len == 8 {
+    let n = tree.len / 16;
+    if n < 6 or n > 4096 { return 0; }
+    let root = n - 1;
+    let mut reads = false;
+    let mut first_call = 0;
+    for j in 0..n {
+        pause();
+        let k = peek(tree,j * 16);
+        if k == 2u8 and equal(spelling(s,tree,j),"process") { reads = true; }
+        if k == 8u8 and (equal(spelling(s,tree,j),"setTimeout") or equal(spelling(s,tree,j),"clearTimeout")) { return 0; }
+        if first_call == 0 and timer_operation(s,tree,j) > 0 { first_call = j; }
+    }
+    // The evaluator runs programs without input together with their timers.
+    if not reads or first_call == 0 { return 0; }
+    // A direct call of a module function holds that function plus one.
+    let mut calls = [4096]0;
+    let mut owners = [4096]0;
+    let mut loose = false;
+    let mut counted = [4096]true;
+    let mut direct = [4096]false;
+    for j in 0..n {
+        pause();
+        let k = peek(tree,j * 16);
+        let op = timer_operation(s,tree,j);
+        let f = subtree(tree,j);
+        if op > 0 and f < 4095 and f + 1 < j {
+            deferred[f] = true;
+            owners[j] = code_owner(tree,j);
+            let parent = enclosing(tree,j);
+            let use_kind = peek(tree,parent *% 16);
+            let last = j -% 1;
+            if op == 2 {
+                if use_kind != 32u8 or subtree(tree,last) != f + 1 { return j + 1; }
+                timing[j] = TIMER_CANCEL;
+            } else {
+                let decl = module_function(s,tree,f + 1,skip);
+                let delayed = last > f + 1;
+                if decl < 3 or decl >= 4096 { return j + 1; }
+                if delayed and subtree(tree,last) != f + 2 or
+                    use_kind != 32u8 and use_kind != 24u8 and use_kind != 27u8 or
+                    use_kind == 27u8 and peek(tree,enclosing(tree,parent) *% 16) != 32u8 { return j + 1; }
+                let params = subtree(tree,decl -% 1) -% 1;
+                if params >= decl or peek(tree,params *% 16) != 19u8 or subtree(tree,params) != params { return j + 1; }
+                deferred[f + 1] = true;
+                timing[j] = decl +% 1;
+                if decl < 4096 { timing[decl] = 1; }
+            }
+        } else if op > 0 { return j + 1; }
+    }
+    for j in 0..n {
+        pause();
+        if peek(tree,j * 16) == 2u8 and not deferred[j] {
+            let decl = module_function(s,tree,j,skip);
+            if decl > 0 and decl < 4096 {
+                let parent = enclosing(tree,j);
+                let owner = code_owner(tree,j);
+                if parent < 4096 and peek(tree,parent *% 16) == 12u8 and subtree(tree,parent) == j and
+                    (owner == root or owner < 4096 and peek(tree,owner *% 16) == 33u8 and enclosing(tree,owner) == root) {
+                    calls[parent] = decl + 1;
+                    owners[parent] = owner;
+                    direct[decl] = true;
+                } else { counted[decl] = false; direct[decl] = true; loose = true; }
+            }
+        }
+    }
+    let mut repeat_count = [4096]0;
+    let mut guarded = [4096]0;
+    for j in 0..n {
+        pause();
+        if calls[j] > 0 or timing[j] > 1 and timing[j] != TIMER_CANCEL and peek(tree,j * 16) == 12u8 {
+            repeat_count[j] = loop_times(s,tree,j,step,strides);
+            let owner = owners[j];
+            if calls[j] == 0 and (owner >= 4096 or owner != root and
+                (peek(tree,owner *% 16) != 33u8 or enclosing(tree,owner) != root)) { return j + 1; }
+            guarded[j] = guard_limit(s,tree,j,owner != root and owner < 4096 and not direct[owner]);
+        }
+    }
+    // A function runs as often as its timers and its calls together. Repeat
+    // until no count becomes known. A cycle without a guard stays unknown.
+    let mut runs = [4096]0;
+    let mut fires = [4096]0;
+    runs[root] = 2;
+    let mut sums = [4096]1;
+    let mut due = [4096]1;
+    let mut changed = true;
+    for round in 0..n {
+        pause();
+        if changed {
+            changed = false;
+            for j in 0..n { pause(); sums[j] = 1; due[j] = 1; }
+            for j in 0..n {
+                pause();
+                let owner = owners[j];
+                let scheduled = timing[j] > 1 and timing[j] != TIMER_CANCEL and peek(tree,j * 16) == 12u8;
+                let target = if scheduled { timing[j] -% 1 } else { calls[j] -% 1 };
+                if target < 4096 and owner < 4096 {
+                    let open = times(runs[owner],repeat_count[j]);
+                    let count = if guarded[j] > 0 and (open == 0 or guarded[j] < open) { guarded[j] } else { open };
+                    sums[target] = together(sums[target],count);
+                    if scheduled { due[target] = together(due[target],count); }
+                }
+            }
+            for j in 0..n {
+                pause();
+                if peek(tree,j * 16) == 33u8 {
+                    let total = if counted[j] { sums[j] } else { 0 };
+                    if total != runs[j] or due[j] != fires[j] { changed = true; }
+                    runs[j] = total;
+                    fires[j] = due[j];
+                }
+            }
+        }
+    }
+    let mut total = 1;
+    for j in 0..n {
+        pause();
+        if timing[j] > 1 and timing[j] != TIMER_CANCEL and peek(tree,j * 16) == 12u8 {
+            let owner = owners[j];
+            let open = if owner < 4096 { times(runs[owner],repeat_count[j]) } else { 0 };
+            let count = if guarded[j] > 0 and (open == 0 or guarded[j] < open) { guarded[j] } else { open };
+            if count == 0 { return j +% TIMER_REFUSED; }
+            total = together(total,count);
+        }
+    }
+    let mut most = total;
+    if not loose {
+        let waiting = waiting_limit(tree,timing,calls,repeat_count,fires);
+        if waiting > 0 and waiting < most { most = waiting; }
+    }
+    timer[0] = if most <= 1 { 1 } else { most -% 1 };
+    timer[7] = first_call;
+    if timer[0] > 65536 { return first_call +% TIMER_REFUSED *% 2; }
+    0
+}
+
+// Each callback frees its own place. Only the calls beyond the first one in
+// the same run can make the queue longer.
+fn waiting_limit(tree: []u8, timing: []u64, calls: []u64, repeat_count: []u64, fires: []u64) -> u64 / {HostIO}
+where tree.len <= 65536, timing.len == 4096, calls.len == 4096, repeat_count.len == 4096, fires.len == 4096 {
+    let n = tree.len / 16;
+    if n == 0 or n > 4096 { return 0; }
+    let mut burst = [4096]1;
+    let mut made = [4096]1;
+    let mut functions = 0;
+    for j in 0..n { pause(); if peek(tree,j * 16) == 33u8 { functions = functions +% 1; } }
+    let mut changed = true;
+    for round in 0..n {
+        pause();
+        // More rounds than functions mean recursion.
+        if changed and round <= functions +% 1 {
+            changed = false;
+            for i in 0..n {
+                pause();
+                let k = peek(tree,i * 16);
+                let first = subtree(tree,i);
+                let mut sum = 1;
+                let mut largest = 1;
+                let mut cursor = i;
+                if first < i {
+                    for turn in first..i {
+                        pause();
+                        let item = cursor -% 1;
+                        if item >= first and item < i {
+                            sum = together(sum,made[item]);
+                            // The test is the last child of this walk.
+                            if subtree(tree,item) != first and (made[item] == 0 or largest != 0 and made[item] > largest) { largest = made[item]; }
+                            else if subtree(tree,item) == first and (k == 47u8 or k == 31u8) {
+                                sum = if largest == 0 { 0 } else { together(largest,made[item]) };
+                            }
+                            cursor = subtree(tree,item);
+                        }
+                    }
+                }
+                // One loop statement repeats all its calls the same number of times.
+                if repeats(k) and sum != 1 { sum = loop_sum(tree,i,timing,calls,burst,repeat_count); }
+                if k == 12u8 {
+                    if timing[i] > 1 and timing[i] != TIMER_CANCEL { sum = together(sum,2); }
+                    let target = calls[i] -% 1;
+                    if target < 4096 { sum = together(sum,burst[target]); }
+                }
+                if k == 33u8 and i > 0 {
+                    if made[i -% 1] != burst[i] { burst[i] = made[i -% 1]; changed = true; }
+                }
+                made[i] = if holds_code(k) { 1 } else { sum };
+            }
+            burst[n - 1] = made[n - 1];
+        }
+    }
+    if changed { return 0; }
+    let mut waiting = burst[n - 1];
+    for j in 0..n {
+        pause();
+        if peek(tree,j * 16) == 33u8 and fires[j] > 1 {
+            if burst[j] == 0 { return 0; }
+            if burst[j] > 2 { waiting = together(waiting,times(fires[j],burst[j] -% 1)); }
+        }
+    }
+    waiting
+}
+
+// All schedules of a loop. `repeat_count` includes the loops around it too,
+// so this is an upper bound.
+fn loop_sum(tree: []u8, root: u64, timing: []u64, calls: []u64, burst: []u64, repeat_count: []u64) -> u64 / {HostIO}
+where tree.len <= 65536, timing.len == 4096, calls.len == 4096, burst.len == 4096, repeat_count.len == 4096 {
+    let first = subtree(tree,root);
+    let mut sum = 1;
+    if first >= root or root >= 4096 { return 0; }
+    for j in first..root {
+        pause();
+        if peek(tree,j * 16) == 12u8 {
+            if timing[j] > 1 and timing[j] != TIMER_CANCEL { sum = together(sum,repeat_count[j]); }
+            let target = calls[j] -% 1;
+            if target < 4096 { sum = together(sum,times(repeat_count[j],burst[target])); }
+        }
+    }
+    sum
+}

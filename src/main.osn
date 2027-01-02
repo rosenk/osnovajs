@@ -4,7 +4,7 @@ use fold { closed_call, closed_callee, declaration_first, matches, offset, scala
 use fold/program { closed_program, exported_program }
 use lexer { equal, lex, outline, token_bytes }
 use modules { Linked, changed, file_bytes, link_modules, read_measured }
-use lower { emit_record, export_package, export_text_key, lower_package, missing_rule, property_removal, runtime_route, statement_package, unchecked_map_read, unsupported_node }
+use lower { emit_record, export_package, export_text_key, lower_package, missing_rule, property_removal, formal_failure, formal_missing, formal_rule, formal_site, runtime_route, statement_package, unchecked_map_read }
 use numbers { decimal, long_raw, peek }
 use osnc { exception_package, package_bytes, text_package }
 use syntax { check_statements, node_bytes, node_start, nodes, spelling, subtree }
@@ -144,6 +144,17 @@ where src.len <= 2097152, tokens.len <= 2097152, tree.len <= 65536 {
         return reject_need(file,src,if extra <= src.len { extra } else { src.len },"[capacity]: tokenCount capacity exceeded (4096)",n,"tokens");
     }
     if n < 6 or n > 4096 or route == 0 {
+        if formal_failure(failure[0]) {
+            let at = node_start(tree,formal_site(failure[0]));
+            return reject(file,src,if at <= src.len { at } else { 0 },formal_rule(failure[0]));
+        }
+        if failure[0] > 131072 {
+            let full = failure[0] >= 262144;
+            let at = node_start(tree,failure[0] -% if full { 262144 } else { 131072 });
+            let label = if full { "[capacity]: timerQueue capacity exceeded (65536)" }
+                else { "[infer]: cannot prove how often this timer starts; compare a module counter with a fixed limit" };
+            return reject(file,src,if at <= src.len { at } else { 0 },label);
+        }
         if failure[0] > 65536 {
             let early = node_start(tree,failure[0] -% 65537);
             if early < src.len { return reject(file,src,early,"[binding]: this name is read before its declaration"); }
@@ -167,7 +178,7 @@ where src.len <= 2097152, tokens.len <= 2097152, tree.len <= 65536 {
         let candidate = failure[0] -% 1;
         let missing = if candidate < tree.len / 16 and missing_rule(peek(tree,candidate * 16)).len > 0 {
             candidate
-        } else { unsupported_node(src,tree) };
+        } else { formal_missing(src,tree,candidate) };
         let at = node_start(tree,missing);
         let kind = peek(tree,missing *% 16);
         if kind == 21u8 and missing > 0 and missing < tree.len / 16 {

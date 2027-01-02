@@ -1,0 +1,339 @@
+use body { byte, integer_atom, word }
+use core { F64, U64, literal, variable }
+use diagnostics { place }
+use fold { closed_callee, scalar_op }
+use lexer { equal }
+use numbers { peek, read_number }
+use syntax { node_end, node_start, record_field, same_key, spelling, subtree }
+use std/host { HostIO, pause }
+
+// A list that a counted loop fills with fresh records has a known length
+// and one shape. Each field gets its own Core array, and the position in
+// the list is the identity of a record. So every name of a record reaches
+// the same storage, and two turns of the loop never share a field.
+//
+// Kind 210 is the finished list. Its value is the node of the empty literal:
+//   list_first[root]  the record literal that gives the shape
+//   sizes[root]       the Core name of the length
+//   links[root]       the Core name of the first field array
+// A property node of the shape keeps the kind of its field and, after the
+// push, the name of its array. Kind 211 is a record: list and position in
+// one number. Kind 212 is the method `push` of a list under construction.
+
+const POOL_ROOT: u64 = 4294967296;
+
+fn pool_ref(root: u64, index: u64) -> u64 { root *% POOL_ROOT +% index % POOL_ROOT }
+
+// Every node of the pushed record must be free of side effects. It must not
+// see the list, because its arrays have their final length too early.
+fn pool_values(s: []u8, tree: []u8, first: u64, end: u64, name_at: u64) -> bool / {HostIO} {
+    if first > end or end > 4096 { return false; }
+    for j in first..end {
+        pause();
+        let k = peek(tree,j * 16);
+        if k == 2u8 {
+            if same_key(s,tree,j,name_at) { return false; }
+        } else if k == 12u8 {
+            let callee = closed_callee(tree,j);
+            if callee >= j { return false; }
+            let owner = spelling(s,tree,subtree(tree,callee));
+            if not equal(owner,"Math") and not equal(owner,"Number") { return false; }
+        } else if k != 3u8 and k != 5u8 and k != 9u8 and k != 11u8 and k != 13u8 and k != 16u8 and k != 21u8 and
+            k != 26u8 and k != 28u8 and k != 29u8 and k != 31u8 and k != 38u8 { return false; }
+    }
+    true
+}
+
+// The statement `list.push({...})`, alone or in a block. Return the call.
+fn pool_push(s: []u8, tree: []u8, step: u64, root: u64) -> u64 / {HostIO} {
+    if root < 8 or root >= 4096 or step >= root or peek(tree,root * 16) != 48u8 { return 0; }
+    let body = step + 1;
+    let last = root - 1;
+    let statement = if peek(tree,last * 16) == 18u8 { last - 1 } else { last };
+    let call = statement - 1;
+    if subtree(tree,last) != body or peek(tree,statement * 16) != 32u8 or subtree(tree,statement) != body or
+        peek(tree,call * 16) != 12u8 or subtree(tree,call) != body or call < body + 4 or
+        peek(tree,body * 16) != 2u8 or peek(tree,(body + 2) * 16) != 21u8 or
+        not equal(spelling(s,tree,body + 1),"push") or peek(tree,(call - 1) * 16) != 16u8 or
+        subtree(tree,call - 1) != body + 3 or not pool_values(s,tree,body + 3,call - 1,body) { return 0; }
+    call
+}
+
+// The list must be empty and belong to the statement list of the loop. Then
+// both run equally often, and the loop gives the list its only records.
+fn pool_list(s: []u8, tree: []u8, name_at: u64, root: u64, bindings: []u64, types: []u8, sizes: []u64,
+    local: []bool) -> u64 / {HostIO}
+where tree.len <= 65536, bindings.len == 4096, types.len == 4096, sizes.len == 4096, local.len == 4096 {
+    let first = subtree(tree,root);
+    let mut found = 0;
+    if first < 4096 {
+        for j in 0..first {
+            pause();
+            let bound = bindings[j];
+            if peek(tree,j * 16) == 8u8 and not local[j] and bound > 0 and same_key(s,tree,j,name_at) {
+                found = if bound == j + 1 and bound + 2 < first and types[bound] == 66u8 and sizes[bound] == 0 and
+                    peek(tree,bound * 16) == 14u8 and subtree(tree,bound) == bound and
+                    exit_parent(tree,bound + 2) == exit_parent(tree,root) { bound } else { 0 };
+            }
+        }
+    }
+    found
+}
+
+// The kind of a pushed value before its evaluation. The arrays need it, and
+// the push compares it with the real kind.
+fn pool_kind(s: []u8, tree: []u8, value: u64, bindings: []u64, types: []u8) -> u8 / {HostIO}
+where bindings.len == 4096, types.len == 4096 {
+    let at = exit_operand(tree,value);
+    if decided_boolean(s,tree,at) { return 3u8; }
+    let mut kind = 1u8;
+    if peek(tree,at *% 16) == 2u8 and at < 4096 {
+        for j in 0..at {
+            pause();
+            let bound = bindings[j];
+            if peek(tree,j * 16) == 8u8 and bound > 0 and bound < 4096 and same_key(s,tree,j,at) { kind = types[bound]; }
+        }
+    }
+    kind
+}
+
+// Visit the properties of the shape. They have the same order in each walk,
+// so a property and its array have the same number.
+fn pool_property(tree: []u8, cursor: u64, first: u64) -> u64 {
+    if cursor > first and peek(tree,(cursor - 1) *% 16) == 38u8 { cursor - 1 } else { 0 }
+}
+
+// Count the fields and note their kinds. The result is one above the count.
+// Zero refuses the record.
+fn pool_shape(s: []u8, tree: []u8, record: u64, bindings: []u64, mut types: []u8) -> u64 / {HostIO}
+where bindings.len == 4096, types.len == 4096 {
+    let first = subtree(tree,record);
+    let mut cursor = record;
+    let mut count = 0;
+    if first > record or record >= 4096 { return 0; }
+    for j in first..record {
+        let prop = pool_property(tree,cursor,first);
+        if prop > 0 and prop < record {
+            pause();
+            let kind = pool_kind(s,tree,prop - 1,bindings,types);
+            if kind != 1u8 and kind != 3u8 { return 0; }
+            types[prop] = kind;
+            count = count +% 1;
+            cursor = subtree(tree,prop);
+        }
+    }
+    if cursor == first { count +% 1 } else { 0 }
+}
+
+// The length and the field arrays. `id` names the length, the next number is
+// for its calculation, and the arrays follow. A `source` of zero means that
+// the program gives the length as the number `limit`. Otherwise `limit` is
+// the largest length that a guard in the program allows, or zero.
+fn pool_arrays(mut buf: []u8, at: u64, tree: []u8, record: u64, types: []u8, id: u64, region_id: u64, source: u64,
+    limit: u64, mut spans: []u64, mut state: []u64, file: u64, row: u64, col: u64) -> u64 / {HostIO}
+where types.len == 4096, spans.len == 8192, state.len == 3 {
+    let first = subtree(tree,record);
+    let mut p = at;
+    if source == 0 {
+        p = io_var(mut buf,p,1,id);
+        p = byte(mut buf,p,0);
+        p = integer_atom(mut buf,p,limit,64);
+    } else {
+        let cap = if limit == 0 { 0 } else { limit +% 1 };
+        let made = core(mut buf,p,step_site(id,id +% 1,file,row,col)) { array_size(variable[F64](source),cap) };
+        p = made.at;
+        if p == BAD_OFFSET or made.open > 8 { return BAD_OFFSET; }
+        for j in 0..made.open {
+            let level = state[1];
+            if level < 8191 { spans[level] = place(row,col); state[1] = level + 1; } else { return BAD_OFFSET; }
+        }
+    }
+    p = exit_step(mut buf,p,mut spans,mut state,file,row,col);
+    if p == BAD_OFFSET or first > record or record >= 4096 { return BAD_OFFSET; }
+    let mut cursor = record;
+    let mut array = id +% 2;
+    for j in first..record {
+        let prop = pool_property(tree,cursor,first);
+        if prop > 0 and prop < 4096 {
+            pause();
+            p = io_var(mut buf,p,1,array);
+            p = byte(mut buf,p,13);
+            p = io_var(mut buf,p,0,region_id);
+            p = io_var(mut buf,p,0,id);
+            p = exit_zero(mut buf,p,types[prop] == 3u8);
+            p = exit_step(mut buf,p,mut spans,mut state,file,row,col);
+            if p == BAD_OFFSET { return p; }
+            array = array +% 1;
+            cursor = subtree(tree,prop);
+        }
+    }
+    p
+}
+
+// Take the length from the test of the loop. The number of turns is known for
+// a literal bound. A variable bound needs the smallest count that is not below
+// it, and its guard gives the largest length.
+fn pool_begin(mut buf: []u8, at: u64, s: []u8, tree: []u8, ids: []u64, record: u64, head: u64, limit: u64, stride: u64,
+    id: u64, region_id: u64, bindings: []u64, types: []u8, values: []u64, cells: []u64, local: []bool,
+    mut spans: []u64, mut state: []u64, row: u64, col: u64) -> u64 / {HostIO}
+where tree.len <= 65536, ids.len == 44, bindings.len == 4096, types.len == 4096, values.len == 4096, cells.len == 4096, local.len == 4096,
+    spans.len == 8192, state.len == 3 {
+    if head < 4 or head >= 4095 { return BAD_OFFSET; }
+    let bound_at = head + 1;
+    let op = scalar_op(s,node_end(tree,head),node_start(tree,bound_at));
+    let from = read_number(spelling(s,tree,head - 3));
+    let fixed = if peek(tree,bound_at * 16) == 9u8 { bound_at } else { constant_number(s,tree,bound_at) };
+    if fixed > 0 {
+        let to = read_number(spelling(s,tree,fixed));
+        if limit == 0 { return BAD_OFFSET; }
+        let count = if from < to or from == to and equal(op,"<=") { limit } else { 0 };
+        return pool_arrays(mut buf,at,tree,record,types,id,region_id,0,count,mut spans,mut state,ids[10],row,col);
+    }
+    if peek(tree,bound_at * 16) != 2u8 or not equal(op,"<") or stride != 1 or from != 0.0 { return BAD_OFFSET; }
+    let mut source = 0;
+    let mut cell = 0;
+    for j in 0..head - 4 {
+        pause();
+        let bound = bindings[j];
+        if peek(tree,j * 16) == 8u8 and not local[j] and bound > 0 and bound < 4096 and same_key(s,tree,j,bound_at) {
+            source = if types[bound] == 1u8 { values[bound] } else { 0 };
+            cell = cells[j];
+        }
+    }
+    if source == 0 { return BAD_OFFSET; }
+    let mut p = at;
+    if cell != 0 {
+        source = id +% 8192;
+        p = io_var(mut buf,p,1,source);
+        p = io_var(mut buf,p,22,cell);
+        p = exit_step(mut buf,p,mut spans,mut state,ids[10],row,col);
+        if p == BAD_OFFSET { return p; }
+    }
+    p = io_var(mut buf,p,1,id +% 4096);
+    p = io_call(mut buf,p,ids[14],2);
+    p = integer_atom(mut buf,p,26,64);
+    p = io_var(mut buf,p,0,source);
+    p = exit_step(mut buf,p,mut spans,mut state,ids[10],row,col);
+    if p == BAD_OFFSET { return p; }
+    pool_arrays(mut buf,p,tree,record,types,id,region_id,id +% 4096,limit,mut spans,mut state,ids[10],row,col)
+}
+
+// The record literal is complete. Store its values at this turn's position.
+fn pool_store(mut buf: []u8, at: u64, tree: []u8, record: u64, array: u64, index: u64, id: u64, bindings: []u64,
+    types: []u8, mut values: []u64, mut spans: []u64, mut state: []u64, file: u64, row: u64, col: u64) -> u64 / {HostIO}
+where bindings.len == 4096, types.len == 4096, values.len == 4096, spans.len == 8192, state.len == 3 {
+    let first = subtree(tree,record);
+    let mut p = at;
+    let mut cursor = record;
+    let mut next = 0;
+    if first > record or record >= 4096 { return BAD_OFFSET; }
+    for j in first..record {
+        let prop = pool_property(tree,cursor,first);
+        if prop > 0 and prop < 4096 {
+            pause();
+            let value = bindings[prop];
+            if value > 0 and value < 4096 {
+                if types[value] != types[prop] { return BAD_OFFSET; }
+                p = array_access(mut buf,p,id +% next,array +% next,index,false,true,values[value]);
+            } else { return BAD_OFFSET; }
+            p = exit_step(mut buf,p,mut spans,mut state,file,row,col);
+            if p == BAD_OFFSET { return p; }
+            values[prop] = array +% next;
+            next = next +% 1;
+            cursor = subtree(tree,prop);
+        }
+    }
+    if cursor == first { p } else { BAD_OFFSET }
+}
+
+// The property of the shape with this name, or 4096 or more.
+fn pool_field(s: []u8, tree: []u8, record: u64, key: u64) -> u64 / {HostIO} {
+    record_field(s,tree,record,key) +% 1
+}
+
+// Write a field. A compound assignment gets the operator and the old value,
+// which JavaScript reads before the right operand.
+fn pool_write(mut buf: []u8, at: u64, id: u64, array: u64, index: u64, op: u8, old: u64, value: u64,
+    file: u64, row: u64, col: u64) -> u64 {
+    let mut p = at;
+    if op == 255u8 { return array_access(mut buf,p,id,array,index,false,true,value); }
+    p = io_var(mut buf,p,1,id +% 4096);
+    p = byte(mut buf,p,3);
+    p = byte(mut buf,p,op);
+    p = io_var(mut buf,p,0,old);
+    p = io_var(mut buf,p,0,value);
+    p = io_span(mut buf,p,file,row,col);
+    array_access(mut buf,p,id,array,index,false,true,id +% 4096)
+}
+
+// The same position in the same list is the same record.
+fn pool_same(mut buf: []u8, at: u64, id: u64, a: u64, b: u64) -> u64 {
+    let mut p = io_var(mut buf,at,1,id);
+    if a / POOL_ROOT != b / POOL_ROOT {
+        p = byte(mut buf,p,0);
+        p = byte(mut buf,p,4);
+        return byte(mut buf,p,0);
+    }
+    p = byte(mut buf,p,3);
+    p = byte(mut buf,p,14);
+    p = io_var(mut buf,p,0,a % POOL_ROOT);
+    io_var(mut buf,p,0,b % POOL_ROOT)
+}
+
+// `for (let i = 0; i < list.length; i++)` takes each position once when the
+// body does not write the counter. The length of a finished list is fixed.
+fn pool_counter(s: []u8, tree: []u8, head: u64, root: u64, step: u64, scope: u64, bindings: []u64, types: []u8,
+    values: []u64, local: []bool) -> u64 / {HostIO}
+where bindings.len == 4096, types.len == 4096, values.len == 4096, local.len == 4096 {
+    if head < 4 or root >= 4096 or head >= root or root < head + 7 or step != head + 6 or peek(tree,root * 16) != 48u8 or
+        subtree(tree,root) != head - 4 or peek(tree,(head - 3) * 16) != 9u8 or
+        read_number(spelling(s,tree,head - 3)) != 0.0 or not same_key(s,tree,head - 4,head) or
+        peek(tree,head * 16) != 2u8 or peek(tree,(head + 1) * 16) != 2u8 or peek(tree,(head + 3) * 16) != 21u8 or
+        not equal(spelling(s,tree,head + 2),"length") or peek(tree,(head + 4) * 16) != 26u8 or
+        not equal(scalar_op(s,node_end(tree,head),node_start(tree,head + 1)),"<") or
+        not same_key(s,tree,head + 5,head) or peek(tree,step * 16) != 30u8 { return 0; }
+    for j in step + 1..root {
+        pause();
+        let k = peek(tree,j * 16);
+        if (k == 27u8 or k == 30u8) and same_key(s,tree,subtree(tree,j),head) { return 0; }
+    }
+    let mut found = 0;
+    for j in 0..head {
+        pause();
+        if peek(tree,j * 16) == 8u8 and (not local[j] or scope > 0 and j >= scope) and same_key(s,tree,j,head + 1) {
+            let bound = bindings[j];
+            let from = if bound > 0 { bound } else { j };
+            if from < 4096 and (bound > 0 or types[j] > 0u8) {
+                found = if types[from] == 210u8 { values[from] } else { 0 };
+            }
+        }
+    }
+    found
+}
+
+// Start a turn of `for (const item of list)`. After a return in an earlier
+// turn the flag is up, and the other arm skips the whole body.
+fn pool_turn(mut buf: []u8, at: u64, flag: u64, id: u64, mut spans: []u64, mut state: []u64,
+    file: u64, row: u64, col: u64) -> u64
+where spans.len == 8192, state.len == 3 {
+    let mut p = io_var(mut buf,at,1,id);
+    p = io_var(mut buf,p,22,flag);
+    p = exit_step(mut buf,p,mut spans,mut state,file,row,col);
+    if p == BAD_OFFSET { return p; }
+    p = byte(mut buf,p,2);
+    p = io_var(mut buf,p,0,id);
+    lower_boolean(mut buf,p,1,file,row,col)
+}
+
+fn pool_count(tree: []u8, record: u64) -> u64 / {HostIO} {
+    let first = subtree(tree,record);
+    let mut cursor = record;
+    let mut count = 0;
+    if first <= record and record < 4096 {
+        for j in first..record {
+            let prop = pool_property(tree,cursor,first);
+            if prop > 0 { pause(); count = count +% 1; cursor = subtree(tree,prop); }
+        }
+    }
+    count
+}
