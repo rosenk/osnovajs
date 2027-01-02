@@ -1,0 +1,195 @@
+use body { byte, integer_atom, word }
+use core { Array, F64, Region, Site, U64, literal, repeat, select, variable, when }
+use diagnostics { row_file, row_line }
+use numbers { peek, read_number }
+use fold { trunc_number }
+use syntax { node_start, spelling }
+use std/host { HostIO, pause }
+
+// Normalize a supplied index in binary64 before converting it. Truncate
+// first so that -0.5 starts at zero. Math op 26 maps NaN and negatives
+// to zero and preserves positive integers. Finally clamp to the length.
+fn slice_index(mut buf: []u8, at: u64, ids: []u64, x: u64, len: u64, zero: u64,
+    t: u64, row: u64, col: u64) -> u64 where ids.len == 44 {
+    let mut p = io_var(mut buf,at,1,t);
+    p = io_call(mut buf,p,ids[14],2);
+    p = integer_atom(mut buf,p,3,64);
+    p = io_var(mut buf,p,0,x);
+    p = io_span(mut buf,p,ids[10],row,col);
+    p = slice_binary(mut buf,p,t +% 1,15,t,zero);
+    p = io_span(mut buf,p,ids[10],row,col);
+    p = slice_binary(mut buf,p,t +% 2,0,t,len);
+    p = io_span(mut buf,p,ids[10],row,col);
+    p = sort_pick(mut buf,p,t +% 3,ids[32],t +% 1,t +% 2,t);
+    p = io_span(mut buf,p,ids[10],row,col);
+    p = io_var(mut buf,p,1,t +% 4);
+    p = io_call(mut buf,p,ids[14],2);
+    p = integer_atom(mut buf,p,26,64);
+    p = io_var(mut buf,p,0,t +% 3);
+    p = io_span(mut buf,p,ids[10],row,col);
+    p = io_var(mut buf,p,1,t +% 5);
+    p = io_call(mut buf,p,ids[15],3);
+    p = integer_atom(mut buf,p,0,64);
+    p = io_var(mut buf,p,0,t +% 4);
+    p = io_var(mut buf,p,0,len);
+    io_span(mut buf,p,ids[10],row,col)
+}
+
+fn slice_binary(mut buf: []u8, at: u64, id: u64, op: u8, a: u64, b: u64) -> u64 {
+    let mut p = io_var(mut buf,at,1,id);
+    p = byte(mut buf,p,3);
+    p = byte(mut buf,p,op);
+    p = io_var(mut buf,p,0,a);
+    io_var(mut buf,p,0,b)
+}
+
+// Bound both the allocation and the offset by the source length. A
+// negative difference converts to zero, yielding an independent empty array.
+fn slice_numbers(mut buf: []u8, at: u64, ids: []u64, src: u64, dst: u64, region_id: u64,
+    start: u64, end: u64, t: u64, row: u64, col: u64, mut extra: []u64) -> u64
+where ids.len == 44, extra.len == 1 {
+    let file = ids[10];
+    let mut p = io_var(mut buf,at,1,t);
+    p = io_var(mut buf,p,14,src);
+    p = io_span(mut buf,p,file,row,col);
+    let len = t +% 1;
+    p = array_round(mut buf,p,len,t,true);
+    p = io_span(mut buf,p,file,row,col);
+    let zero = t +% 2;
+    p = number_binding(mut buf,p,zero,0);
+    p = io_span(mut buf,p,file,row,col);
+    let mut lo = zero;
+    let mut hi = len;
+    let mut count = 3;
+    if start != 0 {
+        p = slice_index(mut buf,p,ids,start,len,zero,t +% 3,row,col);
+        lo = t +% 8;
+        count = count +% 6;
+    }
+    if end != 0 {
+        p = slice_index(mut buf,p,ids,end,len,zero,t +% 9,row,col);
+        hi = t +% 14;
+        count = count +% 6;
+    }
+    p = slice_binary(mut buf,p,t +% 15,1,hi,lo);
+    p = io_span(mut buf,p,file,row,col);
+    let arena = variable[Region](region_id);
+    let size = variable[F64](t +% 15);
+    let length = variable[U64](t);
+    let offset = variable[F64](lo);
+    let mut names = [14]0;
+    for j in 0..14 { names[j] = t +% 16 +% j; }
+    let made = fragment(mut buf,p,Site { result: dst, names: names[0..3], file: file +% row_file(row), line: row_line(row), col }) {
+        let n = size.to_u64();
+        arena.array(select(n.below(length),n,length),literal(0.0))
+    };
+    if made.at == BAD_OFFSET { return BAD_OFFSET; }
+    p = io_span(mut buf,made.at,file,row,col);
+    let xs = variable[Array[F64]](src);
+    let ys = variable[Array[F64]](dst);
+    let copied = fragment(mut buf,p,Site { result: t +% 30, names: names[3..14], file: file +% row_file(row), line: row_line(row), col }) {
+        let index = offset.to_u64();
+        let first = select(index.below(length),index,length);
+        repeat(literal(0),ys.length(),fn(i) {
+            let from = first.plus(i);
+            when(from.below(length)) { ys.set(i,xs.get(from)) }
+        })
+    };
+    extra[0] = count +% 2 +% made.open +% copied.open;
+    copied.at
+}
+
+fn list_bound(s: []u8, tree: []u8, arg: u64, count: u64) -> u64 / {HostIO} {
+    let negative = peek(tree,arg *% 16) == 29u8 and peek(s,node_start(tree,arg)) == '-';
+    let number = if negative { arg -% 1 } else { arg };
+    if peek(tree,number *% 16) != 9u8 { return 4097; }
+    let v = trunc_number(read_number(spelling(s,tree,number)));
+    if v != v or v < 0.0 { return 4097; }
+    if v == 0.0 { return 0; }
+    let n = if v >= f64(count) { count } else { u64(v) };
+    if negative { count -% n } else { n }
+}
+
+// Concatenation copies the two arrays into distinct storage. Bind the
+// length of the left operand once, before writing the right operand.
+fn concat_numbers(mut buf: []u8, at: u64, site: StepSite, region_id: u64, left: u64, right: u64, mut extra: []u64) -> u64
+where extra.len == 1 {
+    let StepSite { result, temps, file, line, col } = site;
+    let xs = variable[Array[F64]](left);
+    let ys = variable[Array[F64]](right);
+    let dst = variable[Array[F64]](result);
+    let arena = variable[Region](region_id);
+    let mut names = [24]0;
+    for j in 0..24 { names[j] = temps +% j; }
+    let made = fragment(mut buf,at,Site { result, names: names[0..4], file, line, col }) {
+        arena.array(xs.length().plus(ys.length()),literal(0.0))
+    };
+    if made.at == BAD_OFFSET { return BAD_OFFSET; }
+    let mut p = io_span(mut buf,made.at,file,line,col);
+    let first = fragment(mut buf,p,Site { result: temps +% 4, names: names[5..13], file, line, col }) {
+        repeat(literal(0),xs.length(),fn(i) {
+            when(i.below(dst.length())) { dst.set(i,xs.get(i)) }
+        })
+    };
+    if first.at == BAD_OFFSET { return BAD_OFFSET; }
+    p = io_span(mut buf,first.at,file,line,col);
+    let second = fragment(mut buf,p,Site { result: temps +% 13, names: names[14..24], file, line, col }) {
+        let start = xs.length();
+        repeat(literal(0),ys.length(),fn(i) {
+            let at_right = start.plus(i);
+            when(at_right.below(dst.length())) { dst.set(at_right,ys.get(i)) }
+        })
+    };
+    extra[0] = 2 +% made.open +% first.open +% second.open;
+    second.at
+}
+
+// Reverse in place. Swap only the first member of each mirror pair.
+fn reverse_numbers(mut buf: []u8, at: u64, arr: u64, t: u64, file: u64, row: u64, col: u64) -> u64 {
+    let i = t +% 2;
+    let j = t +% 6;
+    let mut p = io_var(mut buf,at,1,t);
+    p = io_var(mut buf,p,14,arr);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_var(mut buf,p,1,t +% 1);
+    p = io_var(mut buf,p,38,i);
+    p = integer_atom(mut buf,p,0,64);
+    p = io_var(mut buf,p,0,t);
+    p = io_id(mut buf,p,t +% 3);
+    p = byte(mut buf,p,5);
+    p = io_id(mut buf,p,t +% 4);
+    p = word(mut buf,p,0);
+    p = byte(mut buf,p,0);
+    p = byte(mut buf,p,0);
+    p = slice_binary(mut buf,p,t +% 5,1,t,i);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_var(mut buf,p,1,j);
+    p = byte(mut buf,p,3);
+    p = byte(mut buf,p,1);
+    p = io_var(mut buf,p,0,t +% 5);
+    p = integer_atom(mut buf,p,1,64);
+    p = io_span(mut buf,p,file,row,col);
+    p = slice_binary(mut buf,p,t +% 7,15,i,j);
+    p = io_span(mut buf,p,file,row,col);
+    p = byte(mut buf,p,2);
+    p = io_var(mut buf,p,0,t +% 7);
+    p = slice_binary(mut buf,p,t +% 8,15,j,t);
+    p = io_span(mut buf,p,file,row,col);
+    p = byte(mut buf,p,2);
+    p = io_var(mut buf,p,0,t +% 8);
+    p = array_access(mut buf,p,t +% 9,arr,i,false,false,0);
+    p = io_span(mut buf,p,file,row,col);
+    p = array_access(mut buf,p,t +% 10,arr,j,false,false,0);
+    p = io_span(mut buf,p,file,row,col);
+    p = array_access(mut buf,p,t +% 11,arr,i,false,true,t +% 10);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_var(mut buf,p,17,arr);
+    p = io_var(mut buf,p,0,j);
+    p = io_var(mut buf,p,0,t +% 9);
+    for span in 0..4 { p = io_span(mut buf,p,file,row,col); }
+    p = io_unit(mut buf,p,file,row,col);
+    for span in 0..2 { p = io_span(mut buf,p,file,row,col); }
+    p = io_unit(mut buf,p,file,row,col);
+    for span in 0..4 { p = io_span(mut buf,p,file,row,col); }
+    p
+}

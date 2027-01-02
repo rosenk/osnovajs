@@ -18,13 +18,13 @@ aspect examples passed failed unsupported
 17-math 11 11 0 0
 18-vectors 10 10 0 0
 19-text 10 10 0 0
-20-collections 15 13 0 2
+20-collections 15 15 0 0
 21-simulation 8 8 0 0
 22-patterns 10 4 0 6
-total 204 196 0 8
-runtime 98 90 0 8
+total 204 198 0 6
+runtime 98 92 0 6
 open 0 0 0 0
-decided 204 196 0 8
+decided 204 198 0 6
 failures by first mismatch
 0 wrong output
 0 wrong tool
@@ -32,18 +32,14 @@ failures by first mismatch
 0 wrong location
 unsupported by diagnostic
 2 cannot compile call to `push()`
-2 cannot compile call to `slice()`
 2 indexed read
 1 cannot compile call to `filter()`
 1 function call
 runtime unsupported by diagnostic
 2 cannot compile call to `push()`
-2 cannot compile call to `slice()`
 2 indexed read
 1 cannot compile call to `filter()`
 1 function call
-unsupported 20-collections/slice-concat-reverse.mjs — osnovajs unsupported at tests/conformance/20-collections/slice-concat-reverse.mjs:12 — cannot compile call to `slice()`
-unsupported 20-collections/sort-records.mjs — osnovajs unsupported at tests/conformance/20-collections/sort-records.mjs:14 — cannot compile call to `slice()`
 unsupported 22-patterns/entities.mjs — osnovajs unsupported at tests/conformance/22-patterns/entities.mjs:21 — cannot compile call to `filter()`
 unsupported 22-patterns/event-handlers.mjs — osnovajs unsupported at tests/conformance/22-patterns/event-handlers.mjs:10 — cannot compile call to `push()`
 unsupported 22-patterns/frames-by-timer.mjs — osnovajs unsupported at tests/conformance/22-patterns/frames-by-timer.mjs:8 — indexed read

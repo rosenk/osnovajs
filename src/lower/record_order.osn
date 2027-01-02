@@ -1,0 +1,135 @@
+use body { byte }
+use fold { scalar_op }
+use lexer { equal }
+use numbers { peek }
+use syntax { node_start, node_end, same_key, subtree, record_field }
+use std/host { HostIO, pause }
+
+// A side-effect-free field difference scaled by a captured number.
+// Check both parameter references and keep the multiplier as a normal read.
+fn field_comparator(s: []u8, tree: []u8, a: u64) -> bool {
+    if a >= 4078 { return false; }
+    if peek(tree,(a + 0) * 16) != 8u8 or peek(tree,(a + 1) * 16) != 22u8 or
+        peek(tree,(a + 2) * 16) != 8u8 or peek(tree,(a + 3) * 16) != 22u8 or
+        peek(tree,(a + 4) * 16) != 19u8 or peek(tree,(a + 5) * 16) != 2u8 or
+        peek(tree,(a + 6) * 16) != 3u8 or peek(tree,(a + 7) * 16) != 21u8 or
+        peek(tree,(a + 8) * 16) != 2u8 or peek(tree,(a + 9) * 16) != 3u8 or
+        peek(tree,(a + 10) * 16) != 21u8 or peek(tree,(a + 11) * 16) != 26u8 or
+        peek(tree,(a + 12) * 16) != 11u8 or peek(tree,(a + 13) * 16) != 2u8 or
+        peek(tree,(a + 14) * 16) != 26u8 or peek(tree,(a + 15) * 16) != 32u8 or
+        peek(tree,(a + 16) * 16) != 17u8 or peek(tree,(a + 17) * 16) != 37u8 { return false; }
+    subtree(tree,a + 17) == a and not same_key(s,tree,a,a + 2) and
+        same_key(s,tree,a,a + 5) and same_key(s,tree,a + 2,a + 8) and same_key(s,tree,a + 6,a + 9) and
+        not same_key(s,tree,a,a + 13) and not same_key(s,tree,a + 2,a + 13) and
+        equal(scalar_op(s,node_end(tree,a + 4),node_start(tree,a + 12)),"=>") and
+        equal(scalar_op(s,node_end(tree,a + 7),node_start(tree,a + 10)),"-") and
+        equal(scalar_op(s,node_end(tree,a + 12),node_start(tree,a + 13)),"*")
+}
+
+fn field_projection(s: []u8, tree: []u8, a: u64) -> bool {
+    if a >= 4087 { return false; }
+    if peek(tree,(a + 0) * 16) != 8u8 or peek(tree,(a + 1) * 16) != 22u8 or
+        peek(tree,(a + 2) * 16) != 19u8 or peek(tree,(a + 3) * 16) != 2u8 or
+        peek(tree,(a + 4) * 16) != 3u8 or peek(tree,(a + 5) * 16) != 21u8 or
+        peek(tree,(a + 6) * 16) != 32u8 or peek(tree,(a + 7) * 16) != 17u8 or
+        peek(tree,(a + 8) * 16) != 37u8 { return false; }
+    subtree(tree,a + 8) == a and same_key(s,tree,a,a + 3) and
+        equal(scalar_op(s,node_end(tree,a + 2),node_start(tree,a + 3)),"=>")
+}
+
+// Each adjacent compare records one swap decision. Applying those same
+// swaps to a later projection keeps equal keys in their original order.
+fn record_order(mut buf: []u8, at: u64, ids: []u64, mut items: []u64, factor: u64, t: u64, row: u64, col: u64) -> u64 / {HostIO}
+where ids.len == 44, items.len <= 4096 {
+    let mut p = number_binding(mut buf,at,t,0);
+    p = io_span(mut buf,p,ids[10],row,col);
+    let mut next = t +% 1;
+    for i in 0..items.len {
+        pause();
+        p = io_var(mut buf,p,1,next);
+        p = io_var(mut buf,p,22,items[i]);
+        p = io_span(mut buf,p,ids[10],row,col);
+        items[i] = next;
+        next = next +% 1;
+    }
+    for i in 0..items.len {
+        for j in 0..i {
+            pause();
+            let hi = i - j;
+            let lo = hi - 1;
+            let x = items[lo];
+            let y = items[hi];
+            let d = next;
+            p = slice_binary(mut buf,p,d,1,x,y);
+            p = io_span(mut buf,p,ids[10],row,col);
+            p = slice_binary(mut buf,p,d +% 1,2,d,factor);
+            p = io_span(mut buf,p,ids[10],row,col);
+            p = slice_binary(mut buf,p,d +% 2,15,t,d +% 1);
+            p = io_span(mut buf,p,ids[10],row,col);
+            items[lo] = d +% 3;
+            items[hi] = d +% 4;
+            p = sort_pick(mut buf,p,items[lo],ids[32],d +% 2,y,x);
+            p = io_span(mut buf,p,ids[10],row,col);
+            p = sort_pick(mut buf,p,items[hi],ids[32],d +% 2,x,y);
+            p = io_span(mut buf,p,ids[10],row,col);
+            next = next +% 5;
+        }
+    }
+    p
+}
+
+fn ordered_field(mut buf: []u8, at: u64, id: u64, test: u64, yes: u64, no: u64, file: u64, row: u64, col: u64) -> u64 {
+    let mut p = io_var(mut buf,at,1,id);
+    p = byte(mut buf,p,2);
+    p = io_var(mut buf,p,0,test);
+    p = io_ref(mut buf,p,yes,file,row,col);
+    p = io_ref(mut buf,p,no,file,row,col);
+    io_span(mut buf,p,file,row,col)
+}
+
+// Snapshot the numeric cells for sorting or the text fields for mapping.
+// The links describe the unsorted copy. Record identities stay unchanged.
+fn record_fields(s: []u8, tree: []u8, first: u64, key: u64, numeric: bool, links: []u64,
+    bindings: []u64, cells: []u64, types: []u8, values: []u64, mut items: []u64) -> bool / {HostIO}
+where links.len == 4096, bindings.len == 4096, cells.len == 4096, types.len == 4096, values.len == 4096 {
+    let mut next = first;
+    for j in 0..items.len {
+        pause();
+        let k = next;
+        if k > 0 and k < 4096 and types[k] == 7u8 and values[k] < tree.len / 16 {
+            let field = record_field(s,tree,values[k],key) +% 1;
+            if field < 4096 and bindings[field] < 4096 {
+                let bound = bindings[field];
+                if bound > 0 and bound < 4096 and types[bound] == (if numeric { 1u8 } else { 2u8 }) {
+                    items[j] = if numeric { cells[field] } else { values[bound] };
+                    if items[j] == 0 { return false; }
+                } else { return false; }
+            } else { return false; }
+            next = links[k];
+        } else { return false; }
+    }
+    next == 0
+}
+
+fn ordered_names(mut buf: []u8, at: u64, mut items: []u64, tests: u64, t: u64, file: u64, row: u64, col: u64) -> u64 / {HostIO}
+where items.len <= 4096 {
+    let mut p = at;
+    let mut next = t;
+    let mut test = tests;
+    for i in 0..items.len {
+        for j in 0..i {
+            pause();
+            let hi = i - j;
+            let lo = hi - 1;
+            let x = items[lo];
+            let y = items[hi];
+            items[lo] = next;
+            items[hi] = next +% 1;
+            p = ordered_field(mut buf,p,next,test,y,x,file,row,col);
+            p = ordered_field(mut buf,p,next +% 1,test,x,y,file,row,col);
+            next = next +% 2;
+            test = test +% 5;
+        }
+    }
+    p
+}

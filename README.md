@@ -245,6 +245,21 @@ declared after the function if the array is initialized before the call.
 `Float32Array.fill(value)` rounds once and fills the whole array.
 A sole `console.log(xs.join(separator))` argument streams a numeric array
 with a string separator. Empty arrays print just a newline.
+Dense numeric arrays support `slice()`, `slice(start)` and
+`slice(start, end)` with numeric bounds or `undefined`. The start and
+end are truncated toward zero before resolving negative indices. The
+copy has its own storage. `concat(other)` copies two numeric arrays and
+`reverse()` reverses a numeric array in place.
+
+Lists of records support shallow copies with omitted or literal numeric
+bounds. Reversing the copy preserves the original order. Both lists
+refer to the same records. A fresh copy can also be sorted by a scaled
+numeric field difference, as in `items.slice().sort((p,q) => (p.h-q.h)*a)`.
+The translator records the stable sort decisions and can apply them to
+a text field projection such as `sorted.map((x) => x.name).join(",")`
+in a log statement. The number of comparisons grows quadratically.
+Run `python3 tests/array_slice.py` for comparisons with Node.
+
 The [ring buffer](tests/conformance/20-collections/ring-buffer.mjs)
 uses a cursor initialized to an integer in `[0, N)`. When every write is
 `pos = (pos + step) % N` with a nonnegative integer literal step and

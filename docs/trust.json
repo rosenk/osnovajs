@@ -234,7 +234,7 @@
           "lower_increment: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower::lower_member: region here payload: at most 16 bytes (0.015625 KiB)",
           "lower_args: region here payload: at most 160 bytes (0.15625 KiB)",
-          "lower: region here payload: at most 1319120 bytes (1288.203125 KiB)",
+          "lower: region here payload: at most 1351888 bytes (1320.203125 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 16 bytes (0.015625 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -256,6 +256,10 @@
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "lower: region here payload: at most 16 bytes (0.015625 KiB)",
+          "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "runtime_route: region here payload: at most 0 bytes (0 KiB)",
           "property_removal: region here payload: at most 0 bytes (0 KiB)",
@@ -273,6 +277,10 @@
           "optional_cells: region here payload: at most 8 bytes (0.0078125 KiB)",
           "put_number: region here payload: at most 8 bytes (0.0078125 KiB)",
           "assemble: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "record_order: region here payload: at most 16 bytes (0.015625 KiB)",
+          "ordered_field: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "record_fields: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "ordered_names: region here payload: at most 24 bytes (0.0234375 KiB)",
           "first_index: region here payload: at most 8 bytes (0.0078125 KiB)",
           "found_output: region here payload: at most 16 bytes (0.015625 KiB)",
           "numeric_list: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -306,6 +314,23 @@
           "list_item: region here payload: at most 8 bytes (0.0078125 KiB)",
           "set_query: region here payload: at most 32 bytes (0.03125 KiB)",
           "set_query: region here payload: at most 16 bytes (0.015625 KiB)",
+          "slice_index: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "slice_binary: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "slice_numbers: region here payload: at most 144 bytes (0.140625 KiB)",
+          "slice_numbers: region here payload: at most 88 bytes (0.0859375 KiB)",
+          "slice_numbers: region here payload: at most 112 bytes (0.109375 KiB)",
+          "slice_numbers: region here payload: at most 104 bytes (0.1015625 KiB)",
+          "slice_numbers: region here payload: at most 112 bytes (0.109375 KiB)",
+          "list_bound: region here payload: at most 0 bytes (0 KiB)",
+          "concat_numbers: region here payload: at most 200 bytes (0.1953125 KiB)",
+          "concat_numbers: region here payload: at most 88 bytes (0.0859375 KiB)",
+          "concat_numbers: region here payload: at most 64 bytes (0.0625 KiB)",
+          "concat_numbers: region here payload: at most 56 bytes (0.0546875 KiB)",
+          "concat_numbers: region here payload: at most 88 bytes (0.0859375 KiB)",
+          "concat_numbers: region here payload: at most 88 bytes (0.0859375 KiB)",
+          "concat_numbers: region here payload: at most 80 bytes (0.078125 KiB)",
+          "concat_numbers: region here payload: at most 112 bytes (0.109375 KiB)",
+          "reverse_numbers: region here payload: at most 8 bytes (0.0078125 KiB)",
           "sort_pick: region here payload: at most 8 bytes (0.0078125 KiB)",
           "joined_items: region here payload: at most 536 bytes (0.5234375 KiB)",
           "source_count: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -321,7 +346,7 @@
           "when: region here payload: at most 16 bytes (0.015625 KiB)",
           "select: region here payload: at most 80 bytes (0.078125 KiB)",
           "core::core: region here payload: at most 208 bytes (0.203125 KiB)",
-          "scoped: region here payload: at most 48 bytes (0.046875 KiB)",
+          "scoped: region here payload: at most 192 bytes (0.1875 KiB)",
           "branch: region here payload: at most 8 bytes (0.0078125 KiB)",
           "loop_head: region here payload: at most 8 bytes (0.0078125 KiB)",
           "put_position: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -606,7 +631,7 @@
       {
         "title": "program",
         "lines": [
-          "version 58428ab99aa646e7772944f287e909c7",
+          "version fa9e8191279f006d7100fa9b20fbf4fd",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -621,7 +646,7 @@
         ]
       }
     ],
-    "version": "58428ab99aa646e7772944f287e909c7",
+    "version": "fa9e8191279f006d7100fa9b20fbf4fd",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 3094016,
@@ -1690,7 +1715,7 @@
       {
         "function": "lower",
         "region": "here",
-        "bytes": 1319120
+        "bytes": 1351888
       },
       {
         "function": "lower",
@@ -1800,6 +1825,26 @@
       {
         "function": "lower",
         "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "lower",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "lower",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "lower",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "lower",
+        "region": "here",
         "bytes": 8
       },
       {
@@ -1881,6 +1926,26 @@
         "function": "assemble",
         "region": "here",
         "bytes": 8
+      },
+      {
+        "function": "record_order",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "ordered_field",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "record_fields",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "ordered_names",
+        "region": "here",
+        "bytes": 24
       },
       {
         "function": "first_index",
@@ -2048,6 +2113,91 @@
         "bytes": 16
       },
       {
+        "function": "slice_index",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "slice_binary",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "slice_numbers",
+        "region": "here",
+        "bytes": 144
+      },
+      {
+        "function": "slice_numbers",
+        "region": "here",
+        "bytes": 88
+      },
+      {
+        "function": "slice_numbers",
+        "region": "here",
+        "bytes": 112
+      },
+      {
+        "function": "slice_numbers",
+        "region": "here",
+        "bytes": 104
+      },
+      {
+        "function": "slice_numbers",
+        "region": "here",
+        "bytes": 112
+      },
+      {
+        "function": "list_bound",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "concat_numbers",
+        "region": "here",
+        "bytes": 200
+      },
+      {
+        "function": "concat_numbers",
+        "region": "here",
+        "bytes": 88
+      },
+      {
+        "function": "concat_numbers",
+        "region": "here",
+        "bytes": 64
+      },
+      {
+        "function": "concat_numbers",
+        "region": "here",
+        "bytes": 56
+      },
+      {
+        "function": "concat_numbers",
+        "region": "here",
+        "bytes": 88
+      },
+      {
+        "function": "concat_numbers",
+        "region": "here",
+        "bytes": 88
+      },
+      {
+        "function": "concat_numbers",
+        "region": "here",
+        "bytes": 80
+      },
+      {
+        "function": "concat_numbers",
+        "region": "here",
+        "bytes": 112
+      },
+      {
+        "function": "reverse_numbers",
+        "region": "here",
+        "bytes": 8
+      },
+      {
         "function": "sort_pick",
         "region": "here",
         "bytes": 8
@@ -2125,7 +2275,7 @@
       {
         "function": "scoped",
         "region": "here",
-        "bytes": 48
+        "bytes": 192
       },
       {
         "function": "branch",
