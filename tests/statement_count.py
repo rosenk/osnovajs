@@ -84,6 +84,17 @@ for n in 0, 31, 32, 33, 64:
         f"const y = first({calls}); x = x * 100 + y;")
 
 
+for n in 31, 32, 33, 64:
+    params = ", ".join(f"p{i}" for i in range(1, n + 1))
+    prefix = ", ".join(map(str, range(1, n)))
+    fn = f"function last({params} = p{n-1} + 10) {{ return p{n}; }}\n"
+    ACCEPTED[f"supplied-{n}"] = late(fn + f"x = last({prefix}, 71);")
+    ACCEPTED[f"default-{n}"] = late(fn + f"x = last({prefix});")
+    ACCEPTED[f"capture-{n}"] = late(
+        f"function make({params}) {{ return () => ++p{n}; }}\n"
+        f"const inc = make({prefix}, 40); x = inc() + inc();")
+
+
 def holes(base):
     for name, items in (("leading", ",1"), ("middle", "1,,2"), ("trailing", "1,,"),
                         ("late", "1," * 256 + ",2"), ("late-tail", "1," * 257 + ",")):

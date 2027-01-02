@@ -101,19 +101,6 @@ fn plain_function(s: []u8, tree: []u8, g: []u64, i: u64) -> bool / {HostIO} {
         between(s,node_start(tree,i) +% 8,node_start(tree,first_child(g,i))) == 0
 }
 
-fn parameters(s: []u8, tree: []u8, g: []u64, mut m: []u64, list: u64) -> unit / {HostIO} {
-    let mut c = first_child(g,list);
-    for j in 0..32 {
-        pause();
-        if c < 4096 {
-            let d = first_child(g,c);
-            if kind(tree,c) != 22u8 or kind(tree,d) != 8u8 { unknown(mut m); return; }
-            c = next_child(g,c);
-        }
-    }
-    if c < 4096 { unknown(mut m); }
-}
-
 fn field_key(s: []u8, tree: []u8, mut m: []u64, mut pool: []u8, key: u64) -> u64 / {HostIO} {
     let k = kind(tree,key);
     let a = node_start(tree,key);
@@ -640,12 +627,15 @@ fn gen_function(s: []u8, tree: []u8, mut g: []u64, mut m: []u64, mut pool: []u8,
     let list = if kind(tree,first) == 8u8 { next_child(g,first) } else { first };
     let body = next_child(g,list);
     if not plain_function(s,tree,g,node) or kind(tree,list) != 19u8 or kind(tree,body) != 17u8 { unknown(mut m); return; }
-    parameters(s,tree,g,mut m,list);
-    let mut c = first_child(g,list);
-    for j in 0..32 {
+    // Every parameter precedes its list node. Validate and initialize
+    // each one on the same walk so defaults and captures cannot be skipped.
+    let first_param = first_child(g,list);
+    let mut c = first_param;
+    for j in first_param..list {
         pause();
         if c < 4096 {
             let d = first_child(g,c);
+            if kind(tree,c) != 22u8 or kind(tree,d) != 8u8 { unknown(mut m); return; }
             let value = next_child(g,d);
             if value < 4096 {
                 let skip = instruction(mut m,DEFAULT,0,fact(g,d,SLOT),d);
@@ -660,6 +650,7 @@ fn gen_function(s: []u8, tree: []u8, mut g: []u64, mut m: []u64, mut pool: []u8,
         }
         pause();
     }
+    if c < 4096 { unknown(mut m); return; }
     pause();
     if peek(s,node_start(tree,body)) == '{' {
         gen(s,tree,mut g,mut m,mut pool,body,64);
