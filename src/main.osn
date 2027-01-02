@@ -1,29 +1,98 @@
 use analysis { project_types, type_report }
-use diagnostics { CompileError, first_row, linked, marker_path, module_marker, next_row, reject, reject_method, row_line }
+use diagnostics { CompileError, first_row, linked, marker_path, module_marker, next_row, reject, reject_method, reject_source_size, row_line }
 use fold { closed_call, closed_callee, declaration_first, matches, offset, scalar_logs }
 use fold/program { closed_program, exported_program }
-use lexer { equal, lex, outline }
-use modules { link_modules }
+use lexer { equal, lex, outline, token_bytes }
+use modules { Linked, changed, file_bytes, link_modules, read_measured }
 use lower { emit_record, export_package, export_text_key, lower_package, missing_rule, property_removal, runtime_route, statement_package, unchecked_map_read, unsupported_node }
-use numbers { peek, raw }
+use numbers { decimal, peek, raw }
 use osnc { exception_package, package_bytes, text_package }
-use syntax { check_statements, node_start, nodes, spelling, subtree }
+use syntax { check_statements, node_bytes, node_start, nodes, spelling, subtree }
 use resources { data_library, environment_program, resource_library }
 use std/env { arg }
 use std/fail { Fail, fail }
-use std/fs { read_all, write_all }
+use std/fs { close, open, write_all }
 use std/host { DiskError, HostIO, HostWait, pause, print_text, print_error }
 use std/option { Option }
 
-fn compile(file: []u8, src: []u8, output: []u8) -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]}
+// The later stages accept 4096 bytes. Keep the source of such a program in
+// an array of its own size. Many of their helpers return a part of the text
+// without a promise about its length, so Osnova bounds the part by the array.
+fn translate(file: []u8, src: []u8, output: []u8) -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]}
+where src.len <= 2097152 {
+    let n = src.len;
+    if n <= 4096 {
+        let mut text = [n]0u8;
+        for i in 0..n {
+            pause();
+            if i < text.len and i < src.len { text[i] = src[i]; }
+        }
+        syntax_stage(file,text,output)
+    } else { refuse_size(file,src) }
+}
+
+// Measure what the program needs before the error names it.
+fn refuse_size(file: []u8, src: []u8) -> unit / {HostIO, Fail[CompileError]}
+where src.len <= 2097152 {
+    let wanted = token_bytes(file,src);
+    pause();
+    let mut tokens = [wanted]0u8;
+    let size = lex(file,src,mut tokens);
+    pause();
+    let room = node_bytes(file,src,tokens[0..size]);
+    pause();
+    reject_source_size(file,src.len,size / 8,room / 16)
+}
+
+// Measure the tokens and the nodes of this source before their arrays
+// exist.
+fn syntax_stage(file: []u8, src: []u8, output: []u8) -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]}
 where src.len <= 4096 {
-    let mut tokens = [32768]0u8;
-    let size = lex(file, src, mut tokens);
-    let mut storage = [65536]0u8;
+    let wanted = token_bytes(file,src);
     pause();
-    let bytes = nodes(file,src,tokens[0..size],mut storage);
-    let tree = storage[0..bytes];
+    // Each token has at least one byte, so the other branch cannot run.
+    if wanted <= 32768 {
+        let mut tokens = [wanted]0u8;
+        let size = lex(file,src,mut tokens);
+        pause();
+        let room = node_bytes(file,src,tokens[0..size]);
+        pause();
+        // `nodes` reports the first node above the capacity at its own line.
+        let mut storage = [if room <= 65536 { room } else { 65536 }]0u8;
+        pause();
+        let bytes = nodes(file,src,tokens[0..size],mut storage);
+        pause();
+        compile(file,src,mut tokens[0..size],storage[0..bytes],output)
+    } else { reject(file,"",0,"[internal]: a source of 4096 bytes has more than 4096 tokens") }
+}
+
+// Show what the front end measures for this program.
+fn print_sizes(file: []u8, source: u64, src: []u8) -> unit / {HostIO, Fail[CompileError]}
+where src.len <= 2097152 {
+    let wanted = token_bytes(file,src);
     pause();
+    let mut tokens = [wanted]0u8;
+    let size = lex(file,src,mut tokens);
+    pause();
+    let room = node_bytes(file,src,tokens[0..size]);
+    print_size("source bytes",source);
+    print_size("linked bytes",src.len);
+    print_size("token bytes",size);
+    print_size("node bytes",room)
+}
+
+fn print_size(name: []u8, n: u64) -> unit / {HostIO} {
+    let mut digits = [20]0u8;
+    let start = decimal(mut digits,n);
+    print_text(name);
+    print_text(": ");
+    print_text(digits[start..20]);
+    print_text("\n")
+}
+
+fn compile(file: []u8, src: []u8, mut tokens: []u8, tree: []u8, output: []u8) -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]}
+where src.len <= 4096, tokens.len <= 32768, tree.len <= 65536 {
+    let size = tokens.len;
     check_statements(file,src,tokens[0..size],tree);
     pause();
     let mut program = [917504]0u8;
@@ -42,7 +111,7 @@ where src.len <= 4096 {
     let evaluated = if route == 3 { 0 } else { closed_program(mut program,file,src,tree) };
     pause();
     if evaluated > 0 and evaluated < program.len { return write_all(output,program[0..evaluated]); }
-    let mut ordered = [32768]0u8;
+    let mut ordered = [size]0u8;
     let moved = if route == 1 { declaration_first(src,tokens[0..size],mut ordered) } else { 0 };
     let length = if moved > 0 and moved <= size { raw(mut tokens,0,ordered[0..moved]) } else { size };
     let count = if length <= tokens.len { length } else { size };
@@ -151,21 +220,61 @@ where src.len <= 4096 {
     write_all(output, data[0..size])
 }
 
+// A missing file and a file above the limit of the lexer end here.
+fn source_size(file: []u8) -> u64 / {HostIO, HostWait, Fail[DiskError | CompileError]} where file.len <= 256 {
+    let n = file_bytes(file);
+    // Opening the file again reports the error of the system.
+    if n == 2097154 {
+        let missing = open(file);
+        let _ = close(move missing);
+    }
+    if n > 2097152 { reject(file,"",0,"[capacity]: sourceBytes capacity exceeded (2097152)"); }
+    n
+}
+
+// Print the linked text or the measured sizes. Nothing is translated.
+fn inspect(file: []u8, sizes: bool) -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]} where file.len <= 256 {
+    let n = source_size(file);
+    if n > 2097152 { return (); }
+    let mut input = [n + 1]0u8;
+    pause();
+    if not read_measured(file,mut input) { return changed(file); }
+    if file.len <= 255 {
+        let linked = link_modules(file,input[0..n]);
+        pause();
+        if linked.text.len > 0 and linked.text.len <= 2097152 {
+            if sizes { return print_sizes(file,n,linked.text); }
+            return print_text(linked.text);
+        }
+    }
+    if sizes { return print_sizes(file,n,input[0..n]); }
+    print_text(input[0..n])
+}
+
 fn main() -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]} {
     let mut a = [256]0u8;
     let mut b = [256]0u8;
     if arg(1, mut a) is Some(file) {
         if arg(2, mut b) is Some(output) {
+            if file.len > 256 or output.len > 256 { return fail(CompileError::Rejected); }
             if equal(file, "--expression-types") { return project_types(true); }
             if equal(file, "--project-types") { return project_types(false); }
             if equal(file, "--tokens") or equal(file, "--outline") or equal(file, "--nodes") or equal(file, "--types") {
-                let mut input = [2097153]0u8;
-                let n = read_all(output, mut input);
-                if n > 2097152 { return reject(output, "", 0, "[capacity]: sourceBytes capacity exceeded"); }
-                let mut spans = [2097152]0u8;
+                let n = source_size(output);
+                if n > 2097152 { return (); }
+                let mut input = [n + 1]0u8;
+                pause();
+                if not read_measured(output,mut input) { return changed(output); }
+                let wanted = token_bytes(output,input[0..n]);
+                pause();
+                let mut spans = [wanted]0u8;
                 let size = lex(output, input[0..n], mut spans);
                 if equal(file, "--nodes") or equal(file, "--types") {
-                    let mut tree = [4194304]0u8;
+                    pause();
+                    let room = node_bytes(output,input[0..n],spans[0..size]);
+                    pause();
+                    let mut tree = [room]0u8;
+                    pause();
                     let used = nodes(output, input[0..n], spans[0..size], mut tree);
                     if equal(file, "--types") { return type_report(output, input[0..n], tree[0..used]); }
                     return print_text(tree[0..used]);
@@ -177,20 +286,25 @@ fn main() -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]} {
                 }
                 return print_text(spans[0..size]);
             }
+            let sizes = equal(file, "--sizes");
+            if sizes or equal(file, "--linked") { return inspect(output,sizes); }
             if output.len < 5 or not equal(output[output.len - 5..output.len], ".osnc") or equal(file, output) {
                 print_error("expected a separate .osnc output path\n");
                 return fail(CompileError::Rejected);
             }
-            let mut input = [4097]0u8;
-            let n = read_all(file, mut input);
-            if n > 4096 { return reject(file, "", 0, "[capacity]: sourceBytes capacity exceeded (4096)"); }
-            let mut linked = [4097]0u8;
-            let size = if file.len <= 255 { link_modules(file,input[0..n],mut linked) } else { 0 };
+            let n = source_size(file);
+            if n > 2097152 { return (); }
+            let mut input = [n + 1]0u8;
             pause();
-            if size > 0 and size <= 4096 { return compile(file, linked[0..size], output); }
-            return compile(file, input[0..n], output);
+            if not read_measured(file,mut input) { return changed(file); }
+            if file.len <= 255 {
+                let linked = link_modules(file,input[0..n]);
+                pause();
+                if linked.text.len > 0 and linked.text.len <= 2097152 { return translate(file,linked.text,output); }
+            }
+            return translate(file,input[0..n],output);
         }
     }
-    print_error("usage: osnovajs input.js output.osnc | osnovajs --project-types|--expression-types input.js ... | osnovajs --tokens|--outline|--nodes|--types input.js\n");
+    print_error("usage: osnovajs input.js output.osnc | osnovajs --project-types|--expression-types input.js ... | osnovajs --sizes|--linked|--tokens|--outline|--nodes|--types input.js\n");
     fail(CompileError::Rejected)
 }

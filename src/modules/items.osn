@@ -16,12 +16,12 @@ fn default_local() -> u64 { 7 }
 
 fn token_start(tokens: []u8, i: u64) -> u64 {
     let at = i *% 8;
-    if i < 8192 and at <= tokens.len and 8 <= tokens.len - at { little_u32(tokens,at) } else { 65536 }
+    if i < 262144 and at <= tokens.len and 8 <= tokens.len - at { little_u32(tokens,at) } else { 2097153 }
 }
 
 fn token_stop(tokens: []u8, i: u64) -> u64 {
     let at = i *% 8;
-    if i < 8192 and at <= tokens.len and 8 <= tokens.len - at { little_u32(tokens,at + 4) } else { 65536 }
+    if i < 262144 and at <= tokens.len and 8 <= tokens.len - at { little_u32(tokens,at + 4) } else { 2097153 }
 }
 
 pub fn view(pool: []u8, at: u64, size: u64) -> []u8 {
@@ -50,7 +50,7 @@ fn quoted(s: []u8, tokens: []u8, i: u64) -> bool {
 }
 
 fn refuse(file: []u8, s: []u8, at: u64, message: []u8) -> unit / {HostIO, Fail[CompileError]}
-where s.len <= 65536 {
+where s.len <= 2097152 {
     reject(file,s,if at <= s.len { at } else { s.len },message)
 }
 
@@ -70,7 +70,7 @@ fn overwrite(mut text: []u8, at: u64, data: []u8) -> unit where data.len <= 16 {
 
 // The clause ends at a semicolon or a line break. Return the next token.
 fn finish(file: []u8, s: []u8, tokens: []u8, last: u64) -> u64 / {HostIO, Fail[CompileError]}
-where s.len <= 65536 {
+where s.len <= 2097152 {
     let next = last +% 1;
     let a = token_stop(tokens,last);
     let b = token_start(tokens,next);
@@ -106,7 +106,7 @@ pub fn module_items(file: []u8, pool: []u8, base: u64, size: u64, tokens: []u8, 
     -> unit / {HostIO, Fail[CompileError]}
 where counts.len == 4, imports.len == 1792, exports.len == 1792, deps.len == 1280, declared.len == 512 {
     let s = view(pool,base,size);
-    if s.len > 65536 { return (); }
+    if s.len > 2097152 { return (); }
     let n = tokens.len / 8;
     let mut depth = 0;
     let mut next = 0;
@@ -120,7 +120,7 @@ where counts.len == 4, imports.len == 1792, exports.len == 1792, deps.len == 128
             else if depth == 0 and at_word(s,tokens,i,"import") and not at_word(s,tokens,i +% 1,"(") and
                 not at_word(s,tokens,i +% 1,".") and (i == 0 or not at_word(s,tokens,i -% 1,".")) {
                 next = import_clause(file,s,tokens,i,module,base,mut imports,mut deps,mut counts);
-                if token_start(tokens,i) <= 65536 and base <= 65536 {
+                if token_start(tokens,i) <= 2097152 and base <= 2097152 {
                     erase(mut text,base +% token_start(tokens,i),base +% token_stop(tokens,next -% 1));
                 }
             } else if depth == 0 and at_word(s,tokens,i,"export") and (i == 0 or not at_word(s,tokens,i -% 1,".")) {
@@ -132,7 +132,7 @@ where counts.len == 4, imports.len == 1792, exports.len == 1792, deps.len == 128
 
 fn import_clause(file: []u8, s: []u8, tokens: []u8, i: u64, module: u64, base: u64,
     mut imports: []u64, mut deps: []u64, mut counts: []u64) -> u64 / {HostIO, Fail[CompileError]}
-where counts.len == 4, imports.len == 1792, deps.len == 1280, s.len <= 65536 {
+where counts.len == 4, imports.len == 1792, deps.len == 1280, s.len <= 2097152 {
     let site = token_start(tokens,i);
     let target = counts[2];
     let mut p = i +% 1;
@@ -178,7 +178,7 @@ where counts.len == 4, imports.len == 1792, deps.len == 1280, s.len <= 65536 {
 
 fn dependency(file: []u8, s: []u8, tokens: []u8, p: u64, module: u64, base: u64, site: u64,
     mut deps: []u64, mut counts: []u64) -> bool / {HostIO, Fail[CompileError]}
-where counts.len == 4, deps.len == 1280, s.len <= 65536 {
+where counts.len == 4, deps.len == 1280, s.len <= 2097152 {
     if not quoted(s,tokens,p) { refuse(file,s,token_start(tokens,p),"[syntax]: expected a module specifier"); }
     let a = token_start(tokens,p);
     add(mut deps,mut counts,2,5,module,base +% a +% 1,token_stop(tokens,p) -% a -% 2,site,0,0,0)
@@ -186,9 +186,9 @@ where counts.len == 4, deps.len == 1280, s.len <= 65536 {
 
 fn export_clause(file: []u8, s: []u8, tokens: []u8, i: u64, module: u64, base: u64, mut text: []u8,
     mut exports: []u64, mut deps: []u64, mut declared: []u64, mut counts: []u64) -> u64 / {HostIO, Fail[CompileError]}
-where counts.len == 4, exports.len == 1792, deps.len == 1280, declared.len == 512, s.len <= 65536 {
+where counts.len == 4, exports.len == 1792, deps.len == 1280, declared.len == 512, s.len <= 2097152 {
     let site = token_start(tokens,i);
-    if site > 65536 { return i +% 1; }
+    if site > 2097152 { return i +% 1; }
     let mut p = i +% 1;
     let mut full = false;
     if at_word(s,tokens,p,"*") { refuse(file,s,site,"[unsupported]: export of a whole module"); }

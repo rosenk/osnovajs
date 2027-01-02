@@ -1,12 +1,17 @@
-use numbers { byte, raw }
 use std/host { HostIO, pause }
 
-// Copy one module without its import and export clauses. Lines keep
+fn blanks(n: u64) -> unit / {Text, HostIO} {
+    for i in 0..n {
+        pause();
+        Text::letter(' ');
+    }
+}
+
+// Describe one module without its import and export clauses. Lines keep
 // their numbers. Identifiers of linked variables get the final name.
-fn module_text(mut out: []u8, start: u64, module: u64, pool: []u8, text: []u8, from: u64, to: u64, stop: u64, ids: []u64,
-    marks: []u8, targets: []u64, used: u64, names: []u8, finals: []u64) -> u64 / {HostIO}
+fn module_text(module: u64, pool: []u8, text: []u8, from: u64, to: u64, stop: u64, ids: []u64,
+    marks: []u8, targets: []u64, used: u64, names: []u8, finals: []u64) -> unit / {Text, HostIO}
 where ids.len == 12288, marks.len == 4096, targets.len == 4096, finals.len == 8192 {
-    let mut p = start;
     let mut next = used;
     for j in 0..used {
         pause();
@@ -14,11 +19,17 @@ where ids.len == 12288, marks.len == 4096, targets.len == 4096, finals.len == 81
         if i < 4096 and ids[i * 3] == module { next = i; }
     }
     let mut skip = from;
-    let mut line = start;
+    // Hold blanks back until the next byte shows whether they stay. An
+    // erased clause at the end of a line leaves none.
+    let mut held = 0;
     let mut erased = false;
     for at in from..to {
         pause();
-        if at == stop and stop > from { p = byte(mut out,p,';'); }
+        if at == stop and stop > from {
+            blanks(held);
+            held = 0;
+            Text::letter(';');
+        }
         let prior = next;
         if prior < 4096 and prior < used and ids[prior * 3 + 1] < at { next = prior + 1; }
         let i = next;
@@ -34,29 +45,26 @@ where ids.len == 12288, marks.len == 4096, targets.len == 4096, finals.len == 81
                 let new_size = finals[target * 2 + 1];
                 let old = view(text,at,size);
                 let same = new_size <= 1 and same_spelling(text,at,size,text,word_at,word_size);
+                blanks(held);
+                held = 0;
+                erased = false;
                 if marks[i] & 4u8 != 0u8 and not same {
-                    p = raw(mut out,p,old);
-                    p = raw(mut out,p,": ");
+                    part(old);
+                    part(": ");
                 }
-                if new_size > 1 { p = raw(mut out,p,view(names,new_at,new_size)); }
-                else { p = raw(mut out,p,view(text,word_at,word_size)); }
+                if new_size > 1 { part(view(names,new_at,new_size)); }
+                else { part(view(text,word_at,word_size)); }
                 skip = at +% size;
-            } else {
-                if c == 10u8 {
-                    // Do not keep the blanks of an erased clause.
-                    if erased {
-                        for j in 0..256 {
-                            let q = p -% 1;
-                            if p > line and q < out.len and out[q] == ' ' { p = q; }
-                        }
-                    }
-                    erased = false;
-                }
-                p = byte(mut out,p,c);
-                if c == 10u8 { line = p; }
+            } else if c == ' ' { held = held +% 1; }
+            else {
+                if c != 10u8 or not erased { blanks(held); }
+                held = 0;
+                erased = false;
+                Text::letter(c);
             }
         }
     }
-    if stop == to and stop > from { p = byte(mut out,p,';'); }
-    byte(mut out,p,10u8)
+    blanks(held);
+    if stop == to and stop > from { Text::letter(';'); }
+    Text::letter(10u8)
 }

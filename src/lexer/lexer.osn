@@ -38,6 +38,23 @@ pub fn before_expression(word: []u8) -> bool {
 // substitution depends on the innermost unmatched brace.
 pub fn lex(file: []u8, s: []u8, mut out: []u8) -> used: u64 / {HostIO, Fail[CompileError]}
 where s.len <= 2097152, used <= out.len {
+    let room = out.len;
+    scan(file, s, mut out, room)
+}
+
+// Return the size that `lex` writes for this source. A token has at least
+// one byte, so the room for the count follows from the source.
+pub fn token_bytes(file: []u8, s: []u8) -> used: u64 / {HostIO, Fail[CompileError]}
+where s.len <= 2097152, used <= 2097152 {
+    let mut none = [0]0u8;
+    let room = if s.len <= 262144 { s.len * 8 } else { 2097152 };
+    scan(file, s, mut none, room)
+}
+
+// The same pass measures and writes. It never reads `out`. Records after
+// the end of `out` only count, and records after `room` are an error.
+fn scan(file: []u8, s: []u8, mut out: []u8, room: u64) -> used: u64 / {HostIO, Fail[CompileError]}
+where s.len <= 2097152, used <= room {
     let mut pos = 0;
     let mut from = 0;
     let mut skip_to = 0;
@@ -163,8 +180,10 @@ where s.len <= 2097152, used <= out.len {
                 }
                 if end > 0 {
                     dot = c == 46u8 and end == i + 1 and from == i;
-                    if pos <= out.len and 8 <= out.len - pos and from <= i and end <= s.len {
-                        pos = span_pair(mut out, pos, from, end);
+                    let at = pos;
+                    if at <= room and 8 <= room - at and from <= i and end <= s.len {
+                        if at <= out.len and 8 <= out.len - at { span_pair(mut out, at, from, end); }
+                        pos = at + 8;
                         skip_to = end;
                     } else { reject(file, s, i, "[capacity]: token capacity exceeded"); }
                 }
@@ -173,7 +192,7 @@ where s.len <= 2097152, used <= out.len {
     }
     if (block_comment or quote != 0u8) and from <= s.len { reject(file, s, from, "[syntax]: unterminated literal or comment"); }
     if depth != 0 { reject(file, s, s.len, "[syntax]: unclosed delimiter"); }
-    if pos <= out.len { pos } else { 0 }
+    if pos <= room { pos } else { 0 }
 }
 
 // Comparisons are for keywords, names and module paths. Bound this work

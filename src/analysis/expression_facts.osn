@@ -7,13 +7,13 @@ use std/host { HostIO, pause }
 // either its parent's last child or the previous sibling's parent is
 // already known from the reverse traversal.
 pub fn expression_parents(tree: []u8, mut parent: []u64) -> unit / {HostIO}
-where tree.len <= 4194304, parent.len == 262144 {
+where tree.len <= 4194304 {
     let n = tree.len / 16;
     for block in 0..(n + 255) / 256 {
         pause();
         for j in 0..256 {
             let i = n -% 1 -% (block *% 256 +% j);
-            if i < n and i < 262144 {
+            if i < n and i < parent.len {
                 let first = subtree(tree,i);
                 if first < i and i > 0 { parent[i - 1] = i; }
                 let p = parent[i];

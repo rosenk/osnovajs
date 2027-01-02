@@ -1,0 +1,47 @@
+use std/host { HostIO, pause }
+
+// The linked text has one description and two handlers. The first handler
+// counts its bytes. The second one writes them into an array of this size.
+// `snapshot` in std/checkpoint uses the same method.
+effect Text always {
+    letter(u8) -> unit,
+}
+
+fn part(data: []u8) -> unit / {Text, HostIO} {
+    for i in 0..data.len {
+        pause();
+        Text::letter(data[i]);
+    }
+}
+
+// Sizes saturate far above every length that the lexer accepts.
+fn next_place(at: u64) -> u64 { if at <= 4294967295 { at + 1 } else { 4294967296 } }
+
+fn text_bytes[effects e without Text](body: fn() -> unit / {Text, e}) -> u64 / {e} {
+    handle Text: u64 / {e} with u64 = 0 {
+        return _, n => n,
+        letter(c), k, n => k((),next_place(n)),
+    } in body()
+}
+
+struct Written { data: [n]u8, mut pos: u64 }
+
+pub struct Linked { text: [n]u8 }
+
+// Return an empty text when the body does not fill the array exactly.
+fn written_text[effects e without Text](size: u64, body: fn() -> unit / {Text, e}) -> Linked / {e}
+where size <= 2097152 {
+    let start = Written { data: [size]0u8, pos: 0 };
+    let result = handle Text: Written / {e} with Written = start {
+        return _, w => w,
+        letter(c), k, w => {
+            let mut out = w;
+            let at = out.pos;
+            if at < out.data.len { out.data[at] = c; }
+            out.pos = next_place(at);
+            k((),out)
+        },
+    } in body();
+    let Written { data, pos } = result;
+    if pos == data.len { Linked { text: data } } else { Linked { text: [0]0u8 } }
+}

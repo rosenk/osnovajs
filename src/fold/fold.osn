@@ -302,7 +302,7 @@ where src.len <= 4096, n <= 4096 {
 // module statements execute. Rotate only token records, retaining all
 // original source spans. The closed-call grammar checks the whole result.
 pub fn declaration_first(s: []u8, tokens: []u8, mut ordered: []u8) -> u64 / {HostIO}
-where s.len <= 4096, tokens.len <= 32768, ordered.len == 32768 {
+where s.len <= 4096, tokens.len <= 32768 {
     let n = tokens.len / 8;
     if n < 2 or not matches(s,tokens,0,"console") { return 0; }
     let mut depth = 0;

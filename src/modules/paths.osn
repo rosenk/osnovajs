@@ -5,8 +5,8 @@ use numbers { byte, peek, raw }
 // relative to the importing file. Names outside this alphabet would need
 // the URL decoding rules. Return zero when the path is not supported.
 pub fn module_path(mut out: []u8, parent: []u8, spec: []u8) -> u64
-where out.len == 256 {
-    if parent.len > 255 or spec.len < 6 or spec.len > 255 { return 0; }
+where out.len == 256, parent.len <= 256, spec.len <= 255 {
+    if parent.len > 255 or spec.len < 6 { return 0; }
     if peek(spec,0) != '.' or peek(spec,1) != '/' and (peek(spec,1) != '.' or peek(spec,2) != '/') { return 0; }
     for i in 0..spec.len {
         let c = spec[i];
@@ -20,7 +20,7 @@ where out.len == 256 {
         if spec[i] == '/' {
             let start = from;
             if start >= i { return 0; }
-            let part = view(spec,start,i -% start);
+            let part = if start < i { spec[start..i] } else { "" };
             if part.len == 2 and part[0] == '.' and part[1] == '.' { used = enter_parent(mut out,used); }
             else if part.len != 1 or part[0] != '.' {
                 used = raw(mut out,used,part);

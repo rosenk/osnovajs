@@ -1,0 +1,21 @@
+use lexer { lex, token_bytes }
+use std/fail { Result, catch }
+use std/host { HostIO }
+use std/test { Test }
+
+fn measured_tokens_and_nodes_are_written() -> unit / {Test, HostIO} {
+    let src = "const f = (a) => `x${a}y`; for (const k of [1,2]) { console.log(f(k) ?? 'ю'); }";
+    match catch {
+        let wanted = token_bytes("sizes.js", src);
+        let mut tokens = [wanted]0u8;
+        let length = lex("sizes.js", src, mut tokens);
+        Test::equal(length, tokens.len);
+        let size = node_bytes("sizes.js", src, tokens);
+        let mut tree = [size]0u8;
+        Test::equal(nodes("sizes.js", src, tokens, mut tree), tree.len);
+        ()
+    } {
+        Result::Ok(_) => (),
+        Result::Err(_) => Test::check(false),
+    }
+}

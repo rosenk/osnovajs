@@ -565,7 +565,7 @@ index or `.length`. See `tests/typed_score.js`.
 The return expression can refer to any parameter multiple times. All arguments are evaluated
 in source order, including unused ones. Every intermediate result must
 be an exact JavaScript safe integer.
-Compilation accepts 4096 source bytes and paths up to 256
+Compilation accepts 4096 linked source bytes and paths up to 256
 bytes. The compiler folds the closed call before writing the package.
 The function does not survive as a runtime function in this subset.
 The compiler writes a self-contained Core v1 program with a checked byte count
@@ -733,6 +733,22 @@ Osnova checks the package independently before building the executable.
 
 ## Inspect a module
 
+Run `./osnovajs --sizes main.mjs` to measure the entry file, linked text,
+token table and syntax tree in bytes. The last two measurements describe
+the linked text. A token takes 8 bytes and a syntax node takes 16.
+`./osnovajs --linked main.mjs` writes the exact linked text, including
+source markers. For a single file without imports or re-exports it writes
+the original bytes. The other inspectors below read a single file.
+
+The compiler measures files before reading them into buffers and rejects
+a size change between passes. It uses the same lexer, parser and linker
+operations to count bytes and write data. Translation still requires at
+most 4096 linked bytes and 4096 nodes. A larger entry file can fit if
+linking removes enough text. For valid syntax over the linked byte limit,
+the diagnostic includes the required bytes, tokens and nodes.
+Run `python3 tests/source_sizes.py` to check the measurements against
+the emitted data, including UTF-8 and multi-module inputs.
+
 ```sh
 ./osnovajs --tokens tests/module.js > tokens.bin
 ./osnovajs --outline tests/module.js > statements.bin
@@ -886,8 +902,8 @@ operator values or JavaScript semantics.
 On three.core.js the current tree matches 142369 of 142369 records with
 0 extras. A Linux x86-64 run took 0.19 seconds with 8860 KiB peak RSS.
 The [compiler trust report](docs/trust.json) gives a Linux x86-64 stack
-bound of 3093728 bytes, zero Grow and Busy, and finite per-region bounds.
-The Windows x86-64 bound is 3093728 bytes. The closed program evaluator
+bound of 3094080 bytes, zero Grow and Busy, and finite per-region bounds.
+The Windows x86-64 bound is 3094080 bytes. The closed program evaluator
 and export translator each allow up to 2048 nested traversal steps.
 The following check keeps both compiler bounds below the 4 MiB reserved
 in the Windows executable.

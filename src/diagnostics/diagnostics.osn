@@ -18,6 +18,19 @@ where at <= src.len, src.len <= 2097152 {
     fail(CompileError::Rejected)
 }
 
+// Name the exact need of this input next to the capacity that it exceeds.
+pub fn reject_source_size(file: []u8, bytes: u64, tokens: u64, nodes: u64) -> unit / {HostIO, Fail[CompileError]} {
+    print_error("error[capacity]: sourceBytes capacity exceeded (4096): this program needs ");
+    error_number(bytes);
+    print_error(" source bytes, ");
+    error_number(tokens);
+    print_error(" tokens and ");
+    error_number(nodes);
+    print_error(" syntax nodes");
+    diagnostic_site(file,"",0);
+    fail(CompileError::Rejected)
+}
+
 pub fn diagnostic_site(file: []u8, src: []u8, at: u64) -> unit / {HostIO}
 where at <= src.len, src.len <= 2097152 {
     // Count the lines of a linked module from its own marker.

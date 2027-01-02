@@ -1,0 +1,150 @@
+use diagnostics { CompileError, reject }
+use lexer { lex, token_bytes }
+use numbers { raw }
+use std/fail { Fail, Result, catch }
+use std/fs { close, open, read, read_all }
+use std/host { DiskError, File, HostIO, HostWait, pause }
+
+// The lexer accepts sources of at most 2097152 bytes. All sizes below this
+// limit come from the files themselves. A size above it means "too large",
+// and the next number means that the file cannot be read.
+pub fn file_bytes(path: []u8) -> n: u64 / {HostIO, HostWait} where path.len <= 256, n <= 2097154 {
+    match catch {
+        let f = open(path);
+        let mut part = [4096]0u8;
+        let rest = free_after(f,mut part,2097153);
+        let _ = close(move f);
+        2097153 - rest
+    } {
+        Result::Ok(n) => if n <= 2097153 { n } else { 2097153 },
+        Result::Err(_) => 2097154,
+    }
+}
+
+// Return the part of the limit that the file leaves free.
+fn free_after(f: File, mut part: []u8, left: u64) -> rest: u64 / {HostWait, Fail[DiskError]}
+where rest <= left, part.len == 4096 decreases left {
+    if left == 0 { return 0; }
+    let got = read(f,mut part);
+    if got == 0 { left } else if got <= left { free_after(f,mut part,left - got) } else { 0 }
+}
+
+// `out` has one byte more than the file had when it was measured. Another
+// size now means that the file changed.
+pub fn read_measured(path: []u8, mut out: []u8) -> bool / {HostIO, HostWait} where path.len <= 256 {
+    match catch { read_all(path,mut out) } {
+        Result::Ok(n) => n +% 1 == out.len,
+        Result::Err(_) => false,
+    }
+}
+
+// Check one module and record its clauses. `base` and `size` give its place
+// in the pool.
+fn scan_module(path: []u8, pool: []u8, base: u64, size: u64, module: u64, mut text: []u8, mut imports: []u64,
+    mut exports: []u64, mut deps: []u64, mut declared: []u64, mut counts: []u64) -> unit / {HostIO, Fail[CompileError]}
+where counts.len == 4, imports.len == 1792, exports.len == 1792, deps.len == 1280, declared.len == 512 {
+    let s = view(pool,base,size);
+    if s.len > 2097152 { return (); }
+    for i in 0..s.len {
+        pause();
+        if s[i] == 1u8 { reject(path,s,i,"[syntax]: unsupported source byte"); }
+    }
+    if mentions(s,"$dflt") { reject(path,"",0,"[unsupported]: the name $dflt is reserved for a default export"); }
+    let wanted = token_bytes(path,s);
+    pause();
+    let mut tokens = [wanted]0u8;
+    let length = lex(path,s,mut tokens);
+    module_items(path,pool,base,size,tokens[0..length],module,mut text,mut imports,mut exports,mut deps,mut declared,mut counts)
+}
+
+// Visit the modules in the order of the linker and record the size of each
+// file. Nothing else is kept. Stop at the first module that the linker
+// cannot load, because the linker reports it at the same place.
+fn measure_modules(file: []u8, source: []u8, mut paths: []u8, mut sizes: []u64, mut bytes: []u64) -> u64 / {HostIO, HostWait, Fail[CompileError]}
+where source.len <= 2097152, file.len <= 255, paths.len == 8192, sizes.len == 32, bytes.len == 32 {
+    let mut imports = [1792]0;
+    let mut exports = [1792]0;
+    let mut deps = [1280]0;
+    let mut declared = [512]0;
+    let mut counts = [4]0;
+    // Each dependency waits here once. The tables hold at most 256.
+    let mut waiting = [65536]0u8;
+    let mut lengths = [256]0;
+    raw(mut waiting,0,file);
+    lengths[0] = file.len;
+    let mut top = 1;
+    let mut total = 0;
+    for step in 0..257 {
+        let slot = top -% 1;
+        if slot < 256 {
+            pause();
+            top = slot;
+            let size = lengths[slot];
+            if size == 0 { return total; }
+            let mut name = [256]0u8;
+            raw(mut name,0,path_of_wait(waiting,slot,size));
+            let path = name[0..if size <= 256 { size } else { 256 }];
+            let mut known = false;
+            let m = total;
+            for j in 0..32 { if j < m and equal_path(path_of(paths,sizes,j),path) { known = true; } }
+            if not known {
+                let first = counts[2];
+                let n = if m == 0 { source.len } else { file_bytes(path) };
+                if m < 32 and n <= 2097152 {
+                    raw(mut paths,m * 256,path);
+                    sizes[m] = size;
+                    bytes[m] = n;
+                    total = m + 1;
+                    measure_module(path,source,m,n,mut waiting,mut lengths,slot,first,mut imports,mut exports,mut deps,mut declared,mut counts);
+                    let more = counts[2] -% first;
+                    if more <= 256 { top = slot +% more; }
+                } else { return m; }
+            }
+        }
+    }
+    total
+}
+
+fn path_of_wait(waiting: []u8, slot: u64, size: u64) -> path: []u8 where path.len <= 256 {
+    let at = if slot < 256 { slot * 256 } else { 0 };
+    if at <= 65280 and size <= 256 and at + size <= waiting.len { waiting[at..at + size] } else { "" }
+}
+
+// Put the dependencies of one module on the stack. The first one is on top.
+fn measure_module(path: []u8, source: []u8, m: u64, n: u64, mut waiting: []u8, mut lengths: []u64, slot: u64, first: u64,
+    mut imports: []u64, mut exports: []u64, mut deps: []u64, mut declared: []u64, mut counts: []u64) -> unit / {HostIO, HostWait, Fail[CompileError]}
+where path.len <= 256, n <= 2097152, lengths.len == 256, counts.len == 4, imports.len == 1792, exports.len == 1792, deps.len == 1280, declared.len == 512 {
+    let mut data = [n + 1]0u8;
+    pause();
+    if m == 0 { copy_source(mut data,0,source); }
+    else if not read_measured(path,mut data) { changed(path); }
+    let mut none = [0]0u8;
+    scan_module(path,data,0,n,m,mut none,mut imports,mut exports,mut deps,mut declared,mut counts);
+    let last = counts[2];
+    for d in first..last {
+        pause();
+        let at = slot +% (last -% 1 -% d);
+        let mut name = [256]0u8;
+        if d < 256 {
+            let spec = view(data,deps[d * 5 + 1],deps[d * 5 + 2]);
+            let size = if spec.len <= 255 { module_path(mut name,path,spec) } else { 0 };
+            if at < 256 {
+                if size <= 256 { raw(mut waiting,at *% 256,name[0..size]); }
+                lengths[at] = size;
+            }
+        }
+    }
+}
+
+// Copy a complete file. Others can run while it lasts.
+fn copy_source(mut out: []u8, at: u64, data: []u8) -> unit / {HostIO} {
+    for i in 0..data.len {
+        pause();
+        let p = at +% i;
+        if p < out.len { out[p] = data[i]; }
+    }
+}
+
+pub fn changed(path: []u8) -> unit / {HostIO, Fail[CompileError]} {
+    reject(path,"",0,"[input]: the file changed while the compiler was reading it")
+}

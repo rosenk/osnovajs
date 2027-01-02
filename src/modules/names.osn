@@ -1,8 +1,8 @@
 use analysis { expression_parents }
 use diagnostics { CompileError, reject }
-use lexer { equal, lex }
+use lexer { equal, lex, token_bytes }
 use numbers { byte, peek, raw }
-use syntax { node_end, node_start, nodes, subtree }
+use syntax { node_bytes, node_end, node_start, nodes, subtree }
 use std/fail { Fail }
 use std/host { HostIO, pause }
 
@@ -65,16 +65,22 @@ fn same_spelling(first: []u8, a: u64, n: u64, second: []u8, b: u64, m: u64) -> b
 // Its last entry tells whether the main module has statements to run.
 pub fn module_names(file: []u8, text: []u8, base: u64, size: u64, module: u64, mut ids: []u64, mut marks: []u8,
     mut exports: []u64, declared: []u64, mut counts: []u64, from: u64, mut ends: []u64) -> u64 / {HostIO, Fail[CompileError]}
-where ids.len == 12288, marks.len == 4096, exports.len == 1792, declared.len == 512, counts.len == 4, ends.len == 33, size <= 4096 {
+where ids.len == 12288, marks.len == 4096, exports.len == 1792, declared.len == 512, counts.len == 4, ends.len == 33, size <= 2097152 {
     let s = view(text,base,size);
-    if s.len > 4096 { return from; }
-    let mut tokens = [32768]0u8;
+    if s.len > 2097152 { return from; }
+    let wanted = token_bytes(file,s);
+    pause();
+    let mut tokens = [wanted]0u8;
     let length = lex(file,s,mut tokens);
-    let mut storage = [65536]0u8;
+    pause();
+    let room = node_bytes(file,s,tokens[0..length]);
+    pause();
+    let mut storage = [room]0u8;
     pause();
     let bytes = nodes(file,s,tokens[0..length],mut storage);
     let tree = storage[0..bytes];
-    let mut parent = [262144]0;
+    pause();
+    let mut parent = [room / 16]0;
     pause();
     expression_parents(tree,mut parent);
     let n = tree.len / 16;
@@ -131,7 +137,7 @@ where ids.len == 12288, marks.len == 4096, exports.len == 1792, declared.len == 
     let mut child = n -% 1;
     for step in 0..n {
         let item = child -% 1;
-        if child > 0 and child < n and item < n and child <= 65536 {
+        if child > 0 and child < n and item < n and child <= 262144 {
             pause();
             let kind = peek(tree,item * 16);
             if module == 0 and kind != 23u8 and kind != 33u8 and kind != 34u8 { ends[32] = 1; }
@@ -226,7 +232,9 @@ where ids.len == 12288, marks.len == 4096, targets.len == 4096, fixed.len == 409
                         if not done {
                             pause();
                             let start = filled;
-                            let mut p = raw(mut names,start,view(pool,at,size));
+                            let word = view(pool,at,size);
+                            if word.len > 64 { return i +% 1; }
+                            let mut p = if word.len <= 64 { raw(mut names,start,word) } else { start };
                             p = byte(mut names,p,'$');
                             if version > 9 { p = byte(mut names,p,48u8 +% u8(version / 10)); }
                             p = byte(mut names,p,48u8 +% u8(version % 10));

@@ -1,15 +1,17 @@
 use diagnostics { CompileError, reject }
-use lexer { equal, lex }
+use lexer { equal }
 use numbers { peek, raw }
-use std/fail { Fail, Result, catch }
-use std/fs { read_all }
-use std/host { DiskError, HostIO, HostWait, pause }
+use std/fail { Fail }
+use std/host { HostIO, HostWait, pause }
 
 // Static linking of ES modules. Modules are evaluated once, depth first
 // in the order of their imports. All modules then share one scope, so an
 // import is another name for the exported variable itself. The linked
 // source is an ordinary program. Each module starts with a comment line
 // that holds byte 1 and the path. Diagnostics use it to find the file.
+//
+// Every text has the size that its measurement gives. The files are
+// measured before they are loaded, and the linked text before it is written.
 
 fn mentions(s: []u8, word: []u8) -> bool / {HostIO} where word.len <= 64 {
     for i in 0..s.len {
@@ -19,23 +21,30 @@ fn mentions(s: []u8, word: []u8) -> bool / {HostIO} where word.len <= 64 {
     false
 }
 
-fn path_of(paths: []u8, sizes: []u64, m: u64) -> []u8 where paths.len == 8192, sizes.len == 32 {
-    if m < 32 { view(paths,m * 256,sizes[m]) } else { "" }
+fn path_of(paths: []u8, sizes: []u64, m: u64) -> path: []u8 where paths.len == 8192, sizes.len == 32, path.len <= 256 {
+    let at = if m < 32 { m * 256 } else { 0 };
+    let size = if m < 32 { sizes[m] } else { 0 };
+    if at <= 7936 and size <= 256 { paths[at..at + size] } else { "" }
 }
 
-fn load(file: []u8, mut input: []u8) -> n: u64 / {HostIO, HostWait} where input.len == 4097 {
-    match catch { read_all(file,mut input) } {
-        Result::Ok(n) => n,
-        Result::Err(error) => 4098,
-    }
-}
+fn nothing() -> Linked { Linked { text: [0]0u8 } }
 
-// Return zero when the program has no import and no re-export.
-pub fn link_modules(file: []u8, source: []u8, mut out: []u8) -> u64 / {HostIO, HostWait, Fail[CompileError]}
-where source.len <= 4096, file.len <= 255, out.len == 4097 {
-    if not mentions(source,"import") and not mentions(source,"from") { return 0; }
-    let mut pool = [20480]0u8;
-    let mut text = [20480]0u8;
+// Return an empty text when the program has no import and no re-export.
+pub fn link_modules(file: []u8, source: []u8) -> Linked / {HostIO, HostWait, Fail[CompileError]}
+where source.len <= 2097152, file.len <= 255 {
+    if not mentions(source,"import") and not mentions(source,"from") { return nothing(); }
+    let mut measured = [8192]0u8;
+    let mut lengths = [32]0;
+    let mut bytes = [32]0;
+    let found = measure_modules(file,source,mut measured,mut lengths,mut bytes);
+    // The pool starts with two names. One more byte shows that a file grew.
+    let size = for m in 0..32 with n = 13 { if m < found { n +% bytes[m] } else { n } };
+    if size > 2097152 { reject(file,"",0,"[capacity]: the modules exceed 2097152 source bytes"); return nothing(); }
+    pause();
+    let mut pool = [size]0u8;
+    pause();
+    let mut text = [size]0u8;
+    pause();
     let mut paths = [8192]0u8;
     let mut sizes = [32]0;
     let mut first = [33]0;
@@ -52,8 +61,6 @@ where source.len <= 4096, file.len <= 255, out.len == 4097 {
     let mut deps = [1280]0;
     let mut declared = [512]0;
     let mut counts = [4]0;
-    let mut tokens = [32768]0u8;
-    let mut input = [4097]0u8;
     let mut free = raw(mut pool,0,"default$dflt");
     raw(mut text,0,"default$dflt");
     raw(mut paths,0,file);
@@ -71,43 +78,41 @@ where source.len <= 4096, file.len <= 255, out.len == 4097 {
                 let path = path_of(paths,sizes,m);
                 if not loaded[m] {
                     loaded[m] = true;
-                    let n = if m == 0 { raw(mut input,0,source) } else { load(path,mut input) };
-                    if n <= 4096 {
+                    if m < found {
+                        // The same module has to come at the same step.
+                        if not equal_path(path_of(measured,lengths,m),path) { changed(path); return nothing(); }
+                        let n = bytes[m];
                         let base = free;
-                        free = raw(mut pool,base,input[0..n]);
-                        raw(mut text,base,input[0..n]);
-                        if free >= pool.len { reject(path,"",0,"[capacity]: the modules exceed 20467 source bytes"); return 0; }
+                        if not load_module(path,source,m,base,n,mut pool,mut text) { changed(path); return nothing(); }
+                        free = base +% n;
                         first[m] = base;
-                        last[m] = free;
-                        for i in 0..n {
-                            pause();
-                            if input[i] == 1u8 { reject(path,input[0..n],i,"[syntax]: unsupported source byte"); }
-                        }
-                        if mentions(input[0..n],"$dflt") { reject(path,"",0,"[unsupported]: the name $dflt is reserved for a default export"); }
-                        let length = lex(path,input[0..n],mut tokens);
+                        last[m] = base +% n;
                         cursor[m] = counts[2];
-                        module_items(path,pool,base,n,tokens[0..length],m,mut text,mut imports,mut exports,mut deps,mut declared,mut counts);
+                        scan_module(path,pool,base,n,m,mut text,mut imports,mut exports,mut deps,mut declared,mut counts);
                         stop[m] = counts[2];
                     } else {
                         let d = asker[m];
+                        let n = file_bytes(path);
+                        if n <= 2097152 { changed(path); }
                         if d < 256 { complain(pool,paths,sizes,first,last,deps[d * 5],deps[d * 5 + 3],
-                            if n == 4098 { "[syntax]: cannot read the imported module" } else { "[capacity]: sourceBytes capacity exceeded (4096)" }); }
-                        return 0;
+                            if n == 2097154 { "[syntax]: cannot read the imported module" } else { "[capacity]: sourceBytes capacity exceeded (2097152)" }); }
+                        return nothing();
                     }
-                    if m == 0 and counts[2] == 0 { return 0; }
+                    if m == 0 and counts[2] == 0 { return nothing(); }
                 }
                 let d = cursor[m];
                 if d < stop[m] and d < 256 {
                     cursor[m] = d + 1;
                     let mut name = [256]0u8;
-                    let size = module_path(mut name,path,view(pool,deps[d * 5 + 1],deps[d * 5 + 2]));
+                    let spec = view(pool,deps[d * 5 + 1],deps[d * 5 + 2]);
+                    let size = if spec.len <= 255 { module_path(mut name,path,spec) } else { 0 };
                     if size == 0 {
                         complain(pool,paths,sizes,first,last,m,deps[d * 5 + 3],"[unsupported]: no contract describes this module");
-                        return 0;
+                        return nothing();
                     }
                     let mut id = total;
-                    let label = view(name,0,size);
-                    for j in 0..32 { if j < total and label.len <= 256 and equal_path(path_of(paths,sizes,j),label) { id = j; } }
+                    let label = name[0..if size <= 256 { size } else { 256 }];
+                    for j in 0..32 { if j < total and equal_path(path_of(paths,sizes,j),label) { id = j; } }
                     if id < 32 {
                         if id == total {
                             raw(mut paths,id * 256,label);
@@ -123,7 +128,7 @@ where source.len <= 4096, file.len <= 255, out.len == 4097 {
                         }
                     } else {
                         complain(pool,paths,sizes,first,last,m,deps[d * 5 + 3],"[capacity]: at most 32 modules");
-                        return 0;
+                        return nothing();
                     }
                 } else {
                     if ready < 32 { order[ready] = m; ready = ready + 1; }
@@ -132,7 +137,7 @@ where source.len <= 4096, file.len <= 255, out.len == 4097 {
             }
         }
     }
-    if depth != 0 { reject(file,"",0,"[capacity]: too many module dependencies"); return 0; }
+    if depth != 0 { reject(file,"",0,"[capacity]: too many module dependencies"); return nothing(); }
 
     let mut ids = [12288]0;
     let mut marks = [4096]0u8;
@@ -143,7 +148,7 @@ where source.len <= 4096, file.len <= 255, out.len == 4097 {
             pause();
             let a = first[m];
             let b = last[m];
-            if a <= b and b - a <= 4096 {
+            if a <= b and b - a <= 2097152 {
                 used = module_names(path_of(paths,sizes,m),text,a,b - a,m,mut ids,mut marks,mut exports,declared,mut counts,used,mut ends);
             }
         }
@@ -252,21 +257,40 @@ where source.len <= 4096, file.len <= 255, out.len == 4097 {
         let m = ids[clash * 3];
         if m < 32 { complain(pool,paths,sizes,first,last,m,ids[clash * 3 + 1] -% first[m],"[unsupported]: this name conflicts with another module"); }
     }
-    let mut p = 0;
-    for step in 0..32 {
-        if step < ready and p <= 4096 {
-            pause();
-            let m = order[step];
-            if m < 32 {
-                p = raw(mut out,p,"//\x01");
-                p = raw(mut out,p,path_of(paths,sizes,m));
-                p = raw(mut out,p,"\n");
-                p = module_text(mut out,p,m,pool,text,first[m],last[m],ends[m],ids,marks,targets,used,names,finals);
+    let count = ready;
+    let body = fn() {
+        for step in 0..32 {
+            if step < count {
+                pause();
+                let m = order[step];
+                if m < 32 {
+                    part("//\x01");
+                    part(path_of(paths,sizes,m));
+                    part("\n");
+                    module_text(m,pool,text,first[m],last[m],ends[m],ids,marks,targets,used,names,finals);
+                }
             }
         }
-    }
-    if p > 4096 { reject(file,"",0,"[capacity]: linked source exceeds 4096 bytes"); }
-    p
+    };
+    let total = text_bytes(body);
+    if total > 2097152 { reject(file,"",0,"[capacity]: the linked source exceeds 2097152 bytes"); return nothing(); }
+    pause();
+    let linked = written_text(total,body);
+    if linked.text.len != total { reject(file,"",0,"[internal]: the linked source differs from its measurement"); }
+    linked
+}
+
+// Copy a file of `n` bytes into the pool. The next module replaces the
+// spare byte that shows the end of this file.
+fn load_module(path: []u8, source: []u8, m: u64, base: u64, n: u64, mut pool: []u8, mut text: []u8) -> bool / {HostIO, HostWait}
+where path.len <= 256 {
+    let size = n +% 1;
+    if base > pool.len { return false; }
+    if size > pool.len - base { return false; }
+    let whole = if m == 0 { source.len == n } else { read_measured(path,mut pool[base..base + size]) };
+    if m == 0 { copy_source(mut pool,base,source); }
+    copy_source(mut text,base,view(pool,base,n));
+    whole
 }
 
 fn equal_path(a: []u8, b: []u8) -> bool where b.len <= 256 {
@@ -276,16 +300,16 @@ fn equal_path(a: []u8, b: []u8) -> bool where b.len <= 256 {
 
 fn complain(pool: []u8, paths: []u8, sizes: []u64, first: []u64, last: []u64, m: u64, site: u64, message: []u8)
     -> unit / {HostIO, Fail[CompileError]}
-where paths.len == 8192, sizes.len == 32, first.len == 33, last.len == 33, pool.len == 20480 {
+where paths.len == 8192, sizes.len == 32, first.len == 33, last.len == 33 {
     if m < 32 {
         let s = view(pool,first[m],last[m] -% first[m]);
-        if s.len <= 65536 { refuse(path_of(paths,sizes,m),s,site,message); }
+        if s.len <= 2097152 { refuse(path_of(paths,sizes,m),s,site,message); }
     }
 }
 
 // The blank before a declaration held the keyword `export`.
 fn export_keyword(pool: []u8, at: u64) -> u64 / {HostIO} {
-    for j in 0..4096 {
+    for j in 0..pool.len {
         pause();
         let p = at -% j;
         if p < at and p < pool.len and 6 <= pool.len - p and equal(pool[p..p + 6],"export") { return p; }
