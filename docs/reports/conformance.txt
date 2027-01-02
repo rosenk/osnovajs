@@ -20,11 +20,11 @@ aspect examples passed failed unsupported
 19-text 10 10 0 0
 20-collections 15 15 0 0
 21-simulation 8 8 0 0
-22-patterns 10 4 0 6
-total 204 198 0 6
-runtime 98 92 0 6
+22-patterns 10 5 0 5
+total 204 199 0 5
+runtime 98 93 0 5
 open 0 0 0 0
-decided 204 198 0 6
+decided 204 199 0 5
 failures by first mismatch
 0 wrong output
 0 wrong tool
@@ -33,14 +33,11 @@ failures by first mismatch
 unsupported by diagnostic
 2 cannot compile call to `push()`
 2 indexed read
-1 cannot compile call to `filter()`
 1 function call
 runtime unsupported by diagnostic
 2 cannot compile call to `push()`
 2 indexed read
-1 cannot compile call to `filter()`
 1 function call
-unsupported 22-patterns/entities.mjs — osnovajs unsupported at tests/conformance/22-patterns/entities.mjs:21 — cannot compile call to `filter()`
 unsupported 22-patterns/event-handlers.mjs — osnovajs unsupported at tests/conformance/22-patterns/event-handlers.mjs:10 — cannot compile call to `push()`
 unsupported 22-patterns/frames-by-timer.mjs — osnovajs unsupported at tests/conformance/22-patterns/frames-by-timer.mjs:8 — indexed read
 unsupported 22-patterns/object-pool.mjs — osnovajs unsupported at tests/conformance/22-patterns/object-pool.mjs:11 — cannot compile call to `push()`

@@ -1,0 +1,108 @@
+use body { byte, word }
+use fold { binding_name, closed_callee, scalar_op }
+use lexer { equal }
+use numbers { peek, read_number }
+use syntax { subtree, same_key, spelling, node_start, node_end }
+use std/host { HostIO, pause }
+
+// A fresh list immediately followed by the counter declaration and while.
+// Only length is observable between passes. The callback has no index or
+// array parameter, so a stable mask is equivalent to compacting the list.
+fn instance_filter(s: []u8, tree: []u8, h: u64, root: u64) -> bool / {HostIO} {
+    if h < 8 or h >= 4096 or root != h + 30 or peek(tree,root * 16) != 51u8 { return false; }
+    let arr = h - 7;
+    let decl = subtree(tree,arr + 1);
+    let lhs = h + 9;
+    let member = lhs + 3;
+    let param = member + 1;
+    let call = member + 11;
+    decl < arr and peek(tree,arr * 16) == 14u8 and subtree(tree,arr) == decl +% 1 and
+        peek(tree,(arr + 1) * 16) == 24u8 and subtree(tree,arr + 2) == decl and
+        declaration_word(s,tree,arr + 2) == 'l' and same_key(s,tree,decl,h) and
+        not same_key(s,tree,h,h - 4) and peek(tree,(h + 2) * 16) == 21u8 and
+        equal(spelling(s,tree,h + 1),"length") and peek(tree,(h + 3) * 16) == 9u8 and
+        read_number(spelling(s,tree,h + 3)) == 0.0 and peek(tree,(h + 4) * 16) == 26u8 and
+        equal(scalar_op(s,node_end(tree,h + 2),node_start(tree,h + 3)),">") and
+        subtree(tree,root - 1) == lhs and same_key(s,tree,h,lhs) and same_key(s,tree,h,lhs + 1) and
+        equal(scalar_op(s,node_end(tree,lhs),node_start(tree,lhs + 1)),"=") and
+        equal(spelling(s,tree,lhs + 2),"filter") and peek(tree,member * 16) == 21u8 and
+        peek(tree,param * 16) == 8u8 and binding_name(spelling(s,tree,param)) and
+        peek(tree,(param + 2) * 16) == 19u8 and same_key(s,tree,param,param + 3) and
+        peek(tree,(param + 5) * 16) == 21u8 and peek(tree,(param + 6) * 16) == 12u8 and
+        peek(tree,(param + 7) * 16) == 32u8 and node_start(tree,param + 8) == node_start(tree,param + 3) and
+        peek(tree,(call - 1) * 16) == 37u8 and node_start(tree,call - 1) == node_start(tree,param + 2) and
+        peek(tree,call * 16) == 12u8 and closed_callee(tree,call) == member and
+        peek(tree,(call + 1) * 16) == 27u8 and peek(tree,(call + 2) * 16) == 32u8
+}
+
+// Protect the counter proof. No free identifiers, nested calls or control
+// flow that could observe a partially filtered array or reset the counter.
+fn instance_predicate(tree: []u8, method: u64) -> bool / {HostIO} {
+    if method < 4 or method >= 4096 { return false; }
+    let body = method - 2;
+    let first = subtree(tree,body);
+    if first >= body or subtree(tree,method) +% 2 != first or peek(tree,(body - 1) * 16) != 25u8 { return false; }
+    for j in first..body {
+        pause();
+        let k = peek(tree,j * 16);
+        if k != 4u8 and k != 3u8 and k != 21u8 and k != 9u8 and k != 26u8 and
+            k != 27u8 and k != 32u8 and j != body - 1 { return false; }
+    }
+    true
+}
+
+fn filter_cells(mut buf: []u8, at: u64, len: u64, count: u64, region_id: u64,
+    file: u64, row: u64, col: u64) -> u64 / {HostIO} {
+    let mut p = at;
+    if count <= 4096 {
+        for j in 0..count + 1 {
+            pause();
+            p = io_var(mut buf,p,1,len +% j);
+            p = byte(mut buf,p,12);
+            p = io_var(mut buf,p,0,region_id);
+            if j == 0 {
+                p = byte(mut buf,p,3);
+                p = word(mut buf,p,f64(count).bits());
+            } else { p = byte(mut buf,p,4); }
+            p = byte(mut buf,p,1);
+            p = io_span(mut buf,p,file,row,col);
+        }
+    }
+    p
+}
+
+fn filter_guard(mut buf: []u8, at: u64, mask: u64, t: u64, file: u64, row: u64, col: u64) -> u64 {
+    let mut p = io_var(mut buf,at,1,t);
+    p = io_var(mut buf,p,22,mask);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_var(mut buf,p,1,t +% 1);
+    p = byte(mut buf,p,2);
+    io_var(mut buf,p,0,t)
+}
+
+fn filter_result(mut buf: []u8, at: u64, keep: u64, len: u64, mask: u64, t: u64,
+    file: u64, row: u64, col: u64) -> u64 {
+    let mut p = byte(mut buf,at,2);
+    p = io_var(mut buf,p,0,keep);
+    p = io_unit(mut buf,p,file,row,col);
+    p = io_var(mut buf,p,1,t);
+    p = io_var(mut buf,p,23,mask);
+    p = byte(mut buf,p,4);
+    p = byte(mut buf,p,0);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_var(mut buf,p,1,t +% 1);
+    p = io_var(mut buf,p,22,len);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_var(mut buf,p,1,t +% 2);
+    p = byte(mut buf,p,3);
+    p = byte(mut buf,p,1);
+    p = io_var(mut buf,p,0,t +% 1);
+    p = byte(mut buf,p,3);
+    p = word(mut buf,p,4607182418800017408);
+    p = byte(mut buf,p,1);
+    p = io_span(mut buf,p,file,row,col);
+    p = io_var(mut buf,p,23,len);
+    p = io_var(mut buf,p,0,t +% 2);
+    for j in 0..5 { p = io_span(mut buf,p,file,row,col); }
+    p
+}

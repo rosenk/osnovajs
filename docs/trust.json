@@ -208,6 +208,10 @@
           "direct_decl: region here payload: at most 8 bytes (0.0078125 KiB)",
           "direct_decl: region here payload: at most 80 bytes (0.078125 KiB)",
           "direct_call: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "instance_filter: region here payload: at most 0 bytes (0 KiB)",
+          "filter_cells: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "filter_guard: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "filter_result: region here payload: at most 8 bytes (0.0078125 KiB)",
           "clamp_limit: region here payload: at most 8 bytes (0.0078125 KiB)",
           "separate_local: region here payload: at most 8 bytes (0.0078125 KiB)",
           "loop_limit: region here payload: at most 24 bytes (0.0234375 KiB)",
@@ -234,7 +238,7 @@
           "lower_increment: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower::lower_member: region here payload: at most 16 bytes (0.015625 KiB)",
           "lower_args: region here payload: at most 160 bytes (0.15625 KiB)",
-          "lower: region here payload: at most 1351888 bytes (1320.203125 KiB)",
+          "lower: region here payload: at most 1351896 bytes (1320.2109375 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 16 bytes (0.015625 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -631,7 +635,7 @@
       {
         "title": "program",
         "lines": [
-          "version fa9e8191279f006d7100fa9b20fbf4fd",
+          "version 74f3517a7e892e493ec78e7ecbcdac97",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -646,7 +650,7 @@
         ]
       }
     ],
-    "version": "fa9e8191279f006d7100fa9b20fbf4fd",
+    "version": "74f3517a7e892e493ec78e7ecbcdac97",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 3094016,
@@ -1583,6 +1587,26 @@
         "bytes": 8
       },
       {
+        "function": "instance_filter",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "filter_cells",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "filter_guard",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "filter_result",
+        "region": "here",
+        "bytes": 8
+      },
+      {
         "function": "clamp_limit",
         "region": "here",
         "bytes": 8
@@ -1715,7 +1739,7 @@
       {
         "function": "lower",
         "region": "here",
-        "bytes": 1351888
+        "bytes": 1351896
       },
       {
         "function": "lower",

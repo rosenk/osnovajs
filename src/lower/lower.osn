@@ -423,6 +423,7 @@ where table.len == 5, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
     let mut map_initial = [4096]0;
     let mut pairs = [4096]false;
     let mut each = [4096]0;
+    let mut filtering = 0;
     let mut callback = 0;
     let mut parameter = 0;
     let mut position = 0;
@@ -644,8 +645,9 @@ where table.len == 5, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                 let found = if frame > 0 and frame < n and strides[loop_at] == 1 {
                     search_array(s,tree,i,loop_at,methods[frame],step[loop_at],bindings,types)
                 } else { 0 };
+                let filters = frame == 0 and walking == 0 and instance_filter(s,tree,i,loop_at);
                 let limit = if found > 0 { 1 } else if peek(tree,loop_at * 16) == 51u8 {
-                    let turns = while_limit(s,tree,loop_at,i);
+                    let turns = while_limit(s,tree,loop_at,i,filters);
                     if turns == 0 and frame == 0 and walking == 0 {
                         bisection(s,tree,loop_at,i,types,mut ranges)
                     } else { turns }
@@ -745,6 +747,27 @@ where table.len == 5, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                         spans[level + 1] = spans[level];
                         depth = level + 2;
                         heads[loop_at] = depth;
+                    } else { return 0; }
+                }
+                if filters and i >= 8 {
+                    let arr = i - 7;
+                    let count = sizes[arr];
+                    let level = depth;
+                    if limit == 0 or
+                        types[arr] != 66u8 and subtree(tree,arr) != arr or not single_path(tree,loop_at) { return 0; }
+                    let start = fresh;
+                    if count <= 4096 and level < 8192 and start < 4096 {
+                        let end = level + count + 1;
+                        if end < 8192 and start + count + 1 < slots {
+                            for j in level..end { pause(); spans[j] = place(row,col); }
+                            filtering = arr;
+                            types[arr] = 149u8;
+                            values[arr] = base +% fresh;
+                            p = filter_cells(mut buf,p,values[arr],count,region_id,ids[10],row,col);
+                            fresh = start + count + 1;
+                            depth = end;
+                            heads[loop_at] = end;
+                        } else { return 0; }
                     } else { return 0; }
                 }
                 // The result binding outlives the loop. A repeated inline
@@ -1210,7 +1233,7 @@ where table.len == 5, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                     }
                 }
                 let item_param = parameter;
-                if callback > i and callback < n and item_param < i and item_param >= 2 and
+                if (filtering == 0 or frame == 0) and callback > i and callback < n and item_param < i and item_param >= 2 and
                     (same_key(s,tree,i,item_param) or types[callback] == 1u8 and same_key(s,tree,i,item_param - 2)) {
                     let bound = if same_key(s,tree,i,item_param) { bindings[item_param] } else { item_param - 1 };
                     if bound < i {
@@ -1575,6 +1598,32 @@ where table.len == 5, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                             extra = 1;
                         }
                     } else { return 0; }
+                } else if types[obj] == 149u8 and equal(prop,"length") {
+                    types[i] = 1u8;
+                    p = io_var(mut buf,p,1,id);
+                    p = io_var(mut buf,p,22,values[obj]);
+                } else if types[obj] == 149u8 and filtering > 0 and filtering < i and i == filtering +% 19 and
+                    i + 11 < n and equal(prop,"filter") {
+                    let arr = filtering;
+                    let call = i + 11;
+                    if arr < 4096 and call < 4096 {
+                        let head = list_first[arr];
+                        if head == 0 and sizes[arr] == 0 {
+                            pc = call + 3;
+                            filtering = 0;
+                        } else if head > 0 and head < arr and types[head] == 8u8 and fresh < 4094 {
+                            parameter = i + 1;
+                            bindings[i + 1] = head;
+                            walking = call;
+                            callback = call;
+                            position = 0;
+                            pc = i + 4;
+                            saved[call] = depth;
+                            p = filter_guard(mut buf,p,values[arr] +% 1,base +% fresh,ids[10],row,col);
+                            fresh = fresh +% 2;
+                            before = p;
+                        } else { return 0; }
+                    } else { return 0; }
                 } else if types[obj] == 138u8 and equal(prop,"length") {
                     types[i] = 1u8;
                     values[i] = values[obj];
@@ -1622,6 +1671,7 @@ where table.len == 5, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                         }
                     } else if receiver < 4096 {
                         let method = lower_member(s,tree,classes[receiver],prop);
+                        if filtering > 0 and not instance_predicate(tree,method) { return 0; }
                         if method > 0 {
                             types[i] = 9u8;
                             values[i] = receiver;
@@ -1958,6 +2008,44 @@ where table.len == 5, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                         } else { valid = false; }
                     } else { valid = false; }
                 } else { valid = false; }
+            }
+            else if k == 32u8 and filtering > 0 and filtering < i and callback > i and callback < n and frame == 0 and r < i {
+                let call = callback;
+                let arr = filtering;
+                let param = parameter;
+                if arr < 4096 and call < 4096 and param < i {
+                    let level = saved[call];
+                    if types[r] == 3u8 and level < 8190 and fresh < 4091 {
+                        let item = bindings[param];
+                        if item < arr {
+                            let next = links[item];
+                            let mask = values[arr] +% 1 +% position;
+                            p = filter_result(mut buf,p,values[r],values[arr],mask,base +% fresh,ids[10],row,col);
+                            fresh = fresh +% 3;
+                            p = lower_close(mut buf,p,spans,depth,level,ids[10]);
+                            p = io_unit(mut buf,p,ids[10],row,col);
+                            p = io_span(mut buf,p,ids[10],row,col);
+                            spans[level] = place(row,col);
+                            spans[level + 1] = spans[level];
+                            depth = level + 2;
+                            if next > item and next < arr and types[next] == 8u8 {
+                                bindings[param] = next;
+                                position = position +% 1;
+                                pc = param + 3;
+                                saved[call] = depth;
+                                p = filter_guard(mut buf,p,mask +% 1,base +% fresh,ids[10],row,col);
+                                fresh = fresh +% 2;
+                            } else if next == 0 {
+                                pc = call + 3;
+                                bindings[param] = 0;
+                                callback = 0;
+                                walking = 0;
+                                filtering = 0;
+                            } else { return 0; }
+                            before = p;
+                        } else { return 0; }
+                    } else { return 0; }
+                } else { return 0; }
             }
             else if k == 32u8 and callback > i and callback < n and frame == 0 and r < i {
                 let call = callback;

@@ -351,6 +351,15 @@ literal seed. A filter stores one decision per source element and counts
 the selected prefix. Reading its length and printing the projection reuse
 those decisions and preserve the original order.
 
+A counted `while (items.length > 0 && frames < limit)` can replace a fresh
+instance list with `items.filter((item) => item.update())` before the
+unconditional counter increment. The limit must be a positive integer
+literal. The zero-argument method can update numeric fields on `this`
+and return a boolean comparison. Each surviving position calls the method
+once per pass in source order. Repeated references share the same fields
+but have separate membership flags. Only the resulting length is exposed.
+Run `python3 tests/entities.py` to compare with Node.
+
 Record searches support `some`, `every`, `findIndex` and a guarded text
 read such as `hit ? hit.name : "none"` after `find`. The selectors can
 evaluate all predicates, so calls and mutations inside these arrows are

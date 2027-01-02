@@ -201,7 +201,7 @@ where bindings.len == 4096, types.len == 4096 {
 // A freshly initialized counter, tested in a conjunction and advanced
 // unconditionally at the end of the body, bounds a while loop. Reject
 // alternate writes, calls, and control flow that could skip the update.
-fn while_limit(s: []u8, tree: []u8, root: u64, head: u64) -> u64 / {HostIO} {
+fn while_limit(s: []u8, tree: []u8, root: u64, head: u64, filtering: bool) -> u64 / {HostIO} {
     if head < 4 or head >= root or root >= 4096 or root < head + 9 { return 0; }
     let decl = head - 4;
     let last = root - 4;
@@ -218,12 +218,14 @@ fn while_limit(s: []u8, tree: []u8, root: u64, head: u64) -> u64 / {HostIO} {
         not equal(scalar_op(s,node_end(tree,counter),node_start(tree,counter + 1)),"<") or
         not same_key(s,tree,decl,last) or peek(tree,(last + 1) * 16) != 30u8 or
         peek(tree,(last + 2) * 16) != 32u8 or not equal(scalar_op(s,node_end(tree,last),node_end(tree,last + 1)),"++") { return 0; }
-    for j in head..last {
-        pause();
-        let k = peek(tree,j * 16);
-        if k == 27u8 or k == 30u8 {
-            if same_key(s,tree,subtree(tree,j),decl) { return 0; }
-        } else if k != 2u8 and k != 9u8 and k != 26u8 and k != 28u8 and k != 32u8 { return 0; }
+    if not filtering {
+        for j in head..last {
+            pause();
+            let k = peek(tree,j * 16);
+            if k == 27u8 or k == 30u8 {
+                if same_key(s,tree,subtree(tree,j),decl) { return 0; }
+            } else if k != 2u8 and k != 9u8 and k != 26u8 and k != 28u8 and k != 32u8 { return 0; }
+        }
     }
     let cap = read_number(spelling(s,tree,counter + 1));
     if cap > 0.0 and cap <= 65536.0 and trunc_number(cap) == cap { return u64(cap); }
