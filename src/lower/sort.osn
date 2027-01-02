@@ -45,6 +45,21 @@ fn sort_pick(mut buf: []u8, at: u64, id: u64, pick: u64, test: u64, a: u64, b: u
     io_var(mut buf,p,0,b)
 }
 
+// Each item and each separator gets one binding. Text arguments and
+// remainder keys each need one more per item. A comparison binds its
+// test and two selected values, plus two keys for a projected sort.
+fn joined_ids(count: u64, mode: u64) -> u64 {
+    if count > 32 or mode > 6 { return 4097; }
+    if count == 0 { return 0; }
+    let output = 2 * count - 1;
+    let pairs = count * (count - 1) / 2;
+    if mode == 0 { return output; }
+    if mode == 6 { return output + count; }
+    if mode == 3 or mode == 4 { return output + count + 5 * pairs; }
+    if mode == 5 { return output + count + 3 * pairs; }
+    output + 3 * pairs
+}
+
 // The array literal cannot escape. Emit a stable insertion sort over
 // its already evaluated elements, then stream the joined result.
 fn joined_items(mut buf: []u8, at: u64, ids: []u64, links: []u64, values: []u64,
@@ -144,7 +159,7 @@ where ids.len == 44, links.len == 4096, values.len == 4096, types.len == 4096 {
     }
     p = io_call(mut buf,p,ids[6],0);
     p = io_span(mut buf,p,ids[10],row,col);
-    if used > 2600 { return 0; }
+    if used > 2600 or used != joined_ids(count,mode) { return 0; }
     for j in 0..used {
         pause();
         p = io_span(mut buf,p,ids[10],row,col);

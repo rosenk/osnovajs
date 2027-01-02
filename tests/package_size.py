@@ -201,6 +201,18 @@ def around_old_capacity(folder):
 
 
 
+def numeric_sorts(folder):
+    # A numeric difference uses fewer bindings per comparison than a
+    # remainder sort. Both calls fit together, even with 32 and 22 items.
+    counts = [32, 22]
+    source = sorts(counts)[0].replace("(a % w) - (b % w)", "a - b")
+    (folder / "numeric.js").write_text(source)
+    package(folder, "numeric.js")
+    want = "".join(" ".join(str(5 * i) for i in range(n)) + "\n" for n in counts)
+    execute(folder, want)
+    print("numeric sorts of 32 and 22 items fit together and produce sorted values")
+
+
 def body_capacity(folder):
     """Distinguish overflow while emitting an operation or its closing spans."""
     src = folder / "capacity.js"
@@ -230,3 +242,4 @@ if __name__ == "__main__":
         compiled(Path(name))
         around_old_capacity(Path(name))
         body_capacity(Path(name))
+        numeric_sorts(Path(name))

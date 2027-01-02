@@ -2600,7 +2600,7 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                         if root < r and sizes[root] <= 32 {
                             let count = sizes[root];
                             let mode = targets[root];
-                            let limit = if count > 32 { 4097 } else if mode == 0 { count * 2 } else if mode == 6 { count * 3 } else { count * 3 + count * count * 5 / 2 };
+                            let limit = joined_ids(count,mode);
                             if fresh +% limit > 4096 {
                                 if valid { table[3] = 12288 +% i; }
                                 return 0;
