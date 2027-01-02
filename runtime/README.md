@@ -11,7 +11,7 @@ proves that the sections fill the image. A section of another length, a
 missing section or an image of another size stops the build.
 
 The generator derives the section count from the library size.
-The final OSNC package still has to fit the compiler's output buffer. A section has at most 65536 bytes because a copy costs one
+A section has at most 65536 bytes because a copy costs one
 call per byte in Osnova's analysis of work between suspension points.
 
 The helpers in [io.osn](io.osn) and [math.osn](math.osn) share the decimal reader and
@@ -29,6 +29,14 @@ declarations while keeping all runtime IDs stable. [The lowering pass](../src/lo
 new body from the JavaScript tree and supplies the source filename.
 The result is a standalone OSNC v1 program. The private header never
 appears in it.
+
+After successful runtime lowering, [the package writer](../src/lower/packet.osn)
+allocates exactly the combined length of the library payload, entry body,
+additional functions and source labels. It checks the final offset before
+writing the file. The temporary body and function buffers still have
+262144 bytes each. Other compilation paths have separate limits.
+Run `python3 tests/package_size.py` to check the writer and execute real
+programs on both sides of the former 917504-byte package limit.
 
 [text.osn](text.osn) uses the checked-in [uppercase table](uppercase.bin).
 To regenerate that table, run `python3 runtime/uppercase.py` with Unicode

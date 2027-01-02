@@ -5,7 +5,7 @@
       {
         "title": "proved for every run",
         "lines": [
-          "others wait for at most 951833 calls",
+          "others wait for at most 945489 calls",
           "open at one time: at most 1 File",
           "stack: at most 3094080 bytes",
           "asks the system only for: write, read, close, open"
@@ -221,7 +221,6 @@
           "io_call: region here payload: at most 8 bytes (0.0078125 KiB)",
           "io_output: region here payload: at most 8 bytes (0.0078125 KiB)",
           "io_record: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "lower_package: region here payload: at most 1249912 bytes (1220.6171875 KiB)",
           "number_binding: region here payload: at most 8 bytes (0.0078125 KiB)",
           "math_extreme: region here payload: at most 32 bytes (0.03125 KiB)",
           "lower_loop: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -266,6 +265,8 @@
           "method_fields: region here payload: at most 8 bytes (0.0078125 KiB)",
           "method_call: region here payload: at most 16 bytes (0.015625 KiB)",
           "optional_cells: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "put_label: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "assemble: region here payload: at most 8 bytes (0.0078125 KiB)",
           "first_index: region here payload: at most 8 bytes (0.0078125 KiB)",
           "found_output: region here payload: at most 16 bytes (0.015625 KiB)",
           "numeric_list: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -297,7 +298,8 @@
           "sort_pick: region here payload: at most 8 bytes (0.0078125 KiB)",
           "joined_items: region here payload: at most 536 bytes (0.5234375 KiB)",
           "source_count: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "source_names: region here payload: at most 272 bytes (0.265625 KiB)",
+          "source_total: region here payload: at most 256 bytes (0.25 KiB)",
+          "source_names: region here payload: at most 264 bytes (0.2578125 KiB)",
           "checked_removal: region here payload: at most 0 bytes (0 KiB)",
           "removal_mask: region here payload: at most 8 bytes (0.0078125 KiB)",
           "loop_body: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -531,6 +533,7 @@
           "compile: region here payload: at most 6144 bytes (6 KiB)",
           "check_statements: region here payload: at most 0 bytes (0 KiB)",
           "resource_library: region here payload: at most 547200 bytes (534.375 KiB)",
+          "lower_package: region here payload: at most 1249904 bytes (1220.609375 KiB)",
           "closed_program: region here payload: at most 3773208 bytes (3684.7734375 KiB)",
           "closed_program: region here payload: at most 2048 bytes (2 KiB)",
           "exported_program: region here payload: at most 3736072 bytes (3648.5078125 KiB)",
@@ -555,6 +558,7 @@
           "decimal_literal: region here payload: at most 8 bytes (0.0078125 KiB)",
           "fixed_predicate: region here payload: at most 2064 bytes (2.015625 KiB)",
           "fixed_predicate: region here payload: at most 2048 bytes (2 KiB)",
+          "save_package: region here payload: at most 5444080 bytes (5316.484375 KiB)",
           "resources::report: region here payload: at most 0 bytes (0 KiB)",
           "check_default: region here payload: at most 16 bytes (0.015625 KiB)",
           "measure_modules: region here payload: at most 110640 bytes (108.046875 KiB)",
@@ -591,7 +595,7 @@
       {
         "title": "program",
         "lines": [
-          "version 0f9d3160318331c97ce3fab45f0d0d08",
+          "version 5f0bf760d3e3e2444a629ca64812a52c",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -606,11 +610,11 @@
         ]
       }
     ],
-    "version": "0f9d3160318331c97ce3fab45f0d0d08",
+    "version": "5f0bf760d3e3e2444a629ca64812a52c",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 3094080,
-    "pace_calls": 951833,
+    "pace_calls": 945489,
     "regions": [
       {
         "function": "print_size",
@@ -1608,11 +1612,6 @@
         "bytes": 8
       },
       {
-        "function": "lower_package",
-        "region": "here",
-        "bytes": 1249912
-      },
-      {
         "function": "number_binding",
         "region": "here",
         "bytes": 8
@@ -1833,6 +1832,16 @@
         "bytes": 8
       },
       {
+        "function": "put_label",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "assemble",
+        "region": "here",
+        "bytes": 8
+      },
+      {
         "function": "first_index",
         "region": "here",
         "bytes": 8
@@ -1988,9 +1997,14 @@
         "bytes": 8
       },
       {
+        "function": "source_total",
+        "region": "here",
+        "bytes": 256
+      },
+      {
         "function": "source_names",
         "region": "here",
-        "bytes": 272
+        "bytes": 264
       },
       {
         "function": "checked_removal",
@@ -3158,6 +3172,11 @@
         "bytes": 547200
       },
       {
+        "function": "lower_package",
+        "region": "here",
+        "bytes": 1249904
+      },
+      {
         "function": "closed_program",
         "region": "here",
         "bytes": 3773208
@@ -3276,6 +3295,11 @@
         "function": "fixed_predicate",
         "region": "here",
         "bytes": 2048
+      },
+      {
+        "function": "save_package",
+        "region": "here",
+        "bytes": 5444080
       },
       {
         "function": "resources::report",

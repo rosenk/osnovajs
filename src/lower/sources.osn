@@ -1,6 +1,5 @@
 use diagnostics { linked, marker_path }
 use numbers { peek }
-use osnc { name, word }
 use std/bytes { little_u64 }
 use std/host { HostIO, pause }
 
@@ -25,26 +24,28 @@ fn source_count(lib: []u8, files: u64) -> u64 / {HostIO} {
     0
 }
 
+// Count the modules of a linked program. Another source has one label.
+fn source_total(s: []u8) -> u64 / {HostIO} {
+    if not linked(s) { return 1; }
+    let mut path = [256]0u8;
+    for i in 0..s.len with count = 0 {
+        pause();
+        if (i == 0 or s[i - 1] == 10u8) and marker_path(mut path,s,i) > 0 { count +% 1 } else { count }
+    }
+}
+
 // Write one label, or the path of each module in a linked program.
-// `files` is the index of the first label in the image `lib`.
-fn source_names(mut buf: []u8, at: u64, file: []u8, s: []u8, lib: []u8, files: u64) -> u64 / {HostIO} {
-    if not linked(s) { return name(mut buf,at,file); }
-    let back = source_count(lib,files +% 1);
-    if back == 0 { return buf.len; }
+// Return the position after the labels even when they do not fit.
+fn source_names(mut out: []u8, at: u64, file: []u8, s: []u8) -> u64 / {HostIO} {
+    if not linked(s) { return put_label(mut out,at,file); }
     let mut p = at;
-    let mut count = files;
     let mut path = [256]0u8;
     for i in 0..s.len {
         pause();
         if i == 0 or s[i - 1] == 10u8 {
             let size = marker_path(mut path,s,i);
-            if size > 0 and size <= path.len {
-                p = name(mut buf,p,path[0..size]);
-                count = count +% 1;
-            }
+            if size > 0 and size <= path.len { p = put_label(mut out,p,path[0..size]); }
         }
     }
-    if p >= buf.len { return buf.len; }
-    word(mut buf,at -% back,count);
     p
 }

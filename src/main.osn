@@ -103,9 +103,8 @@ where src.len <= 4096, tokens.len <= 32768, tree.len <= 65536 {
     if resources > 0 { return write_all(output,program[0..resources]); }
     let mut failure = [1]0;
     pause();
-    let count_out = lower_package(mut program,file,src,tree,mut failure);
+    if lower_package(output,file,src,tree,mut failure) > 0 { return (); }
     pause();
-    if count_out > 0 and count_out < program.len { return write_all(output,program[0..count_out]); }
     // The older forms have a single source file in their packages.
     let route = if linked(src) { 0 } else { runtime_route(src,tree) };
     let evaluated = if route == 3 { 0 } else { closed_program(mut program,file,src,tree) };

@@ -1,0 +1,124 @@
+use diagnostics { CompileError, linked, reject }
+use std/bytes { little_u64, put_little_u64 }
+use std/fail { Fail }
+use std/fs { write_all }
+use std/host { DiskError, HostIO, HostWait, pause }
+use std/text { copy }
+
+// A package is a sequence of measured parts. The writers in this file
+// return the position after their part even when the part does not fit.
+// So an empty array gives the exact size, and an array that is one byte
+// short gives a larger number than its length. No length marks an error.
+fn put_part(mut out: []u8, at: u64, part: []u8) -> u64 / {HostIO} {
+    if at <= out.len and part.len <= out.len - at {
+        let room = mut out[at..at + part.len];
+        // Pause after each block, so the work does not grow with the part.
+        for block in 0..part.len / 65536 + 1 {
+            pause();
+            let from = block *% 65536;
+            if from <= part.len {
+                let to = if part.len - from <= 65536 { part.len } else { from + 65536 };
+                if from <= to and to <= part.len { copy(mut room[from..to],part[from..to]); }
+            }
+        }
+    }
+    at +% part.len
+}
+
+fn put_label(mut out: []u8, at: u64, text: []u8) -> u64 / {HostIO} {
+    let mut size = [8]0u8;
+    put_little_u64(mut size,0,text.len);
+    let p = put_part(mut out,at,size);
+    put_part(mut out,p,text)
+}
+
+// Change a count inside one part. The part keeps its length.
+fn put_count(mut part: []u8, at: u64, count: u64) -> bool {
+    if at > part.len or 8 > part.len - at { return false; }
+    put_little_u64(mut part,at,count);
+    true
+}
+
+// The new body follows the runtime functions at `split`. The functions
+// that it calls end the function table at `boundary`, and the labels end
+// the list of source files at `end`.
+fn assemble(mut out: []u8, lib: []u8, split: u64, boundary: u64, end: u64, body: []u8, functions: []u8,
+    file: []u8, s: []u8) -> u64 / {HostIO}
+where split <= boundary, boundary <= end, end <= lib.len {
+    let mut p = put_part(mut out,0,lib[0..split]);
+    p = put_part(mut out,p,body);
+    p = put_part(mut out,p,lib[split..boundary]);
+    p = put_part(mut out,p,functions);
+    p = put_part(mut out,p,lib[boundary..end]);
+    p = source_names(mut out,p,file,s);
+    put_part(mut out,p,lib[end..lib.len])
+}
+
+// Allocate the exact size of the package and write it. The array has no
+// spare byte and no capacity of its own. The file is created only after
+// the parts have filled the array.
+fn save_package(output: []u8, lib: []u8, split: u64, boundary: u64, end: u64, body: []u8, functions: []u8,
+    file: []u8, s: []u8) -> u64 / {HostIO, HostWait, Fail[DiskError | CompileError]}
+where split <= boundary, boundary <= end, end <= lib.len, lib.len <= RUNTIME_BYTES,
+    body.len <= 262144, functions.len <= 262144, s.len <= 2097152 {
+    let mut none = [0]0u8;
+    let names = source_names(mut none,0,file,s);
+    // A marker line has four bytes besides its path, so its label of
+    // eight bytes and the path cannot take more than twice the line. A
+    // single file has one label, and `arg` reads at most 256 bytes.
+    if names > 2 * s.len + 264 { return broken_package(file,"[internal]: the file names are longer than the source permits"); }
+    let mut packet = [lib.len + body.len + functions.len + names]0u8;
+    if assemble(mut packet,lib,split,boundary,end,body,functions,file,s) != packet.len {
+        return broken_package(file,"[internal]: the package does not have its measured size");
+    }
+    pause();
+    write_all(output,packet);
+    packet.len
+}
+
+// The lowering has succeeded. From here on a failure is an error of the
+// compiler build or of the disk, and another lowering must not hide it.
+fn link_package(output: []u8, mut image: []u8, ids: []u64, table: []u64, body: []u8, functions: []u8,
+    file: []u8, s: []u8) -> u64 / {HostIO, HostWait, Fail[DiskError | CompileError]}
+where image.len == RUNTIME_BYTES, ids.len == 44, table.len == 4, body.len <= 262144, functions.len == 262144,
+    s.len <= 2097152 {
+    let mismatch = "[internal]: the runtime library does not match its table";
+    let count = ids[13];
+    if count > 64 or 352 + count * 8 > image.len { return broken_package(file,mismatch); }
+    let start = 352 + count * 8;
+    if table[2] != 0 {
+        for j in 0..count {
+            let at = little_u64(image,352 + j * 8);
+            if not put_busy(mut image[start..image.len],at) { return broken_package(file,mismatch); }
+        }
+    }
+    // Positions are relative to the first byte of the package.
+    let split = ids[11];
+    let boundary = split +% ids[19];
+    let end = split +% ids[12];
+    let length = table[0];
+    if split > boundary or boundary > end or end > image.len - start or length >= functions.len {
+        return broken_package(file,mismatch);
+    }
+    // The count of functions and the count of source files are in the library.
+    if not put_count(mut image[start..start + split],ids[18],ids[17] +% table[1]) { return broken_package(file,mismatch); }
+    if linked(s) {
+        let back = source_count(image[start..start + end],ids[10] +% 1);
+        if back == 0 or back > end or not put_count(mut image[start..start + end],end - back,ids[10] +% source_total(s)) {
+            return broken_package(file,mismatch);
+        }
+    }
+    pause();
+    save_package(output,image[start..image.len],split,boundary,end,body,functions[0..length],file,s)
+}
+
+fn put_busy(mut lib: []u8, at: u64) -> bool {
+    if at >= lib.len { return false; }
+    lib[at] = 1u8;
+    true
+}
+
+fn broken_package(file: []u8, message: []u8) -> u64 / {HostIO, Fail[CompileError]} {
+    reject(file,"",0,message);
+    0
+}

@@ -6,7 +6,9 @@ use numbers { byte, peek, raw, read_number }
 use osnc { integer_atom, location, name, word }
 use syntax { node_end, node_start, record_field, same_key, spelling, subtree }
 use std/bytes { little_u64, put_little_u32 }
-use std/host { HostIO, pause }
+use diagnostics { CompileError }
+use std/fail { Fail }
+use std/host { DiskError, HostIO, HostWait, pause }
 
 // Link the checked command-line helpers around a newly emitted main.
 // The first words hold local function IDs, then the first free variable,
@@ -74,8 +76,10 @@ fn io_record(s: []u8, tree: []u8, root: u64) -> bool / {HostIO} {
     cursor == first
 }
 
-pub fn lower_package(mut buf: []u8, file: []u8, s: []u8, tree: []u8, mut failure: []u64) -> u64 / {HostIO}
-where failure.len == 1, tree.len <= 65536, s.len <= 4096, buf.len == 917504 {
+// Write the package and return its size. Return zero when this lowering
+// does not apply, so that the caller can try another one.
+pub fn lower_package(output: []u8, file: []u8, s: []u8, tree: []u8, mut failure: []u64) -> u64 / {HostIO, HostWait, Fail[DiskError | CompileError]}
+where failure.len == 1, tree.len <= 65536, s.len <= 4096 {
     // Set queries and mutable object methods need runtime support even without process.argv.
     let mut needs_runtime = false;
     let n = tree.len / 16;
@@ -100,41 +104,7 @@ where failure.len == 1, tree.len <= 65536, s.len <= 4096, buf.len == 917504 {
     let size = lower(mut body,s,tree,ids,mut functions,mut table);
     if size == 0 { failure[0] = table[3]; return 0; }
     if size >= body.len { return 0; }
-    let count = ids[13];
-    if count > 64 or 352 + count * 8 > used { return 0; }
-    let start = 352 + count * 8;
-    if table[2] != 0 {
-        for j in 0..count {
-            let at = little_u64(image,352 + j * 8);
-            if at < used - start and start + at < image.len { image[start + at] = 1u8; }
-            else { return 0; }
-        }
-    }
-    let patched_lib = image[0..used];
-    let split = start +% ids[11];
-    let end = split +% ids[12];
-    if split < start or end < split or end > patched_lib.len { return 0; }
-    pause();
-    let mut p = raw(mut buf,0,patched_lib[start..split]);
-    pause();
-    p = raw(mut buf,p,body[0..size]);
-    pause();
-    let boundary = split +% ids[19];
-    let length = table[0];
-    if boundary >= split and boundary <= end and end <= patched_lib.len and length < functions.len {
-        p = raw(mut buf,p,patched_lib[split..boundary]);
-        pause();
-        p = raw(mut buf,p,functions[0..length]);
-        pause();
-        p = raw(mut buf,p,patched_lib[boundary..end]);
-        let patched = word(mut buf,ids[18],ids[17] +% table[1]);
-        if patched > p { return 0; }
-    } else { return 0; }
-    pause();
-    pause();
-    p = source_names(mut buf,p,file,s,patched_lib[start..end],ids[10]);
-    pause();
-    raw(mut buf,p,patched_lib[end..patched_lib.len])
+    link_package(output,mut image,ids,table,body[0..size],functions,file,s)
 }
 
 fn number_binding(mut buf: []u8, at: u64, id: u64, bits: u64) -> u64 {
