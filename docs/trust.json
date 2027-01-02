@@ -201,6 +201,7 @@
           "text_search: region here payload: at most 8 bytes (0.0078125 KiB)",
           "text_output: region here payload: at most 8 bytes (0.0078125 KiB)",
           "direct_body: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "direct_body: region here payload: at most 8 bytes (0.0078125 KiB)",
           "put_id: region here payload: at most 8 bytes (0.0078125 KiB)",
           "put_type: region here payload: at most 8 bytes (0.0078125 KiB)",
           "put_site: region here payload: at most 16 bytes (0.015625 KiB)",
@@ -233,7 +234,7 @@
           "lower_increment: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower::lower_member: region here payload: at most 16 bytes (0.015625 KiB)",
           "lower_args: region here payload: at most 160 bytes (0.15625 KiB)",
-          "lower: region here payload: at most 1319112 bytes (1288.1953125 KiB)",
+          "lower: region here payload: at most 1319120 bytes (1288.203125 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 16 bytes (0.015625 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -243,6 +244,7 @@
           "lower: region here payload: at most 16 bytes (0.015625 KiB)",
           "lower: region here payload: at most 32 bytes (0.03125 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "lower: region here payload: at most 16 bytes (0.015625 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 16 bytes (0.015625 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -275,6 +277,11 @@
           "found_output: region here payload: at most 16 bytes (0.015625 KiB)",
           "numeric_list: region here payload: at most 8 bytes (0.0078125 KiB)",
           "strict_index: region here payload: at most 16 bytes (0.015625 KiB)",
+          "argument_limit: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "additive_step: region here payload: at most 0 bytes (0 KiB)",
+          "additive_fold: region here payload: at most 48 bytes (0.046875 KiB)",
+          "additive_fold: region here payload: at most 64 bytes (0.0625 KiB)",
+          "additive_fold: region here payload: at most 16 bytes (0.015625 KiB)",
           "keep_record: region here payload: at most 16 bytes (0.015625 KiB)",
           "keep_text: region here payload: at most 16 bytes (0.015625 KiB)",
           "write_choice: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -599,7 +606,7 @@
       {
         "title": "program",
         "lines": [
-          "version 28a3a5b47fd1643d8a3af968acbd07cf",
+          "version 58428ab99aa646e7772944f287e909c7",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -614,7 +621,7 @@
         ]
       }
     ],
-    "version": "28a3a5b47fd1643d8a3af968acbd07cf",
+    "version": "58428ab99aa646e7772944f287e909c7",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 3094016,
@@ -1516,6 +1523,11 @@
         "bytes": 8
       },
       {
+        "function": "direct_body",
+        "region": "here",
+        "bytes": 8
+      },
+      {
         "function": "put_id",
         "region": "here",
         "bytes": 8
@@ -1678,7 +1690,7 @@
       {
         "function": "lower",
         "region": "here",
-        "bytes": 1319112
+        "bytes": 1319120
       },
       {
         "function": "lower",
@@ -1724,6 +1736,11 @@
         "function": "lower",
         "region": "here",
         "bytes": 8
+      },
+      {
+        "function": "lower",
+        "region": "here",
+        "bytes": 16
       },
       {
         "function": "lower",
@@ -1882,6 +1899,31 @@
       },
       {
         "function": "strict_index",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "argument_limit",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "additive_step",
+        "region": "here",
+        "bytes": 0
+      },
+      {
+        "function": "additive_fold",
+        "region": "here",
+        "bytes": 48
+      },
+      {
+        "function": "additive_fold",
+        "region": "here",
+        "bytes": 64
+      },
+      {
+        "function": "additive_fold",
         "region": "here",
         "bytes": 16
       },

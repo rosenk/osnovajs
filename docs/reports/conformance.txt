@@ -20,14 +20,14 @@ aspect examples passed failed unsupported
 19-text 10 10 0 0
 20-collections 15 13 0 2
 21-simulation 8 8 0 0
-22-patterns 10 2 1 7
-total 204 194 1 9
-runtime 98 88 1 9
+22-patterns 10 4 0 6
+total 204 196 0 8
+runtime 98 90 0 8
 open 0 0 0 0
-decided 204 194 1 9
+decided 204 196 0 8
 failures by first mismatch
 0 wrong output
-1 wrong tool
+0 wrong tool
 0 wrong code
 0 wrong location
 unsupported by diagnostic
@@ -35,14 +35,12 @@ unsupported by diagnostic
 2 cannot compile call to `slice()`
 2 indexed read
 1 cannot compile call to `filter()`
-1 cannot compile call to `isInteger()`
 1 function call
 runtime unsupported by diagnostic
 2 cannot compile call to `push()`
 2 cannot compile call to `slice()`
 2 indexed read
 1 cannot compile call to `filter()`
-1 cannot compile call to `isInteger()`
 1 function call
 unsupported 20-collections/slice-concat-reverse.mjs — osnovajs unsupported at tests/conformance/20-collections/slice-concat-reverse.mjs:12 — cannot compile call to `slice()`
 unsupported 20-collections/sort-records.mjs — osnovajs unsupported at tests/conformance/20-collections/sort-records.mjs:14 — cannot compile call to `slice()`
@@ -52,5 +50,3 @@ unsupported 22-patterns/frames-by-timer.mjs — osnovajs unsupported at tests/co
 unsupported 22-patterns/object-pool.mjs — osnovajs unsupported at tests/conformance/22-patterns/object-pool.mjs:11 — cannot compile call to `push()`
 unsupported 22-patterns/optional-callback.mjs — osnovajs unsupported at tests/conformance/22-patterns/optional-callback.mjs:8 — indexed read
 unsupported 22-patterns/options-with-defaults.mjs — osnovajs unsupported at tests/conformance/22-patterns/options-with-defaults.mjs:12 — function call
-failed 22-patterns/recursion-depth-from-input.mjs — wrong tool (expected osnova): osnovajs unsupported at tests/conformance/22-patterns/recursion-depth-from-input.mjs:5 — indexed read
-unsupported 22-patterns/recursion-with-clamped-depth.mjs — osnovajs unsupported at tests/conformance/22-patterns/recursion-with-clamped-depth.mjs:8 — cannot compile call to `isInteger()`

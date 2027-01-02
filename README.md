@@ -424,6 +424,21 @@ both native targets with Node. Omit `--wine` for Linux alone.
 The runtime translator emits a separate Core function for eligible
 named declarations with scalar parameters, local constants, and a final
 scalar return. Calls with the same argument types share that body.
+A numeric function can call itself directly with the same argument
+types. In these functions the translator keeps each numeric conditional
+arm inside its branch. Osnova checks the resulting call and reports
+unbounded recursion at the original JavaScript call site.
+
+For a nonnegative integer argument with a proven upper bound, a function
+that decrements by one to zero and adds a numeric literal on each return
+can use a bounded fold. The initial result must also be a numeric literal.
+This preserves rounding at each addition. An intervening assignment or
+call invalidates the guard. Run `python3 tests/recursive_calls.py` to
+check the source positions and compare bounded results with Node.
+Add `--decode` to inspect the branches before checking the package.
+This optional test uses rustc and the Osnova library in `OSNOVA_RELEASE`
+(default `../osnova/target/release`).
+
 Arguments are evaluated in source order. The translator can still expand
 calls with other signatures, captures, nested calls or numeric defaults
 at the call site. For simple classes with an explicit constructor, a method

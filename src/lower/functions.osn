@@ -4,11 +4,13 @@ use syntax { node_start, same_key, spelling, subtree }
 use std/host { HostIO, pause }
 
 // A standalone function cannot refer to a caller's local IDs. Only
-// select scalar bodies whose names resolve to parameters, locals or Math.
+// select scalar bodies whose names resolve to parameters, locals, Math
+// or the function itself. Return 0 for expansion, 1 for an independent
+// body and 2 for a body that needs its own function ID before emission.
 // Other calls still use the receiver/capture-aware expansion path.
-fn direct_body(s: []u8, tree: []u8, decl: u64, types: []u8, actual: []u64) -> bool / {HostIO}
+fn direct_body(s: []u8, tree: []u8, decl: u64, types: []u8, actual: []u64) -> u8 / {HostIO}
 where types.len == 4096, actual.len == 4096 {
-    if decl < 3 or decl >= 4096 or peek(tree,(decl - 2) * 16) != 25u8 and not arrow_value(s,tree,decl,decl - 2) { return false; }
+    if decl < 3 or decl >= 4096 or peek(tree,(decl - 2) * 16) != 25u8 and not arrow_value(s,tree,decl,decl - 2) { return 0u8; }
     let params = subtree(tree,decl - 1) -% 1;
     let first = subtree(tree,params);
     if first <= params and params < decl {
@@ -17,9 +19,10 @@ where types.len == 4096, actual.len == 4096 {
             let kind = peek(tree,j * 16);
             if kind == 8u8 {
                 let arg = actual[j];
-                if arg >= 4096 or types[arg] != 1u8 and types[arg] != 3u8 { return false; }
-            } else if kind != 22u8 { return false; }
+                if arg >= 4096 or types[arg] != 1u8 and types[arg] != 3u8 { return 0u8; }
+            } else if kind != 22u8 { return 0u8; }
         }
+        let mut mode = 1u8;
         for j in params + 1..decl - 2 {
             pause();
             let k = peek(tree,j * 16);
@@ -29,15 +32,35 @@ where types.len == 4096, actual.len == 4096 {
                     pause();
                     if peek(tree,q * 16) == 8u8 and same_key(s,tree,q,j) { known = true; }
                 }
-                if not known { return false; }
+                if not known {
+                    if peek(tree,decl * 16) != 33u8 or not same_key(s,tree,subtree(tree,decl),j) { return 0u8; }
+                    mode = 2u8;
+                }
             } else if k == 23u8 {
-                if peek(s,node_start(tree,j)) != 'c' { return false; }
+                if peek(s,node_start(tree,j)) != 'c' { return 0u8; }
             } else if k != 3u8 and k != 5u8 and k != 8u8 and k != 9u8 and k != 11u8 and k != 12u8 and
-                k != 21u8 and k != 24u8 and k != 26u8 and k != 28u8 and k != 29u8 and k != 31u8 { return false; }
+                k != 21u8 and k != 24u8 and k != 26u8 and k != 28u8 and k != 29u8 and k != 31u8 { return 0u8; }
         }
-        return true;
+        return mode;
     }
-    false
+    0u8
+}
+
+// Calls in a conditional arm must stay inside that arm. In particular
+// the base case of a recursive function must not evaluate the other arm.
+fn direct_choices(tree: []u8, decl: u64, mut branch: []u64, mut split: []u64) -> unit / {HostIO}
+where branch.len == 4096, split.len == 4096 {
+    let first = subtree(tree,decl -% 1);
+    if first < decl and decl < 4096 {
+        for j in first..decl {
+            pause();
+            if peek(tree,j * 16) == 31u8 {
+                let yes = subtree(tree,j -% 1) -% 1;
+                let test = subtree(tree,yes) -% 1;
+                if test < yes and yes < j { branch[test] = j; split[yes] = j; }
+            }
+        }
+    }
 }
 
 // The next writers reuse the encoders of `lower`. Each array has one spare

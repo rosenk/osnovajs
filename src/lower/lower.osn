@@ -432,6 +432,7 @@ where table.len == 5, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
     let mut walking = 0;
     let mut field_count = 0;
     let mut building = 0;
+    let mut recursive = false;
     let mut body_start = 0;
     let mut outer_depth = 0;
     let mut controls = false;
@@ -938,7 +939,7 @@ where table.len == 5, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                 if building == frame and done > 0 and done < 4096 {
                     let decl = done - 1;
                     let result = types[frame];
-                    if result != 1u8 and result != 3u8 { return 0; }
+                    if result != 1u8 and (recursive or result != 3u8) { return 0; }
                     p = io_ref(mut buf,p,values[frame],ids[10],row,col);
                     p = lower_close(mut buf,p,spans,depth,outer_depth,ids[10]);
                     let start = body_start;
@@ -963,6 +964,7 @@ where table.len == 5, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                     p = start;
                     depth = outer_depth;
                     building = 0;
+                    recursive = false;
                     pc = frame;
                 } else if branch[frame] > 0 and peek(tree,branch[frame] *% 16) == 47u8 {
                     // The If needs the result at the node of the call.
@@ -1105,14 +1107,35 @@ where table.len == 5, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                 if receiver < n {
                     if make { classes[i] = values[callee_at]; }
                     let method = if plain { values[callee_at] +% 1 } else if make { lower_member(s,tree,classes[receiver],"constructor") } else { targets[callee_at] };
-                    if method < 3 or method >= n or active[method] or not lower_args(tree,i,callee_at,method,mut actual) { return 0; }
+                    if method < 3 or method >= n or not lower_args(tree,i,callee_at,method,mut actual) { return 0; }
                     let object_method = method < 4096 and peek(tree,method * 16) == 38u8;
                     if object_method { runtime_used = true; }
                     let decl = method -% 1;
                     let fields = if not plain and not make and building == 0 and not object_method {
                         method_fields(s,tree,decl,receiver,actual,types,values,owners,keys,cells,slots,mut loads)
                     } else { 0 };
-                    if fields > 0 and fields <= 16 and decl < 4096 and compiled[decl] > 0 {
+                    let mut constants = [2]0.0;
+                    let limit = if plain and frame == 0 and walking == 0 and r < i and callee_at +% 1 == r and
+                        types[r] == 1u8 and additive_step(s,tree,decl,mut constants) { argument_limit(s,tree,r) } else { 0 };
+                    if limit > 0 and r < i {
+                        if fresh > 4090 { return 0; }
+                        let made = additive_fold(mut buf,p,step_site(id,id,ids[10],row,col),base +% fresh,
+                            variable(values[r]),limit,constants[0],constants[1]);
+                        p = made.at;
+                        if p == BAD_OFFSET { return 0; }
+                        extra = made.open;
+                        fresh = fresh +% 6;
+                        types[i] = 1u8;
+                    } else if method < 4096 and active[method] {
+                        // Only a direct self call has a known index and signature
+                        // here. Verify the numeric result when closing the body.
+                        if not recursive or not plain or frame != building or frame >= 4096 or methods[frame] != method or
+                            not direct_match(tree,decl,signature,types,actual) { return 0; }
+                        types[i] = 1u8;
+                        p = io_var(mut buf,p,1,id);
+                        p = direct_call(mut buf,p,tree,decl,ids[17] +% table[1],values,actual);
+                        if p == BAD_OFFSET { return 0; }
+                    } else if fields > 0 and fields <= 16 and decl < 4096 and compiled[decl] > 0 {
                         if fresh +% fields > 4096 { return 0; }
                         types[i] = results[decl];
                         p = io_var(mut buf,p,1,id);
@@ -1128,7 +1151,10 @@ where table.len == 5, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                         // compute it first. A statement needs the mark.
                         if peek(tree,(i + 1) * 16) != 32u8 { methods[i] = 0; }
                     } else if method >= 3 and method < 4096 {
-                        if decl < 4096 and compiled[decl] == 0 and building == 0 and (fields > 0 or plain and direct_body(s,tree,decl,types,actual)) {
+                        let mode = if decl < 4096 and plain and building == 0 and compiled[decl] == 0 { direct_body(s,tree,decl,types,actual) } else { 0u8 };
+                        if decl < 4096 and compiled[decl] == 0 and building == 0 and (fields > 0 or mode != 0u8) {
+                            recursive = mode == 2u8;
+                            if recursive { direct_choices(tree,decl,mut branch,mut split); }
                             field_count = fields;
                             building = i;
                             body_start = p;
@@ -1151,7 +1177,12 @@ where table.len == 5, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                 } else { return 0; }
             } else if k == 8u8 {
                 if not binding_name(key) and not equal(key,"as") or builtin_name(key) { valid = false; }
-                let start = if frame > 0 and frame < 4096 { subtree(tree,methods[frame] -% 1) } else { 0 };
+                // A function declaration binds its name in the enclosing
+                // scope. Its parameters may hide that name.
+                let start = if frame > 0 and frame < 4096 {
+                    let name = subtree(tree,inside);
+                    if name < inside and name < 4096 and peek(tree,inside *% 16) == 33u8 and skip[name] == inside { name + 1 } else { name }
+                } else { 0 };
                 if start <= i {
                     for j in start..i {
                         pause();
@@ -1213,7 +1244,7 @@ where table.len == 5, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                     let mut origin = 0;
                     for j in 0..i {
                         pause();
-                        if skip[j] > 0 and skip[j] < i and same_key(s,tree,i,j) and visible_declaration(tree,skip[j],i) {
+                        if skip[j] > 0 and (skip[j] < i or recursive and j == scope and skip[j] == inside) and same_key(s,tree,i,j) and visible_declaration(tree,skip[j],i) {
                             load_cell = 0;
                             targets[i] = 0;
                             searches[i] = 0;
@@ -2285,6 +2316,12 @@ where table.len == 5, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                     list_first[i] = list_first[yes];
                     links[i] = list_first[r];
                     sizes[i] = values[test];
+                } else if recursive and yes < r and types[yes] == 1u8 and types[r] == 1u8 {
+                    p = io_ref(mut buf,p,values[r],ids[10],row,col);
+                    p = lower_close(mut buf,p,spans,depth,saved[i],ids[10]);
+                    depth = saved[i];
+                    types[i] = 1u8;
+                    values[i] = base +% i;
                 } else if guarded[i] and yes < r and types[yes] == 8u8 and types[r] == 8u8 and values[yes] == values[r] {
                     p = io_unit(mut buf,p,ids[10],row,col);
                     p = lower_close(mut buf,p,spans,depth,saved[i],ids[10]);
@@ -2886,10 +2923,11 @@ where table.len == 5, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
             } else if branch[i] > 0 and branch[i] < n {
                 let owner = branch[i];
                 if types[i] != 3u8 { return 0; }
-                if owner < 4096 and (guarded[owner] or peek(tree,owner * 16) == 47u8) {
+                if owner < 4096 and (recursive or guarded[owner] or peek(tree,owner * 16) == 47u8) {
                     saved[owner] = depth;
                     // Repeated visits to an expanded loop body need distinct binders.
-                    if frame > 0 or walking != 0 {
+                    if recursive { p = io_var(mut buf,p,1,base +% owner); }
+                    else if frame > 0 or walking != 0 {
                         if fresh >= 4096 { return 0; }
                         p = io_var(mut buf,p,1,base +% fresh);
                         fresh = fresh +% 1;
@@ -2897,13 +2935,14 @@ where table.len == 5, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                 }
                 p = byte(mut buf,p,2);
                 p = io_var(mut buf,p,0,values[i]);
-                if owner < 4096 and not guarded[owner] and peek(tree,owner * 16) != 47u8 {
+                if owner < 4096 and not recursive and not guarded[owner] and peek(tree,owner * 16) != 47u8 {
                     saved[owner] = depth;
                 }
             }
             let other = split[i];
             if other > i and other < n and current_frame == frame {
-                p = io_unit(mut buf,p,ids[10],row,col);
+                if recursive { p = io_ref(mut buf,p,values[i],ids[10],row,col); }
+                else { p = io_unit(mut buf,p,ids[10],row,col); }
                 p = lower_close(mut buf,p,spans,depth,saved[other],ids[10]);
                 depth = saved[other];
             }
