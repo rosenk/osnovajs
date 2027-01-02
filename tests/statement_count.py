@@ -48,6 +48,32 @@ ACCEPTED["nested"] = late("{ x++; " * 30 + "x += 2;" * 300 + " x++; }" * 30)
 ACCEPTED["order"] = late("x = x * 3 % 1000 + 1;" * 130 + "x++;" * 300 + "x = x * 2;" + "x--;" * 20)
 
 
+# Read the last value as well as the length so truncation cannot pass.
+for n in 255, 256, 257, 512:
+    items = ",".join(map(str, range(n)))
+    fields = ",".join(f"k{i}:{i}" for i in range(n))
+    for suffix, comma in (("plain", ""), ("trailing", ",")):
+        ACCEPTED[f"array-{n}-{suffix}"] = late(
+            f"const a = [{items}{comma}]; x = a.length * 1000 + a[{n - 1}];")
+        ACCEPTED[f"object-{n}-{suffix}"] = late(
+            f"const a = {{{fields}{comma}}}; x = a.k{n - 1};")
+ACCEPTED["empty"] = late("const a = []; const b = {}; x = a.length;")
+ACCEPTED["nested-last"] = late("const a = [" + "1," * 256 + "{v: 42},]; x = a[256].v;")
+ACCEPTED["overwrite-last"] = late("const a = {v: 1," + ",".join(f"k{i}:0" for i in range(255))
+                                  + ", v: 42,}; x = a.v;")
+
+
+def holes(base):
+    for name, items in (("leading", ",1"), ("middle", "1,,2"), ("trailing", "1,,"),
+                        ("late", "1," * 256 + ",2"), ("late-tail", "1," * 257 + ",")):
+        main, packet = base / f"hole-{name}.mjs", base / f"hole-{name}.osnc"
+        main.write_text(late(f"const a = [{items}]; x = a.length;"))
+        assert run("node", main).returncode == 0
+        done = run(TOOL, main, packet, env={"PATH": ""})
+        assert done.returncode == 1 and not packet.exists(), (name, done)
+        assert done.stderr.startswith(b"error[unsupported]"), (name, done.stderr)
+
+
 def accepted(base, name):
     main = base / f"{name}.mjs"
     main.write_text(ACCEPTED[name])
@@ -105,6 +131,8 @@ if __name__ == "__main__":
         with ThreadPoolExecutor(4) as pool:
             list(pool.map(lambda name: accepted(base, name), ACCEPTED))
         print(len(ACCEPTED), "programs matched Node")
+        holes(base)
+        print("Five sparse arrays refused")
         refused(base)
         print("Diagnostics after the former limit passed")
         capacity(base)

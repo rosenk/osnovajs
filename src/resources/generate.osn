@@ -391,7 +391,9 @@ where left <= 64 decreases left {
         instruction(mut m,if record { NEW_RECORD } else { NEW_ARRAY },0,0,i);
         let mut next = a;
         let mut before = 4096;
-        for j in 0..256 {
+        // Each direct child has a distinct node from the first child
+        // up to (but excluding) the literal. Follow siblings in source order.
+        for j in a..i {
             pause();
             let item = next;
             if item < 4096 {
