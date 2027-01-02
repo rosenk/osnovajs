@@ -10,6 +10,7 @@ use std/host { HostIO, pause }
 
 fn reason_text(reason: u64) -> []u8 {
     if reason == CAPACITY { return "[capacity]: the program needs too much memory during the translation"; }
+    if reason == COMMA_EXPRESSION { return "[unsupported]: comma expression in return, throw or case"; }
     if reason == ABSENT { return "[unsupported]: this value can be undefined"; }
     if reason == LATE { return "[unsupported]: this operation needs a value that is known only at run time"; }
     if reason == PRINTED { return "[unsupported]: text of an object"; }

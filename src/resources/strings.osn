@@ -140,6 +140,7 @@ const UNFIT:u64 = 7;
 const CALLED:u64 = 8;
 const ENDLESS:u64 = 9;
 const FRACTION:u64 = 10;
+const COMMA_EXPRESSION:u64 = 11;
 
 fn halt(mut m: []u64, state: u64, reason: u64, node: u64) -> unit {
     if at(m,STATE) != 0 { return; }

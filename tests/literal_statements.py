@@ -79,7 +79,11 @@ def refused(base, name):
     main.write_text(late(REFUSED[name]))
     assert run("node", main).returncode == 0, name
     done = run(TOOL, main, packet)
-    assert done.returncode == 1 and not packet.exists() and done.stderr.startswith(b"error[unsupported]: "), (name, done)
+    assert done.returncode == 1 and not packet.exists(), (name, done)
+    line = REFUSED[name].splitlines()[0]
+    column = line.rindex(",") + 3
+    expected = f"error[unsupported]: comma expression in return, throw or case\n --> {main}:3:{column}\n"
+    assert done.stderr.decode().startswith(expected), (name, done.stderr)
 
 
 if __name__ == "__main__":

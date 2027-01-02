@@ -447,11 +447,11 @@ where left <= 64 decreases left {
         make_function(g,mut m,f,i);
     } else if k == 25u8 {
         // `return 1, 2` has two children and the value of the last one.
-        if f == 0 or b < 4096 { unknown(mut m); }
+        if f == 0 { unknown(mut m); } else if b < 4096 { halt(mut m,2,COMMA_EXPRESSION,b); }
         if a < 4096 { gen(s,tree,mut g,mut m,mut pool,a,left - 1); pause(); } else { push_constant(mut m,UNDEFINED,0,i); }
         instruction(mut m,RETURN,0,0,i);
     } else if k == 54u8 {
-        if b < 4096 { unknown(mut m); }
+        if b < 4096 { halt(mut m,2,COMMA_EXPRESSION,b); }
         gen(s,tree,mut g,mut m,mut pool,a,left - 1);
         pause();
         instruction(mut m,THROW,0,0,i);
@@ -566,7 +566,9 @@ where left <= 64 decreases left {
                     // `case 1, 2:` has one value and no statement.
                     let test = first_child(g,item);
                     let after = next_child(g,test);
-                    if after < 4096 and gap(s,tree,test,after) == word_code(",") { unknown(mut m); }
+                    if after < 4096 and gap(s,tree,test,after) == word_code(",") {
+                        halt(mut m,2,COMMA_EXPRESSION,after);
+                    }
                     gen(s,tree,mut g,mut m,mut pool,test,left - 1);
                     pause();
                     instruction(mut m,BINARY,SAME,0,item);
