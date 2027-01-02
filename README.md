@@ -388,6 +388,16 @@ the arguments of the optional call are skipped. A supplied arrow can
 assign to a captured numeric variable. The callback result is discarded.
 Run `python3 tests/optional_callback.py` to check argument effects against Node.
 
+An object can hold initially empty handler lists. An unconditional
+top-level `listeners.start.push(() => state.x++)` registers a zero-argument
+arrow. Dispatch can select a list with a chain of conditional expressions
+ending in `[]`, then invoke the entries with `for (const f of list) f();`.
+Each handler updates a captured numeric cell in registration order.
+Registration itself leaves the cell untouched. Calls in later selection
+predicates, calls inside handlers and
+changes to a list during dispatch are unsupported.
+Run `python3 tests/event_handlers.py` to compare with Node.
+
 The runtime supports strict equality and inequality for numbers, booleans,
 text and missing arguments. Both operands are evaluated once, in source
 order. Run `python3 tests/strict_comparison.py` to compare with Node,

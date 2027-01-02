@@ -432,6 +432,10 @@ where table.len == 5, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
     let mut draining = 0;
     let mut pattern = 0;
     let mut previous_record = 0;
+    let mut dispatch = 0;
+    let mut handler = 0;
+    let mut caller = 0;
+    let mut arms = 0;
     let mut walking = 0;
     let mut field_count = 0;
     let mut building = 0;
@@ -1044,6 +1048,9 @@ where table.len == 5, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                 peek(tree,r * 16) == 14u8 and subtree(tree,r) == f + 1 and types[r] == 42u8 {
                 types[i] = 42u8;
                 values[i] = values[r];
+            } else if k == 14u8 and f == i and frame == 0 and peek(tree,(i + 1) * 16) == 38u8 {
+                types[i] = 153u8;
+                values[i] = i;
             } else if k == 14u8 and pairs[i] {
                 if peek(tree,(i + 1) * 16) != 15u8 and (r >= i or types[r] != 1u8) { return 0; }
             } else if k == 15u8 and f < i and types[f] == 96u8 and frame == 0 and walking == 0 and single_path(tree,i) {
@@ -1457,7 +1464,7 @@ where table.len == 5, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                 types[r] = 9u8;
             } else if k == 38u8 and f < r and r < 4096 and subtree(tree,r) == f + 1 and
                 peek(tree,f * 16) == 3u8 and not equal(spelling(s,tree,f),"__proto__") and
-                (types[r] >= 1u8 and types[r] <= 4u8 or types[r] == 7u8 or types[r] == 132u8) {
+                (types[r] >= 1u8 and types[r] <= 4u8 or types[r] == 7u8 or types[r] == 132u8 or types[r] == 153u8) {
                 bindings[i] = r;
                 if controls and (types[r] == 1u8 or types[r] == 3u8) {
                     cells[i] = id;
@@ -1738,6 +1745,18 @@ where table.len == 5, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                     else { return 0; }
                     values[i] = values[obj];
                 }
+                else if types[obj] == 153u8 and equal(prop,"push") and frame == 0 and walking == 0 {
+                    let arr = values[obj];
+                    let arrow = registered_arrow(s,tree,i);
+                    if arr < i and arrow > i and arrow < n {
+                        let tail = targets[arr];
+                        if tail == 0 { list_first[arr] = arrow; }
+                        else if tail < i { links[tail] = arrow; }
+                        else { return 0; }
+                        targets[arr] = arrow;
+                        pc = arrow + 3;
+                    } else { return 0; }
+                }
                 else if types[obj] == 7u8 {
                     let field = field_place(s,tree,owners,keys,values[obj],i - 1);
                     if field < 4096 {
@@ -1916,6 +1935,45 @@ where table.len == 5, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                 cells[f] = id;
                 p = optional_cells(mut buf,p,id,region_id,ids[10],row,col);
                 extra = 1;
+            } else if k == 50u8 and walking == i and (dispatch > 0 or arms > 0) {
+                // Each then branch visits the registered arrows in order.
+                // Its else branch holds the remaining choices, ending in [].
+                let current = handler;
+                if current > 0 and current < 4096 { handler = links[current]; }
+                if handler == 0 {
+                    if arms > 0 {
+                        p = io_unit(mut buf,p,ids[10],row,col);
+                        p = lower_close(mut buf,p,spans,depth,saved[i],ids[10]);
+                        depth = saved[i];
+                    }
+                    let choice = dispatch;
+                    if choice > 0 and choice < i and types[choice] == 154u8 {
+                        let arr = list_first[choice];
+                        if arr < choice and arr < 4096 { handler = list_first[arr]; } else { return 0; }
+                        if arms == 0 { p = io_var(mut buf,p,1,id); }
+                        p = byte(mut buf,p,2);
+                        p = io_var(mut buf,p,0,sizes[choice]);
+                        saved[i] = depth;
+                        arms = arms +% 1;
+                        dispatch = links[choice];
+                        pc = i;
+                    } else if choice == 0 and arms <= 4096 {
+                        p = io_unit(mut buf,p,ids[10],row,col);
+                        let count = arms;
+                        if count <= 4096 {
+                            for j in 0..count { pause(); p = io_span(mut buf,p,ids[10],row,col); }
+                        }
+                        let level = depth;
+                        if level < 8192 { spans[level] = place(row,col); depth = level + 1; }
+                        else { return 0; }
+                        current_frame = caller;
+                        walking = 0;
+                        arms = 0;
+                    } else { return 0; }
+                }
+                let next = handler;
+                if next > 0 and next < 4096 { pc = subtree(tree,next) +% 1; }
+                before = p;
             } else if k == 50u8 and f < i and heads[i] > 0 {
                 p = lower_boolean(mut buf,p,1,ids[10],row,col);
                 p = lower_close(mut buf,p,spans,depth,heads[i],ids[10]);
@@ -1947,7 +2005,7 @@ where table.len == 5, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                 bindings[f] = r;
             } else if k == 24u8 and r > 0 and r < i and types[r] == 17u8 and peek(tree,(r - 1) * 16) == 43u8 { ()
             } else if k == 24u8 and f < r and r < 4096 and subtree(tree,r) == f + 1 and peek(tree,f * 16) == 8u8 and
-                (types[r] >= 1u8 and types[r] <= 4u8 or types[r] == 7u8 or types[r] == 8u8 or types[r] == 91u8 or types[r] == 101u8 or types[r] == 121u8 or types[r] == 122u8 or types[r] == 123u8 or types[r] == 128u8 or types[r] == 131u8 or types[r] == 132u8) { bindings[f] = r; }
+                (types[r] >= 1u8 and types[r] <= 4u8 or types[r] == 7u8 or types[r] == 8u8 or types[r] == 91u8 or types[r] == 101u8 or types[r] == 121u8 or types[r] == 122u8 or types[r] == 123u8 or types[r] == 128u8 or types[r] == 131u8 or types[r] == 132u8 or types[r] == 154u8) { bindings[f] = r; }
             else if k == 23u8 and r < 4096 and peek(tree,r * 16) == 24u8 and f < i and
                 (subtree(tree,r) == f or declaration_list(s,tree,i)) { () }
             else if k == 30u8 and f < i and r < i and (peek(tree,r * 16) == 2u8 or peek(tree,r * 16) == 21u8) and
@@ -1977,6 +2035,7 @@ where table.len == 5, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                 } else { return 0; }
             }
             else if k == 27u8 and r < 4096 and subtree(tree,i + 1) == f and (peek(tree,(i + 1) * 16) == 32u8 or
+                handler == i + 4 and peek(tree,(i + 1) * 16) == 11u8 or
                 frame > 0 and inside == i + 4 and peek(tree,(i + 1) * 16) == 11u8 and arrow_value(s,tree,inside,i + 2) and
                 peek(tree,(frame +% 1) *% 16) == 65u8) {
                 if peek(tree,(i + 1) * 16) == 11u8 { types[i] = 21u8; }
@@ -2461,7 +2520,26 @@ where table.len == 5, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
             } else if k == 31u8 and r < 4096 {
                 let yes = subtree(tree,r) -% 1;
                 let test = subtree(tree,yes) -% 1;
-                if test < yes and yes < r and types[test] == 128u8 and types[yes] == 129u8 and
+                if test < yes and yes < r and types[test] == 3u8 and types[yes] == 153u8 and
+                    (types[r] == 154u8 or peek(tree,r * 16) == 14u8 and subtree(tree,r) == r) {
+                    // Only the first predicate always executes. Later tests
+                    // and list reads must be safe to evaluate before dispatch.
+                    for j in test + 1..i {
+                        pause();
+                        let tag = peek(tree,j * 16);
+                        if tag != 2u8 and tag != 3u8 and tag != 9u8 and tag != 10u8 and tag != 14u8 and
+                            tag != 26u8 and tag != 31u8 and not (tag == 21u8 and types[j] == 153u8) {
+                            if valid { table[3] = j + 1; }
+                            return 0;
+                        }
+                    }
+                    // Preserve the predicate and list identities until for-of.
+                    types[i] = 154u8;
+                    values[i] = i;
+                    sizes[i] = values[test];
+                    list_first[i] = values[yes];
+                    links[i] = if types[r] == 154u8 { values[r] } else { 0 };
+                } else if test < yes and yes < r and types[test] == 128u8 and types[yes] == 129u8 and
                     values[test] == values[yes] and types[r] == 2u8 and peek(tree,r * 16) == 10u8 {
                     types[i] = 130u8;
                     values[i] = values[test];
@@ -3143,7 +3221,19 @@ where table.len == 5, ids.len == 44, tree.len <= 65536, s.len <= 2097152, buf.le
                     pc = i + 9;
                 } else { return 0; }
             }
-            if k == 2u8 and each[i] > 0 and i >= 3 {
+            if handler > 0 and handler < 4096 and (k == 27u8 or k == 30u8) {
+                // The result is discarded. Resume at the loop after the store.
+                pc = walking;
+            }
+            if k == 2u8 and each[i] > 0 and i >= 3 and types[i] == 154u8 {
+                if walking != 0 or not handler_loop(s,tree,i,each[i]) or building != 0 { return 0; }
+                dispatch = values[i];
+                caller = frame;
+                current_frame = 0;
+                walking = each[i];
+                pc = walking;
+                arms = 0;
+            } else if k == 2u8 and each[i] > 0 and i >= 3 {
                 if walking != 0 or frame != 0 { return 0; }
                 let owner = each[i];
                 if owner < n and (types[i] == 41u8 or types[i] == 42u8 or types[i] == 136u8) {

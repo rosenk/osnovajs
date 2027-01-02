@@ -1,0 +1,41 @@
+use numbers { peek }
+use syntax { subtree, same_key, node_start, node_end }
+use fold { closed_callee, scalar_op }
+use lexer { equal }
+use std/host { HostIO, pause }
+
+// A registration must execute once, unconditionally. Only inline a
+// zero-argument arrow that updates a captured numeric cell. Its body
+// cannot call back into dispatch or change the list during iteration.
+fn registered_arrow(s: []u8, tree: []u8, member: u64) -> u64 / {HostIO}
+where tree.len <= 65536 {
+    let n = tree.len / 16;
+    let call = exit_parent(tree,member);
+    if call >= n or call < 5 or call + 1 >= n or closed_callee(tree,call) != member or
+        peek(tree,call * 16) != 12u8 or peek(tree,(call + 1) * 16) != 32u8 or
+        subtree(tree,call + 1) != subtree(tree,member) or not single_path(tree,call) { return 0; }
+    let arrow = call - 1;
+    let params = member +% 1;
+    if params >= arrow or peek(tree,arrow * 16) != 37u8 or subtree(tree,arrow) != params or
+        peek(tree,params * 16) != 19u8 or subtree(tree,params) != params or
+        node_start(tree,params) != node_start(tree,arrow) or peek(tree,(arrow - 2) * 16) != 32u8 or
+        subtree(tree,arrow - 2) != params + 1 { return 0; }
+    let expr = if peek(tree,(arrow - 3) * 16) == 11u8 { arrow - 4 } else { arrow - 3 };
+    if expr <= params or peek(tree,expr * 16) != 27u8 and peek(tree,expr * 16) != 30u8 { return 0; }
+    for j in params + 1..expr {
+        pause();
+        let k = peek(tree,j * 16);
+        if k != 2u8 and k != 3u8 and k != 9u8 and k != 11u8 and k != 21u8 and k != 26u8 { return 0; }
+    }
+    arrow
+}
+
+// Consume the selected list only by invoking each entry once.
+fn handler_loop(s: []u8, tree: []u8, list: u64, owner: u64) -> bool {
+    if list < 3 or list >= 4092 or owner != list + 4 { return false; }
+    let name = list - 3;
+    peek(tree,(list + 1) * 16) == 2u8 and same_key(s,tree,name,list + 1) and
+        peek(tree,(list + 2) * 16) == 12u8 and peek(tree,(list + 3) * 16) == 32u8 and
+        subtree(tree,list + 3) == list + 1 and node_start(tree,list + 2) == node_start(tree,list + 1) and
+        equal(scalar_op(s,node_end(tree,list + 1),node_end(tree,list + 2)),"()")
+}
