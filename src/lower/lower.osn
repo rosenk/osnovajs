@@ -1,3 +1,4 @@
+use core { literal, variable }
 use diagnostics { first_row, next_row, row_file, row_line }
 use lexer { equal }
 use fold { binding_name, closed_callee, scalar_op, simple_class, trunc_number }
@@ -685,7 +686,7 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                         let from = read_number(spelling(s,tree,i - 3));
                         let to = read_number(spelling(s,tree,i + 1));
                         let size = if from < to { limit } else { 0 };
-                        p = array_new(mut buf,p,array,region_id,size,true,false);
+                        p = array_new(mut buf,p,array,region_id,size,true);
                     } else {
                         let mut source = 0;
                         let mut cell = 0;
@@ -699,7 +700,6 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                             }
                         }
                         if source == 0 { return 0; }
-                        count = if limit == 0 { 4 } else { 6 };
                         if cell != 0 {
                             p = io_var(mut buf,p,1,tmp +% 1);
                             p = io_var(mut buf,p,22,cell);
@@ -713,9 +713,10 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                         p = io_var(mut buf,p,0,source);
                         p = io_span(mut buf,p,ids[10],push_row,push_col);
                         let cap = if limit == 0 { 0 } else { limit +% 1 };
-                        p = array_length(mut buf,p,tmp,tmp,cap,ids[10],push_row,push_col);
-                        let size = if limit == 0 { tmp +% 4096 } else { tmp +% 12288 };
-                        p = array_new(mut buf,p,array,region_id,size,true,true);
+                        let site = step_site(array,tmp,ids[10],push_row,push_col);
+                        let made = sized_array(mut buf,p,site,variable(region_id),variable(tmp),cap,literal(0.0));
+                        p = made.at;
+                        count = count +% made.open +% 1;
                     }
                     p = io_span(mut buf,p,ids[10],push_row,push_col);
                     p = io_var(mut buf,p,1,length);
@@ -970,22 +971,21 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                 subtree(tree,r) == f + 1 and targets[f + 1] == targets[f + 2] {
                 let limit = square_limit(s,tree,f,targets[f + 1] -% 1);
                 if limit == 0 { return 0; }
-                p = array_length(mut buf,p,id,values[r],limit,ids[10],row,col);
-                extra = 3;
+                let made = sized_array(mut buf,p,step_site(id,id,ids[10],row,col),variable(region_id),variable(values[r]),limit,literal(0u8));
+                p = made.at;
+                extra = made.open;
                 types[i] = 136u8;
-                p = byte_array(mut buf,p,id,region_id,id +% 12288);
             } else if k == 15u8 and f < r and r < i and f + 1 == r and types[f] == 43u8 and types[r] == 1u8 and peek(tree,r * 16) == 2u8 {
                 let limit = allocation_limit(s,tree,f,r);
-                p = array_length(mut buf,p,id,values[r],limit,ids[10],row,col);
-                let size = if limit == 0 { id +% 4096 } else { id +% 12288 };
-                extra = if limit == 0 { 1 } else { 3 };
+                let made = sized_array(mut buf,p,step_site(id,id,ids[10],row,col),variable(region_id),variable(values[r]),limit,literal(0.0f32));
+                p = made.at;
+                extra = made.open;
                 types[i] = 42u8;
-                p = array_new(mut buf,p,id,region_id,size,false,true);
             } else if k == 15u8 and f < r and r < i and f + 1 == r and types[f] == 43u8 and peek(tree,r * 16) == 9u8 {
                 let size = read_number(spelling(s,tree,r));
                 if not (size >= 0.0 and size <= 65536.0 and trunc_number(size) == size) { return 0; }
                 types[i] = 42u8;
-                p = array_new(mut buf,p,id,region_id,u64(size),false,false);
+                p = array_new(mut buf,p,id,region_id,u64(size),false);
             } else if k == 15u8 and f < r and r < i and types[f] == 43u8 and
                 peek(tree,r * 16) == 14u8 and subtree(tree,r) == f + 1 and types[r] == 42u8 {
                 types[i] = 42u8;
@@ -1063,7 +1063,7 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                     sizes[i] = count;
                 } else {
                     types[i] = if narrow { 42u8 } else { 41u8 };
-                    p = array_new(mut buf,p,id,region_id,count,not narrow,false);
+                    p = array_new(mut buf,p,id,region_id,count,not narrow);
                     cursor = i;
                     for j in f..i {
                         pause();
@@ -1692,14 +1692,11 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                     if bound > 0 and key_at < i and r > 0 {
                         let add = if shift { read_number(spelling(s,tree,r - 1)) } else { 0.0 };
                         if fresh >= 4096 or not (add >= 0.0 and add <= 65536.0 and trunc_number(add) == add) { return 0; }
-                        p = array_length(mut buf,p,base +% fresh,values[key_at],bound,ids[10],row,col);
-                        p = io_var(mut buf,p,1,index);
-                        p = byte(mut buf,p,3);
-                        p = byte(mut buf,p,0);
-                        p = io_var(mut buf,p,0,base +% fresh +% 12288);
-                        p = integer_atom(mut buf,p,u64(add),64);
+                        let site = step_site(index,base +% fresh,ids[10],row,col);
+                        let made = offset_index(mut buf,p,site,variable(values[key_at]),bound,u64(add));
+                        p = made.at;
+                        extra = made.open;
                         fresh = fresh +% 1;
-                        extra = 3;
                     } else if owner > i and owner < n {
                         p = scaled_counter(mut buf,p,index,serial[owner],strides[owner]);
                     } else if r == f + 5 and peek(tree,r * 16) == 26u8 and peek(tree,(r - 2) * 16) == 26u8 and
@@ -1835,19 +1832,18 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                         equal(scalar_op(s,node_end(tree,l),node_start(tree,r)),"=") {
                         let v = read_number(spelling(s,tree,r));
                         if not (v >= 0.0 and v <= 9007199254740991.0) { return 0; }
-                        p = byte_store(mut buf,p,id,values[f],values[l],u64(v) % 256,ids[10],row,col);
-                        extra = 2;
+                        let value = u8(u64(v) % 256);
+                        let made = byte_store(mut buf,p,step_site(id,id,ids[10],row,col),variable(values[f]),variable(values[l]),value);
+                        p = made.at;
+                        extra = made.open;
                     } else if f < l and peek(tree,l * 16) == 13u8 and (types[f] == 41u8 or types[f] == 42u8) and
                         types[r] == 1u8 and equal(scalar_op(s,node_end(tree,l),node_start(tree,r)),"=") {
-                        let literal = peek(tree,(l - 1) * 16) == 9u8;
-                        let ix = if literal { u64(read_number(spelling(s,tree,l - 1))) } else { serial[l] +% 4096 };
-                        let narrow = types[f] == 42u8;
-                        if narrow {
-                            p = array_round(mut buf,p,id +% 4096,values[r],false);
-                            p = io_span(mut buf,p,ids[10],row,col);
-                            extra = 1;
-                        }
-                        p = array_access(mut buf,p,id,values[f],ix,literal,true,if narrow { id +% 4096 } else { values[r] });
+                        let constant = peek(tree,(l - 1) * 16) == 9u8;
+                        let ix = if constant { literal(u64(read_number(spelling(s,tree,l - 1)))) } else { variable(serial[l] +% 4096) };
+                        let site = step_site(id,id,ids[10],row,col);
+                        let made = number_store(mut buf,p,site,values[f],ix,variable(values[r]),types[f] == 42u8);
+                        p = made.at;
+                        extra = made.open;
                     } else if slot < 4096 and types[l] == 90u8 and types[r] == 1u8 and equal(scalar_op(s,node_end(tree,l),node_start(tree,r)),"=") {
                         p = io_var(mut buf,p,1,id +% 4096);
                         p = io_var(mut buf,p,23,cells[slot] +% 4096);

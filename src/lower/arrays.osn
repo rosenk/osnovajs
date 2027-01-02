@@ -1,14 +1,24 @@
+use core { Array, Code, Core, F32, F64, Fragment, Region, Site, U64, U8, core, literal, select, variable, when }
+use diagnostics { row_file, row_line }
 use numbers { byte }
 use osnc { integer_atom, word }
 
+// Steps of one syntax node. Its serial ID names the last step. The first
+// three temporaries use the free IDs at a distance of 4096 from `temps`.
+fn step_site(result: u64, temps: u64, file: u64, row: u64, col: u64) -> Site {
+    Site {
+        result, first: temps +% 4096, stride: 4096, count: 3,
+        file: file +% row_file(row), line: row_line(row), col,
+    }
+}
+
 // Fixed numeric storage. JS evaluates arithmetic in binary64, including
 // values read back from binary32 storage.
-fn array_new(mut buf: []u8, at: u64, id: u64, region_id: u64, size: u64, wide: bool, dynamic: bool) -> u64 {
+fn array_new(mut buf: []u8, at: u64, id: u64, region_id: u64, size: u64, wide: bool) -> u64 {
     let mut p = io_var(mut buf,at,1,id);
     p = byte(mut buf,p,13);
     p = io_var(mut buf,p,0,region_id);
-    if dynamic { p = io_var(mut buf,p,0,size); }
-    else { p = integer_atom(mut buf,p,size,64); }
+    p = integer_atom(mut buf,p,size,64);
     p = byte(mut buf,p,3);
     p = word(mut buf,p,0);
     byte(mut buf,p,if wide { 1u8 } else { 0u8 })
@@ -75,26 +85,27 @@ fn scaled_counter(mut buf: []u8, at: u64, id: u64, owner: u64, stride: u64) -> u
 
 // Preserve the bound proved by the JS guard across the float-to-integer
 // conversion. An unbounded length goes straight to the Core checker.
-fn array_length(mut buf: []u8, at: u64, id: u64, source: u64, limit: u64,
-    file: u64, row: u64, col: u64) -> u64 {
-    let raw = id +% 4096;
-    let mut p = array_index(mut buf,at,raw,source);
-    p = io_span(mut buf,p,file,row,col);
-    if limit == 0 { return p; }
-    p = io_var(mut buf,p,1,id +% 8192);
-    p = byte(mut buf,p,3);
-    p = byte(mut buf,p,15);
-    p = io_var(mut buf,p,0,raw);
-    p = integer_atom(mut buf,p,limit,64);
-    p = io_span(mut buf,p,file,row,col);
-    p = io_var(mut buf,p,1,id +% 12288);
-    p = byte(mut buf,p,2);
-    p = io_var(mut buf,p,0,id +% 8192);
-    p = io_ref(mut buf,p,raw,file,row,col);
-    p = byte(mut buf,p,0);
-    p = integer_atom(mut buf,p,limit - 1,64);
-    p = io_span(mut buf,p,file,row,col);
-    io_span(mut buf,p,file,row,col)
+fn array_size(source: Code[F64], limit: u64) -> Code[U64] / {Core} {
+    let size = source.to_u64();
+    if limit == 0 { return size; }
+    select(size.below(literal(limit)), size, literal(limit - 1))
+}
+
+fn sized_array[t](mut buf: []u8, at: u64, site: Site, arena: Code[Region],
+    source: Code[F64], limit: u64, zero: Code[t]) -> Fragment {
+    core(mut buf, at, site) { arena.array(array_size(source, limit), zero) }
+}
+
+fn offset_index(mut buf: []u8, at: u64, site: Site, source: Code[F64], limit: u64, offset: u64) -> Fragment {
+    core(mut buf, at, site) { array_size(source, limit).plus(literal(offset)) }
+}
+
+// Binary32 storage rounds the number once, before the store.
+fn number_store(mut buf: []u8, at: u64, site: Site, arr: u64, index: Code[U64], value: Code[F64], narrow: bool) -> Fragment {
+    core(mut buf, at, site) {
+        if narrow { variable[Array[F32]](arr).set(index, value.to_f32()) }
+        else { variable[Array[F64]](arr).set(index, value) }
+    }
 }
 
 // A left fold keeps the initial value on the empty path. Widen each
@@ -206,32 +217,11 @@ fn array_join(mut buf: []u8, at: u64, ids: []u64, arr: u64, narrow: bool, sep: u
     p
 }
 
-fn byte_array(mut buf: []u8, at: u64, id: u64, region_id: u64, size: u64) -> u64 {
-    let mut p = io_var(mut buf,at,1,id);
-    p = byte(mut buf,p,13);
-    p = io_var(mut buf,p,0,region_id);
-    p = io_var(mut buf,p,0,size);
-    integer_atom(mut buf,p,0,8)
-}
-
 // Recheck the converted index against the actual length for Core.
-fn byte_store(mut buf: []u8, at: u64, id: u64, arr: u64, index: u64, value: u64,
-    file: u64, row: u64, col: u64) -> u64 {
-    let mut p = io_var(mut buf,at,1,id +% 4096);
-    p = io_var(mut buf,p,14,arr);
-    p = io_span(mut buf,p,file,row,col);
-    p = io_var(mut buf,p,1,id +% 8192);
-    p = byte(mut buf,p,3);
-    p = byte(mut buf,p,15);
-    p = io_var(mut buf,p,0,index);
-    p = io_var(mut buf,p,0,id +% 4096);
-    p = io_span(mut buf,p,file,row,col);
-    p = io_var(mut buf,p,1,id);
-    p = byte(mut buf,p,2);
-    p = io_var(mut buf,p,0,id +% 8192);
-    p = io_var(mut buf,p,17,arr);
-    p = io_var(mut buf,p,0,index);
-    p = integer_atom(mut buf,p,value,8);
-    p = io_span(mut buf,p,file,row,col);
-    io_unit(mut buf,p,file,row,col)
+fn byte_store(mut buf: []u8, at: u64, site: Site, arr: Code[Array[U8]], index: Code[U64], value: u8) -> Fragment {
+    core(mut buf, at, site) {
+        when(index.below(arr.length())) {
+            arr.set(index, literal(value))
+        }
+    }
 }

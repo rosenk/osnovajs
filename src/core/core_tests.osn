@@ -1,0 +1,111 @@
+use numbers { raw }
+use std/host { HostIO, pause }
+use std/test { Test }
+
+fn site(id: u64, count: u64) -> Site where count <= 16 {
+    Site { result: id, first: id +% 20, stride: 20, count, file: 2, line: 3, col: 4 }
+}
+
+fn store(mut buf: []u8, at: u64, site: Site) -> Fragment {
+    let xs = variable[Array[U8]](7);
+    let index = variable[U64](8);
+    core(mut buf, at, site) {
+        when(index.below(xs.length())) { xs.set(index, literal(9u8)) }
+    }
+}
+
+// The same fragment by hand, one node on a line, for the names 1, 21 and 41.
+// The position of the last step and of the two open Lets belongs to the caller.
+fn reference(mut want: []u8) -> u64 {
+    let place = "\x02\0\0\0\x03\0\0\0\x04\0\0\0";
+    let mut at = 0;
+    at = raw(mut want, at, "\x01\x15\x00\x00\x00\x0e\x07\x00\x00\x00"); // let size = xs.len
+    at = raw(mut want, at, place);
+    at = raw(mut want, at, "\x01\x29\x00\x00\x00\x03\x0f\x00\x08\x00\x00\x00\x00\x15\x00\x00\x00"); // let inside = index < size
+    at = raw(mut want, at, place);
+    at = raw(mut want, at, "\x01\x01\x00\x00\x00\x02\x00\x29\x00\x00\x00"); // let result = if inside
+    at = raw(mut want, at, "\x11\x07\x00\x00\x00\x00\x08\x00\x00\x00\x01\x09\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x08\x00"); // { xs[index] = 9u8 }
+    at = raw(mut want, at, place);
+    at = raw(mut want, at, "\x00\x05"); // else { () }
+    raw(mut want, at, place)
+}
+
+fn a_store_has_the_reference_bytes(id: u8) -> unit / {Test} where id <= 200 {
+    let mut buf = [256]238u8;
+    let mut want = [117]0u8;
+    Test::equal(reference(mut want), want.len);
+    want[1] = id + 20;
+    want[23] = id + 40;
+    want[35] = id + 20;
+    want[52] = id;
+    want[58] = id + 40;
+    let part = store(mut buf, 5, site(u64(id), 3));
+    Test::equal(part.open, 2);
+    Test::equal(part.at, 122);
+    for i in 0..want.len { Test::equal(u64(buf[5 + i]), u64(want[i])); }
+    Test::check(buf[4] == 238u8 and buf[122] == 238u8);
+}
+
+fn a_short_buffer_is_full(size: u64) -> unit / {Test} where size <= 117 {
+    let mut buf = [128]238u8;
+    let part = store(mut buf[0..size], 0, site(1, 3));
+    Test::equal(part.at, size);
+    for i in size..128 { Test::equal(u64(buf[i]), 238); }
+}
+
+fn names_do_not_run_over(count: u64) -> unit / {Test} where count <= 16 {
+    let mut buf = [256]0u8;
+    let part = store(mut buf, 0, site(1, count));
+    Test::equal(part.at, if count < 2 { buf.len } else { 117 });
+}
+
+fn names_are_32_bits() -> unit / {Test} {
+    let mut buf = [256]0u8;
+    Test::equal(store(mut buf, 0, site(4294967295, 3)).at, buf.len);
+}
+
+fn an_earlier_value_gets_the_result() -> unit / {Test} {
+    let mut buf = [256]0u8;
+    let xs = variable[Array[U8]](7);
+    let part = core(mut buf, 0, site(1, 3)) {
+        let first = xs.length();
+        xs.set(literal(0), literal(1u8));
+        first
+    };
+    Test::equal(part.open, 2);
+    // let 1 = 21
+    let mut want = [11]0u8;
+    Test::equal(raw(mut want, 0, "\x01\x01\0\0\0\0\0\x15\0\0\0"), want.len);
+    Test::equal(part.at, 93);
+    for i in 0..want.len { Test::equal(u64(buf[82 + i]), u64(want[i])); }
+}
+
+// The body can wait for the host between steps, as in the lowering pass.
+fn a_body_can_wait() -> unit / {Test, HostIO} {
+    let mut plain = [256]0u8;
+    let mut waits = [256]0u8;
+    let xs = variable[Array[U8]](7);
+    let index = variable[U64](8);
+    let want = store(mut plain, 0, site(1, 3));
+    let part = core(mut waits, 0, site(1, 3)) {
+        let size = xs.length();
+        pause();
+        let inside = index.below(size);
+        pause();
+        when(inside) { xs.set(index, literal(9u8)) }
+    };
+    Test::equal(part.at, want.at);
+    for i in 0..plain.len { Test::equal(u64(waits[i]), u64(plain[i])); }
+}
+
+// An If inside a block keeps its name, and the block ends with that name.
+fn blocks_nest() -> unit / {Test} {
+    let mut buf = [512]0u8;
+    let index = variable[U64](8);
+    let part = core(mut buf, 0, site(1, 4)) {
+        let low = index.below(literal(4));
+        either(low, fn() { select(low, index, literal(3)) }) { literal(7) }
+    };
+    Test::equal(part.open, 1);
+    Test::check(part.at < buf.len);
+}

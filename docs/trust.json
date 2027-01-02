@@ -43,7 +43,7 @@
           "resources::parameter_type: region here payload: at most 16 bytes (0.015625 KiB)",
           "emit_type: region here payload: at most 8 bytes (0.0078125 KiB)",
           "named_variable: region here payload: at most 0 bytes (0 KiB)",
-          "settle: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "resources::settle: region here payload: at most 8 bytes (0.0078125 KiB)",
           "missing_word: region here payload: at most 0 bytes (0 KiB)",
           "counted: region here payload: at most 0 bytes (0 KiB)",
           "leaves: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -152,12 +152,14 @@
           "array_access: region here payload: at most 8 bytes (0.0078125 KiB)",
           "array_fill: region here payload: at most 8 bytes (0.0078125 KiB)",
           "scaled_counter: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "array_length: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "sized_array: region here payload: at most 72 bytes (0.0703125 KiB)",
+          "offset_index: region here payload: at most 48 bytes (0.046875 KiB)",
+          "number_store: region here payload: at most 64 bytes (0.0625 KiB)",
           "array_sum: region here payload: at most 8 bytes (0.0078125 KiB)",
           "checked_load: region here payload: at most 8 bytes (0.0078125 KiB)",
           "array_join: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "byte_array: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "byte_store: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "byte_store: region here payload: at most 56 bytes (0.0546875 KiB)",
+          "byte_store: region here payload: at most 56 bytes (0.0546875 KiB)",
           "initialized_arrow: region here payload: at most 8 bytes (0.0078125 KiB)",
           "literal_width: region here payload: at most 8 bytes (0.0078125 KiB)",
           "bisect_test: region here payload: at most 0 bytes (0 KiB)",
@@ -296,6 +298,17 @@
           "nullable: region here payload: at most 8 bytes (0.0078125 KiB)",
           "read_body: region here payload: at most 8 bytes (0.0078125 KiB)",
           "text_case: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "when: region here payload: at most 16 bytes (0.015625 KiB)",
+          "select: region here payload: at most 64 bytes (0.0625 KiB)",
+          "branch: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "put_position: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "put_atom: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "put_step: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "put_step: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "put_step: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "put_step: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "put_step: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "put_operator: region here payload: at most 8 bytes (0.0078125 KiB)",
           "at_word: region here payload: at most 0 bytes (0 KiB)",
           "modules::named: region here payload: at most 0 bytes (0 KiB)",
           "quoted: region here payload: at most 0 bytes (0 KiB)",
@@ -367,7 +380,7 @@
           "hoist_functions: region here payload: at most 8 bytes (0.0078125 KiB)",
           "hoist_cases: region here payload: at most 8 bytes (0.0078125 KiB)",
           "next_turn: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "literal: region here payload: at most 24 bytes (0.0234375 KiB)",
+          "fold/program::literal: region here payload: at most 24 bytes (0.0234375 KiB)",
           "fold/program::text_length: region here payload: at most 8 bytes (0.0078125 KiB)",
           "fold/program::joined: region here payload: at most 8 bytes (0.0078125 KiB)",
           "arithmetic_result: region here payload: at most 16 bytes (0.015625 KiB)",
@@ -567,7 +580,7 @@
       {
         "title": "program",
         "lines": [
-          "version f86aba9e75240800f871db4c165d1c45",
+          "version b07b6b8fd8cfff69fff5a58c5d332df2",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -582,7 +595,7 @@
         ]
       }
     ],
-    "version": "f86aba9e75240800f871db4c165d1c45",
+    "version": "b07b6b8fd8cfff69fff5a58c5d332df2",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 3094080,
@@ -694,7 +707,7 @@
         "bytes": 0
       },
       {
-        "function": "settle",
+        "function": "resources::settle",
         "region": "here",
         "bytes": 8
       },
@@ -1239,9 +1252,19 @@
         "bytes": 8
       },
       {
-        "function": "array_length",
+        "function": "sized_array",
         "region": "here",
-        "bytes": 8
+        "bytes": 72
+      },
+      {
+        "function": "offset_index",
+        "region": "here",
+        "bytes": 48
+      },
+      {
+        "function": "number_store",
+        "region": "here",
+        "bytes": 64
       },
       {
         "function": "array_sum",
@@ -1259,14 +1282,14 @@
         "bytes": 8
       },
       {
-        "function": "byte_array",
+        "function": "byte_store",
         "region": "here",
-        "bytes": 8
+        "bytes": 56
       },
       {
         "function": "byte_store",
         "region": "here",
-        "bytes": 8
+        "bytes": 56
       },
       {
         "function": "initialized_arrow",
@@ -1959,6 +1982,61 @@
         "bytes": 8
       },
       {
+        "function": "when",
+        "region": "here",
+        "bytes": 16
+      },
+      {
+        "function": "select",
+        "region": "here",
+        "bytes": 64
+      },
+      {
+        "function": "branch",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "put_position",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "put_atom",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "put_step",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "put_step",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "put_step",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "put_step",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "put_step",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "put_operator",
+        "region": "here",
+        "bytes": 8
+      },
+      {
         "function": "at_word",
         "region": "here",
         "bytes": 0
@@ -2314,7 +2392,7 @@
         "bytes": 8
       },
       {
-        "function": "literal",
+        "function": "fold/program::literal",
         "region": "here",
         "bytes": 24
       },

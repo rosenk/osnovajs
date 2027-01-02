@@ -1,0 +1,99 @@
+// Operands of a Core program under construction. A `Code[t]` is a name or a
+// literal that the emitted program reads later. It never holds the value.
+// The parameter `t` is the Core type and has no run-time representation.
+
+pub Value enum Unit {}
+pub Value enum Bool {}
+pub Value enum U8 {}
+pub Value enum U64 {}
+pub Value enum F32 {}
+pub Value enum F64 {}
+pub Value enum Region {}
+pub Value enum Array[t] {}
+
+pub opaque Value struct Code[t] { atom: Atom }
+
+Value enum Atom {
+    Var(u64),
+    Int(u64, u8),
+    Float(u64, bool),
+    Unit,
+}
+
+/// The frontend states the type of a variable that it bound itself.
+/// Core checks the statement together with the rest of the package.
+pub fn variable[t](id: u64) -> Code[t] { Code { atom: Atom::Var(id) } }
+
+pub fn literal(n: u8) -> Code[U8] { Code { atom: Atom::Int(u64(n), 8u8) } }
+pub fn literal(n: u64) -> Code[U64] { Code { atom: Atom::Int(n, 64u8) } }
+pub fn literal(x: f32) -> Code[F32] { Code { atom: Atom::Float(u64(x.bits()), false) } }
+pub fn literal(x: f64) -> Code[F64] { Code { atom: Atom::Float(x.bits(), true) } }
+
+fn nothing() -> Code[Unit] { Code { atom: Atom::Unit } }
+
+// One step of Core. Operands are atoms, so every step has one result.
+Value enum Step {
+    Atom(Atom),
+    Add(Atom, Atom),
+    Less(Atom, Atom),
+    ToU64(Atom),
+    ToF32(Atom),
+    Array(Atom, Atom, Atom),
+    Length(Atom),
+    Load(Atom, Atom),
+    Store(Atom, Atom, Atom),
+}
+
+// These functions append steps. They do not calculate anything now.
+
+fn step[t](s: Step) -> Code[t] / {Core} { Code { atom: Core::step(s) } }
+
+/// `a + b`. Core rejects the program if the sum can overflow.
+pub fn plus(a: Code[U64], b: Code[U64]) -> Code[U64] / {Core} { step(Step::Add(a.atom, b.atom)) }
+
+/// `a < b`
+pub fn below(a: Code[U64], b: Code[U64]) -> Code[Bool] / {Core} { step(Step::Less(a.atom, b.atom)) }
+
+/// Drop the fraction and stop at the limits of `u64`. NaN gives 0.
+pub fn to_u64(x: Code[F64]) -> Code[U64] / {Core} { step(Step::ToU64(x.atom)) }
+
+/// The nearest binary32 value.
+pub fn to_f32(x: Code[F64]) -> Code[F32] / {Core} { step(Step::ToF32(x.atom)) }
+
+/// `[size]value` in this region.
+pub fn array[t](arena: Code[Region], size: Code[U64], value: Code[t]) -> Code[Array[t]] / {Core} {
+    step(Step::Array(arena.atom, size.atom, value.atom))
+}
+
+/// `xs.len`
+pub fn length[t](xs: Code[Array[t]]) -> Code[U64] / {Core} { step(Step::Length(xs.atom)) }
+
+/// `xs[index]`
+pub fn get[t](xs: Code[Array[t]], index: Code[U64]) -> Code[t] / {Core} {
+    step(Step::Load(xs.atom, index.atom))
+}
+
+/// `xs[index] = value`
+pub fn set[t](xs: Code[Array[t]], index: Code[U64], value: Code[t]) -> Code[Unit] / {Core} {
+    step(Step::Store(xs.atom, index.atom, value.atom))
+}
+
+/// `if condition { yes } else { no }`. Both blocks append steps now.
+/// The emitted program later runs one of them.
+pub fn either[t](condition: Code[Bool], move yes: fn() -> Code[t] / {Core}, move no: fn() -> Code[t] / {Core}) -> Code[t] / {Core} {
+    let outer = Core::open(condition.atom);
+    let first = yes();
+    Core::other(first.atom);
+    let second = no();
+    Code { atom: Core::close(second.atom, outer) }
+}
+
+/// `if condition { body }`
+pub fn when(condition: Code[Bool], move body: fn() -> Code[Unit] / {Core}) -> Code[Unit] / {Core} {
+    either(condition, move body) { nothing() }
+}
+
+/// `if condition { yes } else { no }` between operands that exist already.
+pub fn select[t](condition: Code[Bool], yes: Code[t], no: Code[t]) -> Code[t] / {Core} {
+    either(condition, fn() { yes }, fn() { no })
+}

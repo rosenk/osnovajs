@@ -1,0 +1,273 @@
+use numbers { byte }
+use osnc { integer_atom, word }
+use std/bytes { put_little_u32 }
+
+// The OSNC v1 form of the steps. Only this file knows tags, field order and
+// the place of each source position. A Let stores its name and value first,
+// then the rest of its block, and its own position last. So a block can go
+// straight to the buffer, and its open Lets close when it ends.
+
+/// Where the fragment belongs: the names it can bind and its source position.
+/// `result` names the last step. Steps before it take the names
+/// `first`, `first + stride` and so on, at most `count` of them.
+pub Value struct Site {
+    result: u64,
+    first: u64,
+    stride: u64,
+    count: u64,
+    file: u64,
+    line: u64,
+    col: u64,
+} where count <= 16
+
+/// `at` is the end of the fragment, or the buffer length if it did not fit.
+/// The last step has no position yet, and `open` Lets before it need one.
+/// The frontend writes these `open + 1` positions after the rest of its block.
+pub Value struct Fragment { at: u64, open: u64 }
+
+/// Steps go to the buffer one behind: the last step of a block is its value
+/// and has no Let of its own.
+pub effect Core {
+    step(Step) -> Atom,
+    open(Atom) -> Outer,
+    other(Atom) -> unit,
+    close(Atom, Outer) -> Atom,
+}
+
+struct Output { buf: mut []u8, block: Block }
+
+Value struct Block {
+    at: u64,
+    names: u64, // given out in this fragment so far
+    open: u64, // Lets in the buffer that wait for the end of the block
+    last: Last,
+}
+
+Value enum Last {
+    None,
+    Step(Step),
+    Branch(u64, u64), // its Let is in the buffer: number of the name, offset of the name
+}
+
+Value struct Outer { open: u64, number: u64, name_at: u64 }
+
+/// Append the steps of `body` to `buf` at `at`.
+pub fn core[t, effects e without Core](mut buf: []u8, at: u64, site: Site, move body: fn() -> Code[t] / {Core, e}) -> Fragment / {e} {
+    let empty = Block { at, names: 0, open: 0, last: Last::None };
+    handle Core: Fragment / {e} with Output = Output { buf: mut buf, block: empty } {
+        return value, out => {
+            let Output { mut buf, block } = out;
+            end(mut buf, site, block, value.atom)
+        },
+        step(s), k, out => {
+            let Output { mut buf, block } = out;
+            let next = append(mut buf, site, block, s);
+            k(site.name(next.names), Output { buf, block: next })
+        },
+        open(condition), k, out => {
+            let Output { mut buf, block } = out;
+            let before = settle(mut buf, site, block);
+            let outer = Outer { open: before.open, number: before.names +% 1, name_at: before.at +% 1 };
+            let next = branch(mut buf, site, before, condition);
+            k(outer, Output { buf, block: next })
+        },
+        other(value), k, out => {
+            let Output { mut buf, block } = out;
+            let next = finish(mut buf, site, block, value);
+            k((), Output { buf, block: next })
+        },
+        close(value, outer), k, out => {
+            let Output { mut buf, block } = out;
+            let done = finish(mut buf, site, block, value);
+            let last = Last::Branch(outer.number, outer.name_at);
+            let next = Block { at: done.at, names: done.names, open: outer.open, last };
+            k(site.name(outer.number), Output { buf, block: next })
+        },
+    } in body()
+}
+
+fn name(site: Site, number: u64) -> Atom {
+    Atom::Var(site.first +% site.stride *% (number -% 1))
+}
+
+fn append(mut buf: []u8, site: Site, block: Block, s: Step) -> Block {
+    let b = settle(mut buf, site, block);
+    Block { at: b.at, names: b.names +% 1, open: b.open, last: Last::Step(s) }
+}
+
+// Another step follows, so the last one needs a Let in this block.
+fn settle(mut buf: []u8, site: Site, b: Block) -> Block {
+    match b.last {
+        Last::None => b,
+        Last::Step(s) => {
+            let p = put_let(mut buf, b.at, site.name(b.names));
+            let q = put_step(mut buf, p, s);
+            bind(mut buf, site, b, q, b.names)
+        },
+        Last::Branch(number, _) => bind(mut buf, site, b, b.at, number),
+    }
+}
+
+// A fragment with too many names stops here, like one that does not fit.
+fn bind(mut buf: []u8, site: Site, b: Block, at: u64, number: u64) -> Block {
+    let p = put_position(mut buf, at, site);
+    Block { at: if number <= site.count { p } else { buf.len }, names: b.names, open: b.open +% 1, last: Last::None }
+}
+
+fn branch(mut buf: []u8, site: Site, b: Block, condition: Atom) -> Block {
+    let number = b.names +% 1;
+    let mut p = put_let(mut buf, b.at, site.name(number));
+    p = byte(mut buf, p, 2);
+    p = put_atom(mut buf, p, condition);
+    Block { at: p, names: number, open: 0, last: Last::None }
+}
+
+// The value ends the block. If it is the last step, it has no Let.
+fn finish(mut buf: []u8, site: Site, block: Block, value: Atom) -> Block {
+    match site.ending(block, value) {
+        Last::Step(s) => {
+            let p = put_step(mut buf, block.at, s);
+            leave(mut buf, site, p, block.names -% 1, block.open)
+        },
+        _ => {
+            let b = settle(mut buf, site, block);
+            let p = put_step(mut buf, b.at, Step::Atom(value));
+            leave(mut buf, site, p, b.names, b.open)
+        },
+    }
+}
+
+// The last step, if this value is its result.
+fn ending(site: Site, block: Block, value: Atom) -> Last {
+    let number = match block.last { Last::Branch(number, _) => number, _ => block.names };
+    if same_name(value, site.name(number)) { block.last } else { Last::None }
+}
+
+// Each bound name is one open Let, so `count` limits their number.
+fn leave(mut buf: []u8, site: Site, at: u64, names: u64, open: u64) -> Block {
+    let p = put_position(mut buf, at, site);
+    let q = for i in 0..site.count with p = p { if i < open { put_position(mut buf, p, site) } else { p } };
+    Block { at: q, names, open: 0, last: Last::None }
+}
+
+// The value of the fragment gets the name `result`. Its position comes later.
+fn end(mut buf: []u8, site: Site, block: Block, value: Atom) -> Fragment {
+    let result = Atom::Var(site.result);
+    match site.ending(block, value) {
+        Last::Step(s) => {
+            let p = put_let(mut buf, block.at, result);
+            Fragment { at: put_step(mut buf, p, s), open: block.open }
+        },
+        Last::Branch(_, name_at) => {
+            // Its Let is in the buffer already, so only the name changes.
+            let full = block.at >= buf.len or put_u32(mut buf, name_at, site.result) >= buf.len;
+            Fragment { at: if full { buf.len } else { block.at }, open: block.open }
+        },
+        Last::None => {
+            let b = settle(mut buf, site, block);
+            let p = put_let(mut buf, b.at, result);
+            Fragment { at: put_step(mut buf, p, Step::Atom(value)), open: b.open }
+        },
+    }
+}
+
+fn same_name(a: Atom, b: Atom) -> bool {
+    match a {
+        Atom::Var(x) => match b { Atom::Var(y) => x == y, _ => false },
+        _ => false,
+    }
+}
+
+// Bytes of OSNC v1. Each writer returns the next offset, or the length of
+// the buffer if something did not fit. After that nothing else fits.
+
+fn put_u32(mut buf: []u8, at: u64, x: u64) -> u64 {
+    if at <= buf.len and 4 <= buf.len - at and x <= 4294967295 {
+        put_little_u32(mut buf, at, x);
+        at + 4
+    } else { buf.len }
+}
+
+fn put_position(mut buf: []u8, at: u64, site: Site) -> u64 {
+    let mut p = put_u32(mut buf, at, site.file);
+    p = put_u32(mut buf, p, site.line);
+    put_u32(mut buf, p, site.col)
+}
+
+// Core has a name here, not an operand. A literal stops the output.
+fn put_name(mut buf: []u8, at: u64, a: Atom) -> u64 {
+    match a { Atom::Var(id) => put_u32(mut buf, at, id), _ => buf.len }
+}
+
+fn put_let(mut buf: []u8, at: u64, name: Atom) -> u64 {
+    let p = byte(mut buf, at, 1);
+    put_name(mut buf, p, name)
+}
+
+fn put_atom(mut buf: []u8, at: u64, a: Atom) -> u64 {
+    match a {
+        Atom::Var(_) => {
+            let p = byte(mut buf, at, 0);
+            put_name(mut buf, p, a)
+        },
+        Atom::Int(n, bits) => integer_atom(mut buf, at, n, bits),
+        Atom::Float(bits, wide) => {
+            let mut p = byte(mut buf, at, 3);
+            p = word(mut buf, p, bits);
+            byte(mut buf, p, if wide { 1u8 } else { 0u8 })
+        },
+        Atom::Unit => byte(mut buf, at, 5),
+    }
+}
+
+fn put_step(mut buf: []u8, at: u64, s: Step) -> u64 {
+    match s {
+        Step::Atom(a) => {
+            let p = byte(mut buf, at, 0);
+            put_atom(mut buf, p, a)
+        },
+        Step::Add(a, b) => put_operator(mut buf, at, 0u8, a, b),
+        Step::Less(a, b) => put_operator(mut buf, at, 15u8, a, b),
+        Step::ToU64(a) => {
+            let mut p = byte(mut buf, at, 4);
+            p = put_atom(mut buf, p, a);
+            p = byte(mut buf, p, 64);
+            p = byte(mut buf, p, 0); // no sign
+            byte(mut buf, p, 0) // stop at the limits
+        },
+        Step::ToF32(a) => {
+            let mut p = byte(mut buf, at, 5);
+            p = byte(mut buf, p, 0); // round
+            p = byte(mut buf, p, 0); // to binary32
+            put_atom(mut buf, p, a)
+        },
+        Step::Array(arena, size, value) => {
+            let mut p = byte(mut buf, at, 13);
+            p = put_atom(mut buf, p, arena);
+            p = put_atom(mut buf, p, size);
+            put_atom(mut buf, p, value)
+        },
+        Step::Length(xs) => {
+            let p = byte(mut buf, at, 14);
+            put_name(mut buf, p, xs)
+        },
+        Step::Load(xs, index) => {
+            let mut p = byte(mut buf, at, 16);
+            p = put_name(mut buf, p, xs);
+            put_atom(mut buf, p, index)
+        },
+        Step::Store(xs, index, value) => {
+            let mut p = byte(mut buf, at, 17);
+            p = put_name(mut buf, p, xs);
+            p = put_atom(mut buf, p, index);
+            put_atom(mut buf, p, value)
+        },
+    }
+}
+
+fn put_operator(mut buf: []u8, at: u64, op: u8, a: Atom, b: Atom) -> u64 {
+    let mut p = byte(mut buf, at, 3);
+    p = byte(mut buf, p, op);
+    p = put_atom(mut buf, p, a);
+    put_atom(mut buf, p, b)
+}
