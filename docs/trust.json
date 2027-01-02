@@ -238,7 +238,7 @@
           "lower_increment: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower::lower_member: region here payload: at most 16 bytes (0.015625 KiB)",
           "lower_args: region here payload: at most 160 bytes (0.15625 KiB)",
-          "lower: region here payload: at most 1351896 bytes (1320.2109375 KiB)",
+          "lower: region here payload: at most 1351904 bytes (1320.21875 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
           "lower: region here payload: at most 16 bytes (0.015625 KiB)",
           "lower: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -279,6 +279,7 @@
           "method_fields: region here payload: at most 8 bytes (0.0078125 KiB)",
           "method_call: region here payload: at most 16 bytes (0.015625 KiB)",
           "optional_cells: region here payload: at most 8 bytes (0.0078125 KiB)",
+          "optional_formal: region here payload: at most 8 bytes (0.0078125 KiB)",
           "put_number: region here payload: at most 8 bytes (0.0078125 KiB)",
           "assemble: region here payload: at most 8 bytes (0.0078125 KiB)",
           "record_order: region here payload: at most 16 bytes (0.015625 KiB)",
@@ -635,7 +636,7 @@
       {
         "title": "program",
         "lines": [
-          "version 74f3517a7e892e493ec78e7ecbcdac97",
+          "version c6d9450582804ce309f4152254029dea",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -650,7 +651,7 @@
         ]
       }
     ],
-    "version": "74f3517a7e892e493ec78e7ecbcdac97",
+    "version": "c6d9450582804ce309f4152254029dea",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 3094016,
@@ -1739,7 +1740,7 @@
       {
         "function": "lower",
         "region": "here",
-        "bytes": 1351896
+        "bytes": 1351904
       },
       {
         "function": "lower",
@@ -1938,6 +1939,11 @@
       },
       {
         "function": "optional_cells",
+        "region": "here",
+        "bytes": 8
+      },
+      {
+        "function": "optional_formal",
         "region": "here",
         "bytes": 8
       },

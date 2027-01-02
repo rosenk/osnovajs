@@ -1,0 +1,43 @@
+use fold { closed_callee }
+use numbers { peek }
+use syntax { subtree, same_key, node_start }
+use std/host { HostIO, pause }
+
+// Only a direct optional call in statement position. The chain wrapper
+// encloses the call, so its following sibling skips every argument.
+fn optional_statement(tree: []u8, key: u64) -> u64 / {HostIO}
+where tree.len <= 65536 {
+    let call = exit_parent(tree,key);
+    if call >= 4094 or call + 2 >= tree.len / 16 or subtree(tree,call) != key or
+        peek(tree,call * 16) != 12u8 or peek(tree,(call + 1) * 16) != 65u8 or
+        peek(tree,(call + 2) * 16) != 32u8 or subtree(tree,call + 2) != key { return 0; }
+    call + 2
+}
+
+// An omitted formal is only supported when every reference is guarded.
+fn optional_formal(s: []u8, tree: []u8, key: u64, body: u64) -> bool / {HostIO}
+where tree.len <= 65536 {
+    let first = subtree(tree,body);
+    let mut seen = false;
+    if first < body and body < 4096 {
+        for j in first..body {
+            pause();
+            if peek(tree,j * 16) == 2u8 and same_key(s,tree,key,j) {
+                if optional_statement(tree,j) == 0 { return false; }
+                seen = true;
+            }
+        }
+    }
+    seen
+}
+
+// Defer the last arrow argument of a direct named call until invocation.
+// Member calls use their own array callback rules.
+fn callback_argument(s: []u8, tree: []u8, decl: u64) -> bool {
+    if decl < 3 or decl >= 4095 or peek(tree,(decl + 1) * 16) != 12u8 { return false; }
+    let callee = closed_callee(tree,decl + 1);
+    let params = subtree(tree,decl - 1) -% 1;
+    params < decl and callee < subtree(tree,decl) and peek(tree,callee *% 16) == 2u8 and
+        peek(tree,params * 16) == 19u8 and subtree(tree,params) == subtree(tree,decl) and
+        node_start(tree,params) == node_start(tree,decl)
+}

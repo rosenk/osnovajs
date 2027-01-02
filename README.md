@@ -378,8 +378,15 @@ bike simulation and text switches with Node.
 A top-level `const` arrow can take up to 16 simple parameters. Supported
 bodies include a scalar expression, a log call, or a block with local
 bindings and a final return. Call the arrow by name after initialization.
-Passing it as a value, recursion, and `async` arrows are unsupported on
-this runtime path. Run `python3 tests/arrow_calls.py` to compare with Node.
+Recursion and `async` arrows are unsupported on this runtime path.
+Run `python3 tests/arrow_calls.py` to compare with Node.
+
+A direct function call can pass a final arrow argument to a parameter
+used only in optional call statements such as `onDone?.(stars);`.
+The caller can omit the callback or pass `undefined` or `null`. In each case
+the arguments of the optional call are skipped. A supplied arrow can
+assign to a captured numeric variable. The callback result is discarded.
+Run `python3 tests/optional_callback.py` to check argument effects against Node.
 
 The runtime supports strict equality and inequality for numbers, booleans,
 text and missing arguments. Both operands are evaluated once, in source
