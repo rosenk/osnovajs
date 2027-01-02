@@ -8,29 +8,40 @@ use std/bytes { put_little_u32 }
 // straight to the buffer, and its open Lets close when it ends.
 
 /// Where the fragment belongs: the names it can bind and its source position.
-/// `result` names the last step. Steps before it take the names
-/// `first`, `first + stride` and so on, at most `count` of them.
+/// `result` names the last step. Each Let before it takes the next of `names`.
+/// Use a distinct result ID for every fragment whose operands can meet,
+/// including fragments written at the same offset in different buffers.
+/// The length of `names` bounds the open Lets and the work of closing them.
 pub Value struct Site {
     result: u64,
-    first: u64,
-    stride: u64,
-    count: u64,
+    names: []u64,
     file: u64,
     line: u64,
     col: u64,
-} where count <= 16
+}
 
-/// `at` is the end of the fragment, or the buffer length if it did not fit.
+/// `at` is the end of the fragment. If `outcome` is not `Complete`, `at` is the
+/// length of the buffer, so a caller that looks only at `at` refuses it too.
 /// The last step has no position yet, and `open` Lets before it need one.
 /// The frontend writes these `open + 1` positions after the rest of its block.
-pub Value struct Fragment { at: u64, open: u64 }
+pub Value struct Fragment { at: u64, open: u64, outcome: Outcome }
+
+/// The first reason to refuse a fragment.
+pub Value enum Outcome {
+    Complete,
+    BufferFull,
+    NamesShort, // more Lets than names
+    NameInvalid, // a name that repeats, is an operand from outside, or needs over 32 bits
+    OutOfScope, // a step from another block, which ended
+}
 
 /// Steps go to the buffer one behind: the last step of a block is its value
 /// and has no Let of its own.
 pub effect Core {
     step(Step) -> Atom,
     open(Atom) -> Outer,
-    other(Atom) -> unit,
+    turns(Atom, Atom, Atom) -> Turn,
+    other(Atom, Outer) -> unit,
     close(Atom, Outer) -> Atom,
 }
 
@@ -38,144 +49,276 @@ struct Output { buf: mut []u8, block: Block }
 
 Value struct Block {
     at: u64,
-    names: u64, // given out in this fragment so far
+    taken: u64, // names bound so far
     open: u64, // Lets in the buffer that wait for the end of the block
     last: Last,
+    outcome: Outcome,
 }
 
 Value enum Last {
     None,
-    Step(Step),
-    Branch(u64, u64), // its Let is in the buffer: number of the name, offset of the name
+    Step(Step), // not in the buffer yet
+    Nested(u64), // in the buffer from this place, but its Let has no name
 }
 
-Value struct Outer { open: u64, number: u64, name_at: u64 }
+// The block around an If or a For, and the place of this step.
+Value struct Outer { open: u64, taken: u64, place: u64 }
+
+Value struct Turn { outer: Outer, index: Atom, state: Atom }
 
 /// Append the steps of `body` to `buf` at `at`.
-pub fn core[t, effects e without Core](mut buf: []u8, at: u64, site: Site, move body: fn() -> Code[t] / {Core, e}) -> Fragment / {e} {
-    let empty = Block { at, names: 0, open: 0, last: Last::None };
-    handle Core: Fragment / {e} with Output = Output { buf: mut buf, block: empty } {
-        return value, out => {
-            let Output { mut buf, block } = out;
-            end(mut buf, site, block, value.atom)
+pub fn core[t, effects e without Core + Scope](mut buf: []u8, at: u64, site: Site, move body: fn() -> Code[t] / {Core, e}) -> Fragment / {e} {
+    let empty = Block { at, taken: 0, open: 0, last: Last::None, outcome: Outcome::Complete };
+    scoped(site, site.names) {
+        handle Core: Fragment / {Scope, e} with Output = Output { buf: mut buf, block: empty } {
+            return value, out => {
+                let Output { mut buf, block } = out;
+                end(mut buf, site, block, value.atom)
+            },
+            step(s), k, out => {
+                let Output { mut buf, block } = out;
+                let b = settle(mut buf, site, block);
+                let next = b.pend(buf.len, s.resolve());
+                k(Atom::Step(site.result, b.at), Output { buf, block: next })
+            },
+            open(condition), k, out => {
+                let Output { mut buf, block } = out;
+                let b = settle(mut buf, site, block);
+                let next = branch(mut buf, b, condition.resolve());
+                k(Outer { open: b.open, taken: b.taken, place: b.at }, Output { buf, block: next })
+            },
+            turns(from, to, start), k, out => {
+                let Output { mut buf, block } = out;
+                let b = settle(mut buf, site, block);
+                let outer = Outer { open: b.open, taken: b.taken, place: b.at };
+                let next = loop_head(mut buf, b, from.resolve(), to.resolve(), start.resolve());
+                // The places of the two names in the head tell them apart.
+                let turn = Turn { outer, index: Atom::Step(site.result, b.at +% 1), state: Atom::Step(site.result, b.at +% 2) };
+                k(turn, Output { buf, block: next })
+            },
+            other(value, outer), k, out => {
+                let Output { mut buf, block } = out;
+                let next = finish(mut buf, site, block, value, outer);
+                k((), Output { buf, block: next })
+            },
+            close(value, outer), k, out => {
+                let Output { mut buf, block } = out;
+                let b = finish(mut buf, site, block, value, outer);
+                let next = Block { at: b.at, taken: b.taken, open: outer.open, last: Last::Nested(outer.place), outcome: b.outcome };
+                k(Atom::Step(site.result, outer.place), Output { buf, block: next })
+            },
+        } in body()
+    }
+}
+
+// Loops over the names take the slice as an operand, because Osnova follows
+// its length from the array of the caller. The length is the only limit.
+
+// Both the owner and the offset must match. A previous fragment may
+// have used the same offsets in another buffer or before a rewind.
+pub effect Scope {
+    name(u64, u64) -> Atom,
+    find(Atom) -> Atom,
+    leave(u64) -> unit,
+}
+
+struct Table { places: mut []u64 } // for each name its step plus 1, or 0
+
+fn scoped[a, effects e without Scope](site: Site, names: []u64, move body: fn() -> a / {Scope, e}) -> a / {e} {
+    let mut places = [names.len]0;
+    handle Scope: a / {e} with Table = Table { places: mut places } {
+        return value, table => value,
+        name(number, place), k, table => {
+            let Table { mut places } = table;
+            let id = take(mut places, names, site.result, number, place);
+            k(id, Table { places })
         },
-        step(s), k, out => {
-            let Output { mut buf, block } = out;
-            let next = append(mut buf, site, block, s);
-            k(site.name(next.names), Output { buf, block: next })
+        find(a), k, table => {
+            let found = look_up(table.places, names, site.result, a);
+            k(found, table)
         },
-        open(condition), k, out => {
-            let Output { mut buf, block } = out;
-            let before = settle(mut buf, site, block);
-            let outer = Outer { open: before.open, number: before.names +% 1, name_at: before.at +% 1 };
-            let next = branch(mut buf, site, before, condition);
-            k(outer, Output { buf, block: next })
-        },
-        other(value), k, out => {
-            let Output { mut buf, block } = out;
-            let next = finish(mut buf, site, block, value);
-            k((), Output { buf, block: next })
-        },
-        close(value, outer), k, out => {
-            let Output { mut buf, block } = out;
-            let done = finish(mut buf, site, block, value);
-            let last = Last::Branch(outer.number, outer.name_at);
-            let next = Block { at: done.at, names: done.names, open: outer.open, last };
-            k(site.name(outer.number), Output { buf, block: next })
+        leave(first), k, table => {
+            let Table { mut places } = table;
+            forget(mut places, names, first);
+            k((), Table { places })
         },
     } in body()
 }
 
-fn name(site: Site, number: u64) -> Atom {
-    Atom::Var(site.first +% site.stride *% (number -% 1))
+// The name with this number, if it is free and differs from the others.
+fn take(mut places: []u64, names: []u64, result: u64, number: u64, place: u64) -> Atom {
+    if number >= names.len or number >= places.len { return Atom::Refused(Outcome::NamesShort); }
+    let id = names[number];
+    places[number] = place +% 1;
+    let fresh = for k in 0..names.len with ok = id != result { ok and (k >= number or names[k] != id) };
+    if fresh and id <= 4294967295 { Atom::Var(id) } else { Atom::Refused(Outcome::NameInvalid) }
 }
 
-fn append(mut buf: []u8, site: Site, block: Block, s: Step) -> Block {
-    let b = settle(mut buf, site, block);
-    Block { at: b.at, names: b.names +% 1, open: b.open, last: Last::Step(s) }
+fn look_up(places: []u64, names: []u64, result: u64, a: Atom) -> Atom {
+    match a {
+        Atom::Step(owner, place) => if owner != result { Atom::Refused(Outcome::OutOfScope) }
+        else {
+            for k in 0..names.len with at = Atom::Refused(Outcome::OutOfScope) {
+                if k < places.len and places[k] == place +% 1 { Atom::Var(names[k]) } else { at }
+            }
+        },
+        Atom::Var(id) => {
+            let free = for k in 0..names.len with ok = id != result { ok and names[k] != id };
+            if free and id <= 4294967295 { a } else { Atom::Refused(Outcome::NameInvalid) }
+        },
+        _ => a,
+    }
+}
+
+fn forget(mut places: []u64, names: []u64, first: u64) -> unit {
+    for k in 0..names.len { if first <= k and k < places.len { places[k] = 0; } }
+}
+
+fn resolve(a: Atom) -> Atom / {Scope} { Scope::find(a) }
+
+fn resolve(s: Step) -> Step / {Scope} {
+    Step { op: s.op, a: s.a.resolve(), b: s.b.resolve(), c: s.c.resolve() }
+}
+
+// Keep the first reason. Nothing more fits after it.
+fn check(b: Block, size: u64, a: Atom) -> Block {
+    match a {
+        Atom::Refused(why) => {
+            let outcome = match b.outcome {
+                Outcome::Complete => if b.at < size { why } else { Outcome::BufferFull },
+                _ => b.outcome,
+            };
+            Block { at: size, taken: b.taken, open: b.open, last: b.last, outcome }
+        },
+        _ => b,
+    }
+}
+
+fn pend(b: Block, size: u64, s: Step) -> Block {
+    let c = b.check(size, s.a).check(size, s.b).check(size, s.c);
+    Block { at: c.at, taken: c.taken, open: c.open, last: Last::Step(s), outcome: c.outcome }
+}
+
+fn moved(b: Block, at: u64) -> Block {
+    Block { at, taken: b.taken, open: b.open, last: b.last, outcome: b.outcome }
 }
 
 // Another step follows, so the last one needs a Let in this block.
-fn settle(mut buf: []u8, site: Site, b: Block) -> Block {
+fn settle(mut buf: []u8, site: Site, b: Block) -> Block / {Scope} {
     match b.last {
         Last::None => b,
         Last::Step(s) => {
-            let p = put_let(mut buf, b.at, site.name(b.names));
+            let p = put_let(mut buf, b.at, 0);
             let q = put_step(mut buf, p, s);
-            bind(mut buf, site, b, q, b.names)
+            bind(mut buf, site, b.moved(q), b.at)
         },
-        Last::Branch(number, _) => bind(mut buf, site, b, b.at, number),
+        Last::Nested(place) => bind(mut buf, site, b, place),
     }
 }
 
-// A fragment with too many names stops here, like one that does not fit.
-fn bind(mut buf: []u8, site: Site, b: Block, at: u64, number: u64) -> Block {
-    let p = put_position(mut buf, at, site);
-    Block { at: if number <= site.count { p } else { buf.len }, names: b.names, open: b.open +% 1, last: Last::None }
+fn bind(mut buf: []u8, site: Site, b: Block, place: u64) -> Block / {Scope} {
+    let name = Scope::name(b.taken, place);
+    let c = b.check(buf.len, name);
+    let p = put_position(mut buf, rename(mut buf, c.at, place, name), site);
+    Block { at: p, taken: c.taken +% 1, open: c.open +% 1, last: Last::None, outcome: c.outcome }
 }
 
-fn branch(mut buf: []u8, site: Site, b: Block, condition: Atom) -> Block {
-    let number = b.names +% 1;
-    let mut p = put_let(mut buf, b.at, site.name(number));
+// The Let at `place` is in the buffer up to `at`. Now it gets its name.
+fn rename(mut buf: []u8, at: u64, place: u64, name: Atom) -> u64 {
+    if at >= buf.len { return buf.len; }
+    let end = put_name(mut buf, place +% 1, name);
+    if end < buf.len { at } else { buf.len }
+}
+
+fn branch(mut buf: []u8, b: Block, condition: Atom) -> Block {
+    let c = b.check(buf.len, condition);
+    let mut p = put_let(mut buf, c.at, 0);
     p = byte(mut buf, p, 2);
     p = put_atom(mut buf, p, condition);
-    Block { at: p, names: number, open: 0, last: Last::None }
+    Block { at: p, taken: c.taken, open: 0, last: Last::None, outcome: c.outcome }
+}
+
+// The index, the state and the result of a turn take three names. They and
+// the names of the body end with the loop.
+fn loop_head(mut buf: []u8, b: Block, from: Atom, to: Atom, start: Atom) -> Block / {Scope} {
+    let index = Scope::name(b.taken, b.at +% 1);
+    let state = Scope::name(b.taken +% 1, b.at +% 2);
+    let next = Scope::name(b.taken +% 2, b.at +% 3);
+    let c = b.check(buf.len, from).check(buf.len, to).check(buf.len, start)
+        .check(buf.len, index).check(buf.len, state).check(buf.len, next);
+    let mut p = put_let(mut buf, c.at, 0);
+    p = byte(mut buf, p, 38);
+    p = put_name(mut buf, p, index);
+    p = put_atom(mut buf, p, from);
+    p = put_atom(mut buf, p, to);
+    p = put_name(mut buf, p, state);
+    p = put_atom(mut buf, p, start);
+    p = put_name(mut buf, p, next);
+    p = word(mut buf, p, 0); // no conditions
+    p = byte(mut buf, p, 0); // the number of turns is known
+    p = byte(mut buf, p, 0); // no array to consume
+    Block { at: p, taken: c.taken +% 3, open: 0, last: Last::None, outcome: c.outcome }
 }
 
 // The value ends the block. If it is the last step, it has no Let.
-fn finish(mut buf: []u8, site: Site, block: Block, value: Atom) -> Block {
-    match site.ending(block, value) {
-        Last::Step(s) => {
-            let p = put_step(mut buf, block.at, s);
-            leave(mut buf, site, p, block.names -% 1, block.open)
-        },
+fn finish(mut buf: []u8, site: Site, block: Block, value: Atom, outer: Outer) -> Block / {Scope} {
+    let b = match block.ending(value, site.result) {
+        Last::Step(s) => block.moved(put_step(mut buf, block.at, s)),
         _ => {
-            let b = settle(mut buf, site, block);
-            let p = put_step(mut buf, b.at, Step::Atom(value));
-            leave(mut buf, site, p, b.names, b.open)
+            let c = settle(mut buf, site, block);
+            let a = value.resolve();
+            let d = c.check(buf.len, a);
+            d.moved(put_step(mut buf, d.at, just(a)))
         },
-    }
+    };
+    Scope::leave(outer.taken);
+    let p = put_position(mut buf, b.at, site);
+    let q = close_lets(mut buf, p, site, site.names, b.open);
+    Block { at: q, taken: b.taken, open: 0, last: Last::None, outcome: b.outcome }
 }
+
+// Each open Let has one of `names`, so this loop reaches all of them.
+fn close_lets(mut buf: []u8, at: u64, site: Site, names: []u64, open: u64) -> u64 {
+    for i in 0..names.len with p = at { if i < open { put_position(mut buf, p, site) } else { p } }
+}
+
+fn just(a: Atom) -> Step { Step { op: Op::Atom, a, b: Atom::Unit, c: Atom::Unit } }
 
 // The last step, if this value is its result.
-fn ending(site: Site, block: Block, value: Atom) -> Last {
-    let number = match block.last { Last::Branch(number, _) => number, _ => block.names };
-    if same_name(value, site.name(number)) { block.last } else { Last::None }
-}
-
-// Each bound name is one open Let, so `count` limits their number.
-fn leave(mut buf: []u8, site: Site, at: u64, names: u64, open: u64) -> Block {
-    let p = put_position(mut buf, at, site);
-    let q = for i in 0..site.count with p = p { if i < open { put_position(mut buf, p, site) } else { p } };
-    Block { at: q, names, open: 0, last: Last::None }
+fn ending(b: Block, value: Atom, result: u64) -> Last {
+    let place = match b.last { Last::Nested(place) => place, _ => b.at };
+    match value {
+        Atom::Step(owner, at) => if owner == result and at == place { b.last } else { Last::None },
+        _ => Last::None,
+    }
 }
 
 // The value of the fragment gets the name `result`. Its position comes later.
-fn end(mut buf: []u8, site: Site, block: Block, value: Atom) -> Fragment {
-    let result = Atom::Var(site.result);
-    match site.ending(block, value) {
+fn end(mut buf: []u8, site: Site, block: Block, value: Atom) -> Fragment / {Scope} {
+    let result = if site.result <= 4294967295 { Atom::Var(site.result) } else { Atom::Refused(Outcome::NameInvalid) };
+    let b = block.check(buf.len, result);
+    match b.ending(value, site.result) {
         Last::Step(s) => {
-            let p = put_let(mut buf, block.at, result);
-            Fragment { at: put_step(mut buf, p, s), open: block.open }
+            let p = put_let(mut buf, b.at, site.result);
+            b.fragment(buf.len, put_step(mut buf, p, s))
         },
-        Last::Branch(_, name_at) => {
-            // Its Let is in the buffer already, so only the name changes.
-            let full = block.at >= buf.len or put_u32(mut buf, name_at, site.result) >= buf.len;
-            Fragment { at: if full { buf.len } else { block.at }, open: block.open }
-        },
+        Last::Nested(place) => b.fragment(buf.len, rename(mut buf, b.at, place, result)),
         Last::None => {
-            let b = settle(mut buf, site, block);
-            let p = put_let(mut buf, b.at, result);
-            Fragment { at: put_step(mut buf, p, Step::Atom(value)), open: b.open }
+            let c = settle(mut buf, site, b);
+            let a = value.resolve();
+            let d = c.check(buf.len, a);
+            let p = put_let(mut buf, d.at, site.result);
+            d.fragment(buf.len, put_step(mut buf, p, just(a)))
         },
     }
 }
 
-fn same_name(a: Atom, b: Atom) -> bool {
-    match a {
-        Atom::Var(x) => match b { Atom::Var(y) => x == y, _ => false },
-        _ => false,
-    }
+fn fragment(b: Block, size: u64, at: u64) -> Fragment {
+    let outcome = match b.outcome {
+        Outcome::Complete => if at < size { Outcome::Complete } else { Outcome::BufferFull },
+        _ => b.outcome,
+    };
+    Fragment { at, open: b.open, outcome }
 }
 
 // Bytes of OSNC v1. Each writer returns the next offset, or the length of
@@ -199,9 +342,9 @@ fn put_name(mut buf: []u8, at: u64, a: Atom) -> u64 {
     match a { Atom::Var(id) => put_u32(mut buf, at, id), _ => buf.len }
 }
 
-fn put_let(mut buf: []u8, at: u64, name: Atom) -> u64 {
+fn put_let(mut buf: []u8, at: u64, name: u64) -> u64 {
     let p = byte(mut buf, at, 1);
-    put_name(mut buf, p, name)
+    put_u32(mut buf, p, name)
 }
 
 fn put_atom(mut buf: []u8, at: u64, a: Atom) -> u64 {
@@ -217,50 +360,57 @@ fn put_atom(mut buf: []u8, at: u64, a: Atom) -> u64 {
             byte(mut buf, p, if wide { 1u8 } else { 0u8 })
         },
         Atom::Unit => byte(mut buf, at, 5),
+        _ => buf.len,
     }
 }
 
 fn put_step(mut buf: []u8, at: u64, s: Step) -> u64 {
-    match s {
-        Step::Atom(a) => {
+    match s.op {
+        Op::Atom => {
             let p = byte(mut buf, at, 0);
-            put_atom(mut buf, p, a)
+            put_atom(mut buf, p, s.a)
         },
-        Step::Add(a, b) => put_operator(mut buf, at, 0u8, a, b),
-        Step::Less(a, b) => put_operator(mut buf, at, 15u8, a, b),
-        Step::ToU64(a) => {
+        Op::Add => put_operator(mut buf, at, 0u8, s.a, s.b),
+        Op::Less => put_operator(mut buf, at, 15u8, s.a, s.b),
+        Op::ToU64 => {
             let mut p = byte(mut buf, at, 4);
-            p = put_atom(mut buf, p, a);
+            p = put_atom(mut buf, p, s.a);
             p = byte(mut buf, p, 64);
             p = byte(mut buf, p, 0); // no sign
             byte(mut buf, p, 0) // stop at the limits
         },
-        Step::ToF32(a) => {
+        Op::ToF32 => {
             let mut p = byte(mut buf, at, 5);
             p = byte(mut buf, p, 0); // round
             p = byte(mut buf, p, 0); // to binary32
-            put_atom(mut buf, p, a)
+            put_atom(mut buf, p, s.a)
         },
-        Step::Array(arena, size, value) => {
+        Op::ToF64 => {
+            let mut p = byte(mut buf, at, 5);
+            p = byte(mut buf, p, 0); // round
+            p = byte(mut buf, p, 1); // to binary64
+            put_atom(mut buf, p, s.a)
+        },
+        Op::Array => {
             let mut p = byte(mut buf, at, 13);
-            p = put_atom(mut buf, p, arena);
-            p = put_atom(mut buf, p, size);
-            put_atom(mut buf, p, value)
+            p = put_atom(mut buf, p, s.a);
+            p = put_atom(mut buf, p, s.b);
+            put_atom(mut buf, p, s.c)
         },
-        Step::Length(xs) => {
+        Op::Length => {
             let p = byte(mut buf, at, 14);
-            put_name(mut buf, p, xs)
+            put_name(mut buf, p, s.a)
         },
-        Step::Load(xs, index) => {
+        Op::Load => {
             let mut p = byte(mut buf, at, 16);
-            p = put_name(mut buf, p, xs);
-            put_atom(mut buf, p, index)
+            p = put_name(mut buf, p, s.a);
+            put_atom(mut buf, p, s.b)
         },
-        Step::Store(xs, index, value) => {
+        Op::Store => {
             let mut p = byte(mut buf, at, 17);
-            p = put_name(mut buf, p, xs);
-            p = put_atom(mut buf, p, index);
-            put_atom(mut buf, p, value)
+            p = put_name(mut buf, p, s.a);
+            p = put_atom(mut buf, p, s.b);
+            put_atom(mut buf, p, s.c)
         },
     }
 }

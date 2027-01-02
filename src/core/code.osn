@@ -14,10 +14,12 @@ pub Value enum Array[t] {}
 pub opaque Value struct Code[t] { atom: Atom }
 
 Value enum Atom {
-    Var(u64),
+    Step(u64, u64), // owning fragment result ID and place within the output
+    Var(u64), // a variable that the frontend bound
     Int(u64, u8),
     Float(u64, bool),
     Unit,
+    Refused(Outcome),
 }
 
 /// The frontend states the type of a variable that it bound itself.
@@ -32,50 +34,50 @@ pub fn literal(x: f64) -> Code[F64] { Code { atom: Atom::Float(x.bits(), true) }
 fn nothing() -> Code[Unit] { Code { atom: Atom::Unit } }
 
 // One step of Core. Operands are atoms, so every step has one result.
-Value enum Step {
-    Atom(Atom),
-    Add(Atom, Atom),
-    Less(Atom, Atom),
-    ToU64(Atom),
-    ToF32(Atom),
-    Array(Atom, Atom, Atom),
-    Length(Atom),
-    Load(Atom, Atom),
-    Store(Atom, Atom, Atom),
-}
+Value struct Step { op: Op, a: Atom, b: Atom, c: Atom }
+
+Value enum Op { Atom, Add, Less, ToU64, ToF32, ToF64, Array, Length, Load, Store }
 
 // These functions append steps. They do not calculate anything now.
 
-fn step[t](s: Step) -> Code[t] / {Core} { Code { atom: Core::step(s) } }
+fn step[t](op: Op, a: Atom, b: Atom, c: Atom) -> Code[t] / {Core} {
+    Code { atom: Core::step(Step { op, a, b, c }) }
+}
 
 /// `a + b`. Core rejects the program if the sum can overflow.
-pub fn plus(a: Code[U64], b: Code[U64]) -> Code[U64] / {Core} { step(Step::Add(a.atom, b.atom)) }
+pub fn plus(a: Code[U64], b: Code[U64]) -> Code[U64] / {Core} { step(Op::Add, a.atom, b.atom, Atom::Unit) }
+
+/// `a + b`, rounded to the nearest binary64 value.
+pub fn plus(a: Code[F64], b: Code[F64]) -> Code[F64] / {Core} { step(Op::Add, a.atom, b.atom, Atom::Unit) }
 
 /// `a < b`
-pub fn below(a: Code[U64], b: Code[U64]) -> Code[Bool] / {Core} { step(Step::Less(a.atom, b.atom)) }
+pub fn below(a: Code[U64], b: Code[U64]) -> Code[Bool] / {Core} { step(Op::Less, a.atom, b.atom, Atom::Unit) }
 
 /// Drop the fraction and stop at the limits of `u64`. NaN gives 0.
-pub fn to_u64(x: Code[F64]) -> Code[U64] / {Core} { step(Step::ToU64(x.atom)) }
+pub fn to_u64(x: Code[F64]) -> Code[U64] / {Core} { step(Op::ToU64, x.atom, Atom::Unit, Atom::Unit) }
 
 /// The nearest binary32 value.
-pub fn to_f32(x: Code[F64]) -> Code[F32] / {Core} { step(Step::ToF32(x.atom)) }
+pub fn to_f32(x: Code[F64]) -> Code[F32] / {Core} { step(Op::ToF32, x.atom, Atom::Unit, Atom::Unit) }
+
+/// The same value as binary64.
+pub fn to_f64(x: Code[F32]) -> Code[F64] / {Core} { step(Op::ToF64, x.atom, Atom::Unit, Atom::Unit) }
 
 /// `[size]value` in this region.
 pub fn array[t](arena: Code[Region], size: Code[U64], value: Code[t]) -> Code[Array[t]] / {Core} {
-    step(Step::Array(arena.atom, size.atom, value.atom))
+    step(Op::Array, arena.atom, size.atom, value.atom)
 }
 
 /// `xs.len`
-pub fn length[t](xs: Code[Array[t]]) -> Code[U64] / {Core} { step(Step::Length(xs.atom)) }
+pub fn length[t](xs: Code[Array[t]]) -> Code[U64] / {Core} { step(Op::Length, xs.atom, Atom::Unit, Atom::Unit) }
 
 /// `xs[index]`
 pub fn get[t](xs: Code[Array[t]], index: Code[U64]) -> Code[t] / {Core} {
-    step(Step::Load(xs.atom, index.atom))
+    step(Op::Load, xs.atom, index.atom, Atom::Unit)
 }
 
 /// `xs[index] = value`
 pub fn set[t](xs: Code[Array[t]], index: Code[U64], value: Code[t]) -> Code[Unit] / {Core} {
-    step(Step::Store(xs.atom, index.atom, value.atom))
+    step(Op::Store, xs.atom, index.atom, value.atom)
 }
 
 /// `if condition { yes } else { no }`. Both blocks append steps now.
@@ -83,7 +85,7 @@ pub fn set[t](xs: Code[Array[t]], index: Code[U64], value: Code[t]) -> Code[Unit
 pub fn either[t](condition: Code[Bool], move yes: fn() -> Code[t] / {Core}, move no: fn() -> Code[t] / {Core}) -> Code[t] / {Core} {
     let outer = Core::open(condition.atom);
     let first = yes();
-    Core::other(first.atom);
+    Core::other(first.atom, outer);
     let second = no();
     Code { atom: Core::close(second.atom, outer) }
 }
@@ -96,4 +98,22 @@ pub fn when(condition: Code[Bool], move body: fn() -> Code[Unit] / {Core}) -> Co
 /// `if condition { yes } else { no }` between operands that exist already.
 pub fn select[t](condition: Code[Bool], yes: Code[t], no: Code[t]) -> Code[t] / {Core} {
     either(condition, fn() { yes }, fn() { no })
+}
+
+/// `for i in from..to with state = start { body(i, state) }`.
+/// The body appends its steps once, now. The emitted program later runs them
+/// for each `i`, and each turn gives the state of the next one. Without turns
+/// the value is `start`.
+pub fn fold[t](from: Code[U64], to: Code[U64], start: Code[t],
+    body: fn(Code[U64], Code[t]) -> Code[t] / {Core}) -> Code[t] / {Core} {
+    let turn = Core::turns(from.atom, to.atom, start.atom);
+    let next = body(Code { atom: turn.index }, Code { atom: turn.state });
+    Code { atom: Core::close(next.atom, turn.outer) }
+}
+
+/// `for i in from..to { body(i) }`
+pub fn repeat(from: Code[U64], to: Code[U64], body: fn(Code[U64]) -> Code[Unit] / {Core}) -> Code[Unit] / {Core} {
+    let turn = Core::turns(from.atom, to.atom, Atom::Unit);
+    let done = body(Code { atom: turn.index });
+    Code { atom: Core::close(done.atom, turn.outer) }
 }

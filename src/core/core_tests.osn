@@ -1,9 +1,13 @@
 use numbers { raw }
+use std/bytes { little_u32 }
 use std/host { HostIO, pause }
 use std/test { Test }
 
-fn site(id: u64, count: u64) -> Site where count <= 16 {
-    Site { result: id, first: id +% 20, stride: 20, count, file: 2, line: 3, col: 4 }
+fn site(names: []u64, id: u64) -> Site { Site { result: id, names, file: 2, line: 3, col: 4 } }
+
+// id + 20, id + 40 and so on.
+fn spread(mut names: []u64, id: u64) -> unit {
+    for k in 0..names.len { names[k] = id +% 20 *% (k +% 1); }
 }
 
 fn store(mut buf: []u8, at: u64, site: Site) -> Fragment {
@@ -13,6 +17,12 @@ fn store(mut buf: []u8, at: u64, site: Site) -> Fragment {
         when(index.below(xs.length())) { xs.set(index, literal(9u8)) }
     }
 }
+
+fn complete(part: Fragment) -> bool { match part.outcome { Outcome::Complete => true, _ => false } }
+fn full(part: Fragment) -> bool { match part.outcome { Outcome::BufferFull => true, _ => false } }
+fn short(part: Fragment) -> bool { match part.outcome { Outcome::NamesShort => true, _ => false } }
+fn invalid(part: Fragment) -> bool { match part.outcome { Outcome::NameInvalid => true, _ => false } }
+fn outside(part: Fragment) -> bool { match part.outcome { Outcome::OutOfScope => true, _ => false } }
 
 // The same fragment by hand, one node on a line, for the names 1, 21 and 41.
 // The position of the last step and of the two open Lets belongs to the caller.
@@ -30,7 +40,7 @@ fn reference(mut want: []u8) -> u64 {
     raw(mut want, at, place)
 }
 
-fn a_store_has_the_reference_bytes(id: u8) -> unit / {Test} where id <= 200 {
+fn a_store_has_the_reference_bytes(id: u8) -> unit / {Test} where 10 <= id, id <= 200 {
     let mut buf = [256]238u8;
     let mut want = [117]0u8;
     Test::equal(reference(mut want), want.len);
@@ -39,7 +49,10 @@ fn a_store_has_the_reference_bytes(id: u8) -> unit / {Test} where id <= 200 {
     want[35] = id + 20;
     want[52] = id;
     want[58] = id + 40;
-    let part = store(mut buf, 5, site(u64(id), 3));
+    let mut names = [2]0;
+    spread(mut names, u64(id));
+    let part = store(mut buf, 5, site(names[0..2], u64(id)));
+    Test::check(complete(part));
     Test::equal(part.open, 2);
     Test::equal(part.at, 122);
     for i in 0..want.len { Test::equal(u64(buf[5 + i]), u64(want[i])); }
@@ -48,30 +61,109 @@ fn a_store_has_the_reference_bytes(id: u8) -> unit / {Test} where id <= 200 {
 
 fn a_short_buffer_is_full(size: u64) -> unit / {Test} where size <= 117 {
     let mut buf = [128]238u8;
-    let part = store(mut buf[0..size], 0, site(1, 3));
+    let mut names = [2]0;
+    spread(mut names, 11);
+    let part = store(mut buf[0..size], 0, site(names[0..2], 11));
+    Test::check(full(part));
     Test::equal(part.at, size);
     for i in size..128 { Test::equal(u64(buf[i]), 238); }
 }
 
-fn names_do_not_run_over(count: u64) -> unit / {Test} where count <= 16 {
+// Two Lets need two names. One less is not a full buffer, and no count
+// gives a fragment that a caller can take for a complete one.
+fn a_store_needs_two_names(count: u64) -> unit / {Test} where count <= 4 {
     let mut buf = [256]0u8;
-    let part = store(mut buf, 0, site(1, count));
+    let mut names = [4]0;
+    spread(mut names, 11);
+    let part = store(mut buf, 0, site(names[0..count], 11));
+    Test::check(if count < 2 { short(part) } else { complete(part) });
     Test::equal(part.at, if count < 2 { buf.len } else { 117 });
 }
 
-fn names_are_32_bits() -> unit / {Test} {
+fn one_step_needs_no_name() -> unit / {Test} {
+    let mut buf = [64]0u8;
+    let none = [0]0;
+    let part = core(mut buf, 0, site(none[0..0], 1)) { variable[Array[U8]](7).length() };
+    Test::check(complete(part));
+    Test::equal(part.at, 10);
+    Test::equal(part.open, 0);
+}
+
+// The first reason stays, whichever comes first.
+fn the_first_reason_stays() -> unit / {Test} {
+    let mut small = [20]0u8;
+    let mut names = [1]0;
+    spread(mut names, 11);
+    Test::check(full(store(mut small, 0, site(names[0..1], 11))));
+    let mut buf = [60]0u8;
+    Test::check(short(store(mut buf, 0, site(names[0..1], 11))));
+}
+
+// x + 1 + 1 … with one Let less than steps. No constant of the package
+// takes part, only the length of the caller's array.
+fn chain(mut buf: []u8, site: Site, steps: u64) -> Fragment where steps <= 300 {
+    core(mut buf, 0, site) {
+        let mut x = variable[U64](5);
+        for i in 0..steps { x = x.plus(literal(1)); }
+        x
+    }
+}
+
+fn long_fragments_are_valid(count: u64) -> unit / {Test} where count <= 299 {
+    let mut buf = [20000]0u8;
+    let mut names = [300]0;
+    spread(mut names, 11);
+    let part = chain(mut buf, site(names[0..count], 11), count + 1);
+    Test::check(complete(part));
+    Test::equal(part.open, count);
+    // Each step is a Let of 43 bytes, and the last one has no position yet.
+    Test::equal(part.at, 31 +% count *% 43);
+    for k in 0..count {
+        let at = k *% 43;
+        if at <= 19990 {
+            Test::equal(u64(buf[at]), 1);
+            Test::equal(little_u32(buf, at + 1), names[k]);
+        }
+    }
+    if 0 < count {
+        Test::check(short(chain(mut buf, site(names[0..count - 1], 11), count + 1)));
+    }
+}
+
+fn a_repeated_name_is_invalid(a: u64, b: u64) -> unit / {Test} where a < 3, b < 3 {
     let mut buf = [256]0u8;
-    Test::equal(store(mut buf, 0, site(4294967295, 3)).at, buf.len);
+    let mut names = [3]0;
+    spread(mut names, 11);
+    names[a] = names[b];
+    let part = chain(mut buf, site(names[0..3], 11), 4);
+    Test::check(if a == b { complete(part) } else { invalid(part) });
+}
+
+fn other_invalid_names() -> unit / {Test} {
+    let mut buf = [256]0u8;
+    let mut names = [3]0;
+    spread(mut names, 11);
+    Test::check(complete(chain(mut buf, site(names[0..3], 4294967295), 4)));
+    Test::check(invalid(chain(mut buf, site(names[0..3], 4294967296), 4)));
+    Test::check(invalid(chain(mut buf, site(names[0..3], names[1]), 4))); // also the result
+    Test::check(invalid(chain(mut buf, site(names[0..3], 5), 4))); // the result is the operand
+    names[2] = 5;
+    Test::check(invalid(chain(mut buf, site(names[0..3], 11), 4))); // also a variable from outside
+    names[2] = 4294967296;
+    Test::check(invalid(chain(mut buf, site(names[0..3], 11), 4)));
 }
 
 fn an_earlier_value_gets_the_result() -> unit / {Test} {
     let mut buf = [256]0u8;
+    let mut names = [2]0;
+    spread(mut names, 1);
     let xs = variable[Array[U8]](7);
-    let part = core(mut buf, 0, site(1, 3)) {
+    let part = core(mut buf, 0, site(names[0..2], 1)) {
         let first = xs.length();
         xs.set(literal(0), literal(1u8));
         first
     };
+    Test::check(complete(part));
     Test::equal(part.open, 2);
     // let 1 = 21
     let mut want = [11]0u8;
@@ -84,10 +176,12 @@ fn an_earlier_value_gets_the_result() -> unit / {Test} {
 fn a_body_can_wait() -> unit / {Test, HostIO} {
     let mut plain = [256]0u8;
     let mut waits = [256]0u8;
+    let mut names = [2]0;
+    spread(mut names, 11);
     let xs = variable[Array[U8]](7);
     let index = variable[U64](8);
-    let want = store(mut plain, 0, site(1, 3));
-    let part = core(mut waits, 0, site(1, 3)) {
+    let want = store(mut plain, 0, site(names[0..2], 11));
+    let part = core(mut waits, 0, site(names[0..2], 11)) {
         let size = xs.length();
         pause();
         let inside = index.below(size);
@@ -98,14 +192,168 @@ fn a_body_can_wait() -> unit / {Test, HostIO} {
     for i in 0..plain.len { Test::equal(u64(waits[i]), u64(plain[i])); }
 }
 
-// An If inside a block keeps its name, and the block ends with that name.
-fn blocks_nest() -> unit / {Test} {
+// low; if low { inner; if inner { a } else { b } } else { c }: the inner If
+// needs its own name, because Core has no If without a Let inside a block.
+fn blocks_nest(count: u64) -> unit / {Test} where count <= 4 {
     let mut buf = [512]0u8;
+    let mut names = [4]0;
+    spread(mut names, 11);
     let index = variable[U64](8);
-    let part = core(mut buf, 0, site(1, 4)) {
+    let part = core(mut buf, 0, site(names[0..count], 11)) {
         let low = index.below(literal(4));
-        either(low, fn() { select(low, index, literal(3)) }) { literal(7) }
+        either(low, fn() {
+            let lower = index.below(literal(2));
+            select(lower, index, literal(3))
+        }) { literal(7) }
     };
+    Test::check(if count < 3 { short(part) } else { complete(part) });
+    if 3 <= count { Test::equal(part.open, 1); }
+}
+
+// A name of a branch leaves it through a mutable variable.
+fn a_branch_keeps_its_names(bound: u64) -> unit / {Test} where bound <= 1 {
+    let mut buf = [1024]0u8;
+    let mut names = [8]0;
+    spread(mut names, 11);
+    let xs = variable[Array[U64]](7);
+    let index = variable[U64](8);
+    let part = core(mut buf, 0, site(names[0..8], 11)) {
+        let mut saved = literal(0);
+        let read = either(index.below(xs.length()), fn() {
+            saved = xs.get(index);
+            if bound == 1 { saved.plus(literal(1)) } else { saved }
+        }) { literal(0) };
+        xs.length(); // without places, this step could take the name of `saved`
+        read.plus(saved)
+    };
+    Test::check(outside(part));
+    Test::equal(part.at, buf.len);
+}
+
+fn the_next_fragment_is_outside() -> unit / {Test} {
+    let mut buf = [1024]0u8;
+    let mut names = [8]0;
+    spread(mut names, 11);
+    let xs = variable[Array[U64]](7);
+    let mut saved = literal(0);
+    let first = core(mut buf, 0, site(names[0..8], 11)) { saved = xs.length(); saved.plus(literal(1)) };
+    Test::check(complete(first));
+    let second = core(mut buf, first.at, site(names[0..8], 12)) { xs.length(); xs.length(); saved.plus(literal(1)) };
+    Test::check(outside(second));
+}
+
+// let total = for i in 0..size with s = 0.0 { s + f64(xs[i]) }, by hand.
+fn a_loop_has_the_reference_bytes() -> unit / {Test} {
+    let mut buf = [512]238u8;
+    let mut want = [512]0u8;
+    let place = "\x02\0\0\0\x03\0\0\0\x04\0\0\0";
+    let mut at = raw(mut want, 0, "\x01\x0b\0\0\0\x26\x1f\0\0\0"); // let 11 = for 31
+    at = raw(mut want, at, "\x01\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\x40\0"); // in 0
+    at = raw(mut want, at, "\0\x08\0\0\0\x33\0\0\0"); // .. 8 with 51
+    at = raw(mut want, at, "\x03\0\0\0\0\0\0\0\0\x01"); // = 0.0
+    at = raw(mut want, at, "\x47\0\0\0\0\0\0\0\0\0\0\0\0\0"); // the next state is 71
+    at = raw(mut want, at, "\x01\x5b\0\0\0\x10\x07\0\0\0\0\x1f\0\0\0"); // let 91 = 7[31]
+    at = raw(mut want, at, place);
+    at = raw(mut want, at, "\x01\x6f\0\0\0\x05\0\x01\0\x5b\0\0\0"); // let 111 = f64(91)
+    at = raw(mut want, at, place);
+    at = raw(mut want, at, "\x03\0\0\x33\0\0\0\0\x6f\0\0\0"); // 51 + 111
+    at = raw(mut want, at, place);
+    at = raw(mut want, at, place);
+    at = raw(mut want, at, place);
+    let mut names = [5]0;
+    spread(mut names, 11);
+    let xs = variable[Array[F32]](7);
+    let part = core(mut buf, 0, site(names[0..5], 11)) {
+        fold(literal(0), variable(8), literal(0.0), fn(i, s) { s.plus(xs.get(i).to_f64()) })
+    };
+    Test::check(complete(part));
+    Test::equal(part.open, 0);
+    Test::equal(part.at, at);
+    for i in 0..buf.len { if i < at { Test::equal(u64(buf[i]), u64(want[i])); } }
+}
+
+// Three names for the loop and one for each Let of its body.
+fn a_loop_needs_its_names(count: u64) -> unit / {Test} where count <= 6 {
+    let mut buf = [512]0u8;
+    let mut names = [6]0;
+    spread(mut names, 11);
+    let xs = variable[Array[U64]](7);
+    let part = core(mut buf, 0, site(names[0..count], 11)) {
+        repeat(literal(0), xs.length(), fn(i) {
+            let next = xs.get(i).plus(literal(1));
+            xs.set(i, next)
+        })
+    };
+    Test::check(if count < 6 { short(part) } else { complete(part) });
     Test::equal(part.open, 1);
-    Test::check(part.at < buf.len);
+}
+
+// The index, the state and a step of the body end with the loop. `fold` takes
+// a function that cannot keep them, so the loop here is by hand.
+fn a_loop_keeps_its_names(which: u64) -> unit / {Test} where which < 3 {
+    let mut buf = [1024]0u8;
+    let mut names = [12]0;
+    spread(mut names, 11);
+    let xs = variable[Array[U64]](7);
+    let part = core(mut buf, 0, site(names[0..12], 11)) {
+        let mut saved = literal(0);
+        let turn = Core::turns(literal(0).atom, xs.length().atom, literal(0).atom);
+        let i = Code[U64] { atom: turn.index };
+        let s = Code[U64] { atom: turn.state };
+        let x = xs.get(i);
+        saved = if which == 0 { i } else if which == 1 { s } else { x };
+        let sum = Code[U64] { atom: Core::close(s.plus(x).atom, turn.outer) };
+        sum.plus(saved)
+    };
+    Test::check(outside(part));
+}
+
+// Three names for each loop, then `k`, the length, the condition and `get`. A
+// loop or an `if` at the end of a body has a name too, because its Let is
+// in the buffer before its body.
+fn loops_and_branches_nest(count: u64) -> unit / {Test} where count <= 12 {
+    let mut buf = [1024]0u8;
+    let mut names = [12]0;
+    spread(mut names, 11);
+    let xs = variable[Array[U64]](7);
+    let part = core(mut buf, 0, site(names[0..count], 11)) {
+        fold(literal(0), literal(3), literal(0), fn(i, s) {
+            fold(literal(0), literal(4), s, fn(j, t) {
+                let k = i.plus(j);
+                either(k.below(xs.length()), fn() { t.plus(xs.get(k)) }) { t }
+            })
+        })
+    };
+    Test::check(if count < 12 { short(part) } else { complete(part) });
+}
+
+fn a_loop_in_a_short_buffer_is_full(size: u64) -> unit / {Test} where size <= 103 {
+    let mut buf = [128]238u8;
+    let mut names = [4]0;
+    spread(mut names, 11);
+    let xs = variable[Array[U64]](7);
+    let part = core(mut buf[0..size], 0, site(names[0..4], 11)) {
+        repeat(literal(0), xs.length(), fn(i) { xs.set(i, literal(1)) })
+    };
+    Test::check(full(part));
+    Test::equal(part.at, size);
+    for i in size..128 { Test::equal(u64(buf[i]), 238); }
+}
+
+fn a_reused_offset_is_not_a_value() -> unit / {Test} {
+    let mut first_buf = [1024]0u8;
+    let mut other_buf = [1024]0u8;
+    let mut names = [8]0;
+    spread(mut names, 11);
+    let xs = variable[Array[U64]](7);
+    let ys = variable[Array[U64]](8);
+    let mut saved = literal(0);
+    let first = core(mut first_buf, 0, site(names[0..8], 11)) { saved = xs.length(); saved };
+    Test::check(complete(first));
+    let other = core(mut other_buf, 0, site(names[0..8], 12)) { ys.length(); saved };
+    Test::check(outside(other));
+    let again = core(mut first_buf, 0, site(names[0..8], 13)) { ys.length(); saved };
+    Test::check(outside(again));
+    let used = core(mut other_buf, 0, site(names[0..8], 14)) { ys.length(); saved.plus(literal(1)) };
+    Test::check(outside(used));
 }

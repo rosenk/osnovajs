@@ -1,4 +1,4 @@
-use core { literal, variable }
+use core { Array, F32, F64, literal, variable }
 use diagnostics { first_row, next_row, row_file, row_line }
 use lexer { equal }
 use fold { binding_name, closed_callee, scalar_op, simple_class, trunc_number }
@@ -2470,8 +2470,15 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                 } else if callee_at < i and (types[callee_at] == 78u8 or types[callee_at] == 79u8) and
                     subtree(tree,r) == callee_at + 12 and types[r] == 1u8 {
                     if fresh > 4093 { return 0; }
-                    p = array_sum(mut buf,p,id,values[callee_at],values[r],base +% fresh,types[callee_at] == 78u8,ids[10],row,col);
-                    extra = 1;
+                    let site = step_site(id,id,ids[10],row,col);
+                    let xs = values[callee_at];
+                    let made = if types[callee_at] == 78u8 {
+                        array_sum(mut buf,p,site,base +% fresh,variable[Array[F32]](xs),variable(values[r]),fn(x) { x.to_f64() })
+                    } else {
+                        array_sum(mut buf,p,site,base +% fresh,variable[Array[F64]](xs),variable(values[r]),fn(x) { x })
+                    };
+                    p = made.at;
+                    extra = made.open;
                     fresh = fresh +% 3;
                     types[i] = 1u8;
                 } else if callee_at < i and types[callee_at] == 81u8 and types[r] == 1u8 and links[callee_at] == i + 2 {
@@ -2479,8 +2486,9 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                     types[i] = 71u8;
                 } else if callee_at < i and types[callee_at] == 70u8 and callee_at == callee and types[r] == 1u8 {
                     if fresh > 4094 { return 0; }
-                    p = array_fill(mut buf,p,id,values[callee_at],values[r],base +% fresh,ids[10],row,col);
-                    extra = 2;
+                    let made = array_fill(mut buf,p,step_site(id,id,ids[10],row,col),base +% fresh,variable(values[callee_at]),variable(values[r]));
+                    p = made.at;
+                    extra = made.open;
                     fresh = fresh +% 2;
                     types[i] = 71u8;
                 } else if callee_at < i and types[callee_at] >= 67u8 and types[callee_at] <= 69u8 and values[callee_at] < n {

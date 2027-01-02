@@ -719,7 +719,7 @@ packages.
 | [resources](src/resources/library.osn) | Translation of GPU resources to linear Core values and effects |
 | [lower](src/lower/lower.osn) | Translation of runtime expressions, statements and exports to Core |
 | [osnc](src/osnc/package.osn) | Binary encoding of Core values and packages |
-| [core](src/core/code.osn) | Typed construction of Core steps: names, blocks and positions of a fragment |
+| [core](src/core/code.osn) | Typed construction of Core steps: names, blocks, loops and positions of a fragment |
 
 ## Build and run
 

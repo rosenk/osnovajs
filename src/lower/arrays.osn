@@ -1,15 +1,21 @@
-use core { Array, Code, Core, F32, F64, Fragment, Region, Site, U64, U8, core, literal, select, variable, when }
+use core { Array, Code, Core, F32, F64, Fragment, Region, Site, U64, U8, core as fragment, fold, literal, repeat, select, variable, when }
 use diagnostics { row_file, row_line }
 use numbers { byte }
 use osnc { integer_atom, word }
 
-// Steps of one syntax node. Its serial ID names the last step. The first
-// three temporaries use the free IDs at a distance of 4096 from `temps`.
-fn step_site(result: u64, temps: u64, file: u64, row: u64, col: u64) -> Site {
-    Site {
-        result, first: temps +% 4096, stride: 4096, count: 3,
-        file: file +% row_file(row), line: row_line(row), col,
-    }
+// Steps of one syntax node. Its serial ID names the last step. The three
+// temporaries use the free IDs at a distance of 4096 from `temps`.
+Value struct StepSite { result: u64, temps: u64, file: u64, line: u64, col: u64 }
+
+fn step_site(result: u64, temps: u64, file: u64, row: u64, col: u64) -> StepSite {
+    StepSite { result, temps, file: file +% row_file(row), line: row_line(row), col }
+}
+
+fn core[t](mut buf: []u8, at: u64, site: StepSite, move body: fn() -> Code[t] / {Core}) -> Fragment {
+    let mut names = [3]0;
+    for k in 0..names.len { names[k] = site.temps +% 4096 *% (k +% 1); }
+    let StepSite { result, temps, file, line, col } = site;
+    fragment(mut buf, at, Site { result, names: names[0..3], file, line, col }, move body)
 }
 
 // Fixed numeric storage. JS evaluates arithmetic in binary64, including
@@ -50,29 +56,20 @@ fn array_access(mut buf: []u8, at: u64, id: u64, arr: u64, index: u64, constant:
     p
 }
 
-// A fill is a bounded Core loop. Evaluate the argument and round it
-// once, then use the array's own length as the proof for each store.
-fn array_fill(mut buf: []u8, at: u64, id: u64, arr: u64, source: u64, state: u64,
-    file: u64, row: u64, col: u64) -> u64 {
-    let mut p = array_round(mut buf,at,id +% 12288,source,false);
-    p = io_span(mut buf,p,file,row,col);
-    p = io_var(mut buf,p,1,id +% 4096);
-    p = io_var(mut buf,p,14,arr);
-    p = io_span(mut buf,p,file,row,col);
-    p = io_var(mut buf,p,1,id);
-    p = io_var(mut buf,p,38,id +% 8192);
-    p = integer_atom(mut buf,p,0,64);
-    p = io_var(mut buf,p,0,id +% 4096);
-    p = io_id(mut buf,p,state);
-    p = byte(mut buf,p,5);
-    p = io_id(mut buf,p,state +% 1);
-    p = word(mut buf,p,0);
-    p = byte(mut buf,p,0);
-    p = byte(mut buf,p,0);
-    p = io_var(mut buf,p,17,arr);
-    p = io_var(mut buf,p,0,id +% 8192);
-    p = io_var(mut buf,p,0,id +% 12288);
-    io_span(mut buf,p,file,row,col)
+// Evaluate the argument and round it once. The array's own length is the
+// proof for each store.
+fn array_fill(mut buf: []u8, at: u64, site: StepSite, state: u64, xs: Code[Array[F32]], value: Code[F64]) -> Fragment {
+    let mut names = [5]0;
+    names[0] = site.temps +% 12288; // the rounded number
+    names[1] = site.temps +% 4096; // the length
+    names[2] = site.temps +% 8192; // the index
+    names[3] = state;
+    names[4] = state +% 1; // the next state
+    let StepSite { result, temps, file, line, col } = site;
+    fragment(mut buf, at, Site { result, names: names[0..5], file, line, col }) {
+        let number = value.to_f32();
+        repeat(literal(0), xs.length(), fn(i) { xs.set(i, number) })
+    }
 }
 
 fn scaled_counter(mut buf: []u8, at: u64, id: u64, owner: u64, stride: u64) -> u64 {
@@ -91,53 +88,38 @@ fn array_size(source: Code[F64], limit: u64) -> Code[U64] / {Core} {
     select(size.below(literal(limit)), size, literal(limit - 1))
 }
 
-fn sized_array[t](mut buf: []u8, at: u64, site: Site, arena: Code[Region],
+fn sized_array[t](mut buf: []u8, at: u64, site: StepSite, arena: Code[Region],
     source: Code[F64], limit: u64, zero: Code[t]) -> Fragment {
     core(mut buf, at, site) { arena.array(array_size(source, limit), zero) }
 }
 
-fn offset_index(mut buf: []u8, at: u64, site: Site, source: Code[F64], limit: u64, offset: u64) -> Fragment {
+fn offset_index(mut buf: []u8, at: u64, site: StepSite, source: Code[F64], limit: u64, offset: u64) -> Fragment {
     core(mut buf, at, site) { array_size(source, limit).plus(literal(offset)) }
 }
 
 // Binary32 storage rounds the number once, before the store.
-fn number_store(mut buf: []u8, at: u64, site: Site, arr: u64, index: Code[U64], value: Code[F64], narrow: bool) -> Fragment {
+fn number_store(mut buf: []u8, at: u64, site: StepSite, arr: u64, index: Code[U64], value: Code[F64], narrow: bool) -> Fragment {
     core(mut buf, at, site) {
         if narrow { variable[Array[F32]](arr).set(index, value.to_f32()) }
         else { variable[Array[F64]](arr).set(index, value) }
     }
 }
 
-// A left fold keeps the initial value on the empty path. Widen each
-// binary32 element before adding it to the binary64 accumulator.
-fn array_sum(mut buf: []u8, at: u64, id: u64, arr: u64, initial: u64, state: u64,
-    narrow: bool, file: u64, row: u64, col: u64) -> u64 {
-    let mut p = io_var(mut buf,at,1,id +% 4096);
-    p = io_var(mut buf,p,14,arr);
-    p = io_span(mut buf,p,file,row,col);
-    p = io_var(mut buf,p,1,id);
-    p = io_var(mut buf,p,38,id +% 8192);
-    p = integer_atom(mut buf,p,0,64);
-    p = io_var(mut buf,p,0,id +% 4096);
-    p = io_id(mut buf,p,state);
-    p = io_var(mut buf,p,0,initial);
-    p = io_id(mut buf,p,state +% 1);
-    p = word(mut buf,p,0);
-    p = byte(mut buf,p,0);
-    p = byte(mut buf,p,0);
-    p = array_access(mut buf,p,id +% 12288,arr,id +% 8192,false,false,0);
-    p = io_span(mut buf,p,file,row,col);
-    if narrow {
-        p = array_round(mut buf,p,state +% 2,id +% 12288,true);
-        p = io_span(mut buf,p,file,row,col);
+// A left fold keeps the initial value on the empty path. `number` widens a
+// binary32 element before the addition to the binary64 total.
+fn array_sum[t](mut buf: []u8, at: u64, site: StepSite, state: u64, xs: Code[Array[t]], initial: Code[F64],
+    number: fn(Code[t]) -> Code[F64] / {Core}) -> Fragment {
+    let mut names = [6]0;
+    names[0] = site.temps +% 4096; // the length
+    names[1] = site.temps +% 8192; // the index
+    names[2] = state;
+    names[3] = state +% 1; // the next state
+    names[4] = site.temps +% 12288; // the element
+    names[5] = state +% 2; // the wide element
+    let StepSite { result, temps, file, line, col } = site;
+    fragment(mut buf, at, Site { result, names: names[0..6], file, line, col }) {
+        fold(literal(0), xs.length(), initial, fn(i, total) { total.plus(number(xs.get(i))) })
     }
-    p = byte(mut buf,p,3);
-    p = byte(mut buf,p,0);
-    p = io_var(mut buf,p,0,state);
-    p = io_var(mut buf,p,0,if narrow { state +% 2 } else { id +% 12288 });
-    p = io_span(mut buf,p,file,row,col);
-    if narrow { p = io_span(mut buf,p,file,row,col); }
-    io_span(mut buf,p,file,row,col)
 }
 
 // The JS test controls evaluation. Recheck the converted index against
@@ -218,7 +200,7 @@ fn array_join(mut buf: []u8, at: u64, ids: []u64, arr: u64, narrow: bool, sep: u
 }
 
 // Recheck the converted index against the actual length for Core.
-fn byte_store(mut buf: []u8, at: u64, site: Site, arr: Code[Array[U8]], index: Code[U64], value: u8) -> Fragment {
+fn byte_store(mut buf: []u8, at: u64, site: StepSite, arr: Code[Array[U8]], index: Code[U64], value: u8) -> Fragment {
     core(mut buf, at, site) {
         when(index.below(arr.length())) {
             arr.set(index, literal(value))
