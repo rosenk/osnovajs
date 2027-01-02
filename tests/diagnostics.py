@@ -71,7 +71,7 @@ with tempfile.TemporaryDirectory() as folder:
         subprocess.run([binary], check=True)
         print(f"{key}: source locations, JSON, color and valid counterpart passed")
     for expr, tag in [
-        (" " * 4097, "capacity"),
+        ("a;" * 2048, "capacity"),
     ]:
         js = base / "frontend.js"
         js.write_text(expr)

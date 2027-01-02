@@ -1,8 +1,8 @@
-use diagnostics { CompileError, reject }
+use diagnostics { CompileError, place_column, place_of, place_row, reject }
 use fold { binding_name, expect_token, matches, offset, record_argument, token_end }
 use lexer { equal, has_break }
 use numbers { byte, raw }
-use osnc { binding, fill_bytes, integer_atom, location, name, package_tail, signature, unit_expr, word }
+use osnc { binding, fill_bytes, integer_atom, location, long_name, name, package_tail, signature, unit_expr, word }
 use std/fail { Fail }
 use std/fs { write_all }
 use std/host { DiskError, HostIO, HostWait, pause }
@@ -113,7 +113,7 @@ where values.len <= 32, flags.len == values.len {
 // constructor, projection and optional user function in the Core tree.
 pub fn emit_record(file: []u8, src: []u8, tokens: []u8, n: u64, output: []u8)
     -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]}
-where src.len <= 4096, n <= 4096 {
+where src.len <= 2097152, n <= 4096, file.len <= 65536 {
     let predicate = matches(src,tokens,0,"const") and matches(src,tokens,3,"(");
     let call = predicate or matches(src,tokens,0,"function");
     if n < 12 { return reject(file,src,src.len,"[unsupported]: incomplete record projection"); }
@@ -235,9 +235,9 @@ where src.len <= 4096, n <= 4096 {
     if logical and right < 32 and flags[right] == 0u8 {
         return reject(file,src,r,"[type]: expected a boolean field");
     }
-    let line = for i in 0..pos with l = 1 { if src[i] == 10u8 { l +% 1 } else { l } };
-    let start = for i in 0..pos with v = 0 where v <= pos { if src[i] == 10u8 { i + 1 } else { v } };
-    let col = pos - start + 1;
+    let site = place_of(src,pos,true);
+    let line = place_row(site);
+    let col = place_column(site);
     let mut buf = [8192]0u8;
     let mut p = raw(mut buf,0,"OSNC\x01\0\0\0DATA");
     p = word(mut buf,p,0);
@@ -257,7 +257,7 @@ where src.len <= 4096, n <= 4096 {
         let token = fields[j] % 4096;
         let left = offset(tokens,token);
         let right = token_end(tokens,token);
-        if left < right and right <= src.len { p = name(mut buf,p,src[left..right]); }
+        if left < right and right <= src.len { p = long_name(mut buf,p,src[left..right]); }
     }
     if predicate {
         p = name(mut buf,p,"field");

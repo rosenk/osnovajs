@@ -6,7 +6,7 @@ use std/host { HostIO, pause }
 
 fn contract_text() -> []u8 { embed("contracts/webgl2.txt") }
 
-fn part(text: []u8, a: u64, n: u64) -> []u8 {
+fn part(text: []u8, a: u64, n: u64) -> word: []u8 where word.len <= 64 {
     if n <= 64 and a <= text.len and n <= text.len - a { text[a..a + n] } else { "" }
 }
 

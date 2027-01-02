@@ -1,3 +1,4 @@
+use diagnostics { first_row, next_row, place, place_column, place_row }
 use lexer { equal }
 use std/bytes { little_u32 }
 use std/host { HostIO, pause }
@@ -17,17 +18,12 @@ pub fn node_end(tree: []u8, i: u64) -> u64 {
     if i < 262144 and at <= tree.len and 16 <= tree.len - at { little_u32(tree,at + 8) } else { 2097153 }
 }
 
-pub fn spelling(s: []u8, tree: []u8, i: u64) -> []u8 {
-    let at = i *% 16;
-    if i < 262144 and at <= tree.len and 16 <= tree.len - at {
-        let a = little_u32(tree,at + 4);
-        let b = little_u32(tree,at + 8);
-        if a < b and b <= s.len {
-            let word = s[a..b];
-            if word.len <= 64 { return word; }
-        }
-    }
-    ""
+// A name of at most 64 bytes, or an empty text. The promise keeps the work
+// of the callers independent of the size of the source.
+pub fn spelling(s: []u8, tree: []u8, i: u64) -> word: []u8 where word.len <= 64 {
+    let a = node_start(tree,i);
+    let b = node_end(tree,i);
+    if a < b and b <= s.len and b - a <= 64 { s[a..b] } else { "" }
 }
 
 pub fn same_key(s: []u8, tree: []u8, a: u64, b: u64) -> bool {
@@ -53,4 +49,37 @@ pub fn record_field(s: []u8, tree: []u8, root: u64, key: u64) -> u64 / {HostIO} 
         }
     }
     if cursor == first { found } else { 262145 }
+}
+
+// Keep the row and the column of the start of each node. The table has one
+// word for each node, so the length of the source does not change it. Every
+// 1024 bytes a mark keeps the place of its own byte, and a node counts only
+// from the mark before it.
+pub fn node_places(s: []u8, tree: []u8, mut places: []u64) -> unit / {HostIO}
+where s.len <= 2097152, tree.len <= 65536 {
+    let mut marks = [s.len / 1024 + 1]0;
+    pause();
+    let mut row = first_row(s);
+    let mut column = 1;
+    for i in 0..s.len + 1 {
+        pause();
+        let m = i / 1024;
+        if i % 1024 == 0 and m < marks.len { marks[m] = place(row,column); }
+        if i < s.len and s[i] == 10u8 { row = next_row(s,i,row); column = 1; } else { column = column +% 1; }
+    }
+    for i in 0..tree.len / 16 {
+        pause();
+        let start = node_start(tree,i);
+        if i < places.len and start <= s.len {
+            let m = start / 1024;
+            let known = if m < marks.len { marks[m] } else { 0 };
+            row = place_row(known);
+            column = place_column(known);
+            for j in m *% 1024..start {
+                pause();
+                if j < s.len and s[j] == 10u8 { row = next_row(s,j,row); column = 1; } else { column = column +% 1; }
+            }
+            places[i] = place(row,column);
+        }
+    }
 }

@@ -42,7 +42,7 @@ It does not support namespace imports, `export *`, import attributes,
 string names and assignment to an import.
 
 One program can contain 32 modules and 256 imported or exported names. The
-linked source with its file markers can occupy 4096 bytes. Run
+linked source including file markers can occupy up to 2 MiB. Run
 `python3 tests/modules.py` for the supported and rejected cases.
 
 ## GPU resources
@@ -291,6 +291,7 @@ order and collections. They compile each program once with an empty
 
 Maps support up to 64 distinct literal string keys with numeric values.
 Use `new Map()` or initialize from literal pairs such as `[["a", 1]]`.
+A map can have up to 64 distinct literal keys of up to 256 UTF-8 bytes each.
 A standalone `m.set("a", n)` can update a key conditionally. Reads with
 `has` and `get` accept a string or command-line argument. Check a result
 with `v === undefined ? fallback : v * 10` or use `m.get(key) ?? 0`.
@@ -575,7 +576,7 @@ index or `.length`. See `tests/typed_score.js`.
 The return expression can refer to any parameter multiple times. All arguments are evaluated
 in source order, including unused ones. Every intermediate result must
 be an exact JavaScript safe integer.
-Compilation accepts 4096 linked source bytes and paths up to 256
+Compilation accepts up to 2 MiB of linked source and paths up to 256
 bytes. The compiler folds the closed call before writing the package.
 The function does not survive as a runtime function in this subset.
 The compiler writes a self-contained Core v1 program with a checked byte count
@@ -753,10 +754,11 @@ the original bytes. The other inspectors below read a single file.
 
 The compiler measures files before reading them into buffers and rejects
 a size change between passes. It uses the same lexer, parser and linker
-operations to count bytes and write data. Translation still requires at
-most 4096 linked bytes and 4096 nodes. A larger entry file can fit if
-linking removes enough text. For valid syntax over the linked byte limit,
-the diagnostic includes the required bytes, tokens and nodes.
+operations to count bytes and write data. The entry file and linked text
+each have a 2 MiB limit. Translation accepts up to 4096 syntax nodes.
+Older translations that read the token table directly also have a
+4096-token limit. The diagnostic reports the required count and points
+to the first item over the limit.
 Run `python3 tests/source_sizes.py` to check the measurements against
 the emitted data, including UTF-8 and multi-module inputs.
 
@@ -914,8 +916,8 @@ operator values or JavaScript semantics.
 On three.core.js the current tree matches 142369 of 142369 records with
 0 extras. A Linux x86-64 run took 0.19 seconds with 8860 KiB peak RSS.
 The [compiler trust report](docs/trust.json) gives a Linux x86-64 stack
-bound of 3094080 bytes, zero Grow and Busy, and finite per-region bounds.
-The Windows x86-64 bound is 3094080 bytes. The closed program evaluator
+bound of 3094016 bytes, zero Grow and Busy, and finite per-region bounds.
+The Windows x86-64 bound is 3094016 bytes. The closed program evaluator
 and export translator each allow up to 2048 nested traversal steps.
 The following check keeps both compiler bounds below the 4 MiB reserved
 in the Windows executable.

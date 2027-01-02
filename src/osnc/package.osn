@@ -1,4 +1,5 @@
-use numbers { byte, decimal, raw }
+use numbers { byte, decimal, long_raw, raw }
+use std/host { HostIO, pause }
 
 // OSNC v1 Core Program. All function and variable IDs are local.
 // Every writer returns the buffer length on overflow. A complete package
@@ -12,9 +13,15 @@ pub fn word(mut buf: []u8, at: u64, x: u64) -> u64 {
     } else { buf.len }
 }
 
-pub fn name(mut buf: []u8, at: u64, data: []u8) -> u64 {
+pub fn name(mut buf: []u8, at: u64, data: []u8) -> u64 where data.len <= 65536 {
     let pos = word(mut buf, at, data.len);
     raw(mut buf, pos, data)
+}
+
+// Like `name`, for a part of the source that can be long.
+pub fn long_name(mut buf: []u8, at: u64, data: []u8) -> u64 / {HostIO} where data.len <= 2097152 {
+    let p = word(mut buf,at,data.len);
+    long_raw(mut buf,p,data)
 }
 
 pub fn fill_bytes(mut buf: []u8, at: u64, size: u64, x: u8) -> u64 where size <= 64 {
@@ -47,7 +54,7 @@ fn exact_result(mut buf: []u8, at: u64, n: u64) -> u64 {
     fill_bytes(mut buf, p, 8, if n == 0 { 0u8 } else { 255u8 })
 }
 
-pub fn signature(mut buf: []u8, at: u64, label: []u8, entry: bool) -> u64 {
+pub fn signature(mut buf: []u8, at: u64, label: []u8, entry: bool) -> u64 where label.len <= 65536 {
     let mut p = word(mut buf, at, 0); // bounds
     p = name(mut buf, p, label);
     p = fill_bytes(mut buf, p, 16, 0); // generics and parameters
@@ -115,14 +122,14 @@ fn start_fn(mut buf: []u8, at: u64, text: []u8, line: u64, col: u64) -> u64 {
     for i in 0..5 with pos = p { location(mut buf, pos, line, col) }
 }
 
-pub fn package_bytes(mut buf: []u8, file: []u8, n: u64, line: u64, col: u64) -> u64 {
+pub fn package_bytes(mut buf: []u8, file: []u8, n: u64, line: u64, col: u64) -> u64 where file.len <= 65536 {
     let mut digits = [21]0u8;
     let first = decimal(mut digits, n);
     digits[20] = '\n';
     text_package(mut buf,file,digits[first..21],line,col)
 }
 
-pub fn text_package(mut buf: []u8, file: []u8, text: []u8, line: u64, col: u64) -> u64 {
+pub fn text_package(mut buf: []u8, file: []u8, text: []u8, line: u64, col: u64) -> u64 where file.len <= 65536, text.len <= 65536 {
     let mut p = raw(mut buf, 0, "OSNC");
     p = byte(mut buf, p, 1);
     p = fill_bytes(mut buf, p, 3, 0);
@@ -139,7 +146,7 @@ pub fn text_package(mut buf: []u8, file: []u8, text: []u8, line: u64, col: u64) 
     package_tail(mut buf, p, file, true)
 }
 
-pub fn package_tail(mut buf: []u8, at: u64, file: []u8, wrapper: bool) -> u64 {
+pub fn package_tail(mut buf: []u8, at: u64, file: []u8, wrapper: bool) -> u64 where file.len <= 65536 {
     let mut p = word(mut buf, at, 0); // declaration spans
     p = byte(mut buf, p, 1);
     p = word(mut buf, p, 0); // main = Some(0)
@@ -158,7 +165,7 @@ pub fn package_tail(mut buf: []u8, at: u64, file: []u8, wrapper: bool) -> u64 {
 
 // A definitely reached JavaScript exception is an operation on a local
 // effect. The module entry has no handler. Osnova checks effect coverage.
-pub fn exception_package(mut buf: []u8, file: []u8, op: []u8, line: u64, col: u64) -> u64 {
+pub fn exception_package(mut buf: []u8, file: []u8, op: []u8, line: u64, col: u64) -> u64 where op.len <= 65536, file.len <= 65536 {
     let mut p = raw(mut buf,0,"OSNC");
     p = byte(mut buf,p,1);
     p = fill_bytes(mut buf,p,3,0);

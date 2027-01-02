@@ -782,7 +782,7 @@ fn data_signatures(s: []u8, tree: []u8, mut g: []u64) -> u64 / {HostIO} {
 // The package of a module that only exports functions over the data of
 // its caller, or zero for another kind of module.
 pub fn data_library(mut buf: []u8, file: []u8, s: []u8, tree: []u8) -> u64 / {HostIO}
-where s.len <= 4096, tree.len <= 65536 {
+where s.len <= 2097152, tree.len <= 65536 {
     if exported_functions(tree) == 0 { return 0; }
     let mut g = [FACTS]0;
     pause();
@@ -791,7 +791,7 @@ where s.len <= 4096, tree.len <= 65536 {
     resolve_names(s,tree,mut g);
     let count = data_signatures(s,tree,mut g);
     if count == 0 or at(g,ERROR) != 0 { return 0; }
-    locations(s,mut g);
+    locations(s,tree,mut g);
     pause();
     put(mut g,POSITION,raw(mut buf,0,"OSNC\x01\0\0\0DATA"));
     emit_word(mut buf,mut g,0);
@@ -812,7 +812,7 @@ where s.len <= 4096, tree.len <= 65536 {
         }
         emit_zeros(mut buf,mut g,17);
     }
-    emit_place(mut buf,mut g,0);
+    emit_place(mut buf,mut g,at(g,ORIGIN_SITE));
     emit_word(mut buf,mut g,count);
     for f in 0..4096 { pause(); if kind(tree,f) == 33u8 and at(g,ERROR) == 0 { data_function(s,tree,mut buf,mut g,f); } }
     if at(g,ERROR) != 0 { return 0; }

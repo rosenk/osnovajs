@@ -1,4 +1,4 @@
-use diagnostics { CompileError, reject }
+use diagnostics { CompileError, place_column, place_of, place_row, reject }
 use fold { binding_name, decimal_literal, expect_token, matches, offset, token_end }
 use numbers { byte, raw }
 use osnc { binding, fill_bytes, integer_atom, location, name, package_tail, signature, unit_expr, word }
@@ -81,7 +81,7 @@ fn read_body(mut buf: []u8, at: u64, optional: bool, line: u64, col: u64) -> u64
 
 pub fn statement_package(file: []u8, src: []u8, tokens: []u8, n: u64, output: []u8)
     -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]}
-where src.len <= 4096, n <= 4096 {
+where src.len <= 2097152, n <= 4096, file.len <= 65536 {
     let looped = matches(src,tokens,0,"for");
     let array = not looped and matches(src,tokens,3,"new");
     let id = if looped { 3 } else { 1 };
@@ -141,9 +141,9 @@ where src.len <= 4096, n <= 4096 {
     }
     let pos = offset(tokens,if looped { 3 } else if array { 11 } else { 7 });
     if pos >= src.len { return reject(file,src,a,"[unsupported]: missing statement"); }
-    let line = for i in 0..pos with l = 1 { if src[i] == 10u8 { l +% 1 } else { l } };
-    let start = for i in 0..pos with v = 0 where v <= pos { if src[i] == 10u8 { i + 1 } else { v } };
-    let col = pos - start + 1;
+    let site = place_of(src,pos,true);
+    let line = place_row(site);
+    let col = place_column(site);
     let mut buf = [2048]0u8;
     let mut p = raw(mut buf,0,"OSNC\x01\0\0\0DATA");
     p = word(mut buf,p,0); // assets
@@ -175,7 +175,7 @@ where src.len <= 4096, n <= 4096 {
 }
 
 fn statement_number(file: []u8, src: []u8, tokens: []u8, i: u64) -> u64 / {HostIO, Fail[CompileError]}
-where src.len <= 4096 {
+where src.len <= 2097152 {
     let a = offset(tokens,i);
     let b = token_end(tokens,i);
     if a < b and b <= src.len { return decimal_literal(file,src,a,b); }

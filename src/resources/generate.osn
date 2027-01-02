@@ -24,7 +24,7 @@ fn global_name(s: []u8, tree: []u8, g: []u64, i: u64) -> bool {
     kind(tree,first) == 2u8 and fact(g,first,DECL) == 0
 }
 
-fn dotted(s: []u8, tree: []u8, i: u64) -> []u8 {
+fn dotted(s: []u8, tree: []u8, i: u64) -> word: []u8 where word.len <= 64 {
     let a = node_start(tree,i);
     let b = node_end(tree,i);
     if a <= b { part(s,a,b -% a) } else { "" }
@@ -92,7 +92,7 @@ fn leave_loop(mut m: []u64, again: bool, node: u64) -> unit / {HostIO} {
 fn keyword(s: []u8, tree: []u8, i: u64, word: []u8) -> bool { same(part(s,node_start(tree,i),word.len),word) }
 
 // An ordinary function: not async, not a generator, no method.
-fn plain_function(s: []u8, tree: []u8, g: []u64, i: u64) -> bool {
+fn plain_function(s: []u8, tree: []u8, g: []u64, i: u64) -> bool / {HostIO} {
     if kind(tree,i) == 37u8 { return not keyword(s,tree,i,"async"); }
     let p = kind(tree,fact(g,i,PARENT));
     let named = kind(tree,first_child(g,i)) == 8u8;
@@ -143,7 +143,7 @@ fn link(s: []u8, tree: []u8, mut m: []u64, left: u64, extra: u64) -> unit {
 
 // Drop the value of a statement. A plain assignment to a variable can
 // drop it at once, because no jump ends between the two instructions.
-fn drop_result(s: []u8, tree: []u8, g: []u64, mut m: []u64, a: u64, node: u64) -> unit {
+fn drop_result(s: []u8, tree: []u8, g: []u64, mut m: []u64, a: u64, node: u64) -> unit / {HostIO} {
     let last = CODE_AT +% (at(m,SIZE) -% 1) *% 4;
     let code = at(m,last);
     let left = first_child(g,a);

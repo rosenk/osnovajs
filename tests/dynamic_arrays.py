@@ -328,3 +328,23 @@ const xs = new Float32Array(n);
 xs.fill(0.5);
 console.log(xs.join("::"));
 """, {"0": "\n", "1": "0.5\n", "3": "0.5::0.5::0.5\n"})
+
+# Distinguish literal keys even when their quoted spelling exceeds 64 bytes.
+for prefix in ("a" * 61, "a" * 62, "a" * 69, "б" * 127, "a" * 255):
+    a, b = prefix + "x", prefix + "y"
+    check(f"""
+const m = new Map([["{a}", 1], ["{b}", 2], ["", 3], ["{a}", 4]]);
+console.log(m.size);
+const va = m.get("{a}");
+console.log(va === undefined ? -1 : va);
+m.set("{b}", 5);
+const vb = m.get("{b}");
+console.log(vb === undefined ? -1 : vb);
+console.log(m.has("{a}"));
+const vc = m.get("");
+console.log(vc === undefined ? -1 : vc);
+console.log(m.size);
+""", {"0": "3\n4\n5\ntrue\n3\n3\n"})
+long_key = "x" * 257
+check(f'const m = new Map([["{long_key}", 1]]);console.log(m.size);', reject="frontend")
+check(f'const m = new Map();m.set("{long_key}", 1);console.log(m.size);', reject="frontend")

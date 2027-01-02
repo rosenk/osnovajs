@@ -3,7 +3,7 @@ use std/fail { Fail }
 use std/host { HostIO, pause }
 
 fn array_number(file: []u8, src: []u8, tokens: []u8, i: u64) -> u64 / {HostIO, Fail[CompileError]}
-where src.len <= 4096 {
+where src.len <= 2097152 {
     let a = offset(tokens,i);
     let b = token_end(tokens,i);
     if a < b and b <= src.len { return decimal_literal(file,src,a,b); }
@@ -15,7 +15,7 @@ where src.len <= 4096 {
 // length, the next twelve the first token of the complete argument.
 fn array_argument(file: []u8, src: []u8, tokens: []u8, begin: u64, end: u64, fn_name: []u8)
     -> u64 / {HostIO, Fail[CompileError]}
-where src.len <= 4096, begin < end, end <= 4096, fn_name.len <= 64 {
+where src.len <= 2097152, begin < end, end <= 4096, fn_name.len <= 64 {
     let typed = matches(src,tokens,begin,"new");
     let float = matches(src,tokens,begin + 1,"Float32Array");
     let base = 9007199254745088 + begin * 4096;
@@ -60,7 +60,7 @@ where src.len <= 4096, begin < end, end <= 4096, fn_name.len <= 64 {
 
 fn read_array(file: []u8, src: []u8, tokens: []u8, array_ref: u64, i: u64, end: u64)
     -> u64 / {HostIO, Fail[CompileError]}
-where src.len <= 4096, i < end, end <= 4096, 9007199254745088 <= array_ref {
+where src.len <= 2097152, i < end, end <= 4096, 9007199254745088 <= array_ref {
     let start = (array_ref - 9007199254745088) / 4096;
     let count = array_ref % 4096;
     if matches(src,tokens,i,".") and i + 1 < end and matches(src,tokens,i + 1,"length") { return count; }

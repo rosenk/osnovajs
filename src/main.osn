@@ -1,11 +1,11 @@
 use analysis { project_types, type_report }
-use diagnostics { CompileError, first_row, linked, marker_path, module_marker, next_row, reject, reject_method, reject_source_size, row_line }
+use diagnostics { CompileError, linked, marker_path, module_marker, place_column, place_of, place_row, reject, reject_method, reject_need, row_line }
 use fold { closed_call, closed_callee, declaration_first, matches, offset, scalar_logs }
 use fold/program { closed_program, exported_program }
 use lexer { equal, lex, outline, token_bytes }
 use modules { Linked, changed, file_bytes, link_modules, read_measured }
 use lower { emit_record, export_package, export_text_key, lower_package, missing_rule, property_removal, runtime_route, statement_package, unchecked_map_read, unsupported_node }
-use numbers { decimal, peek, raw }
+use numbers { decimal, long_raw, peek }
 use osnc { exception_package, package_bytes, text_package }
 use syntax { check_statements, node_bytes, node_start, nodes, spelling, subtree }
 use resources { data_library, environment_program, resource_library }
@@ -15,24 +15,11 @@ use std/fs { close, open, write_all }
 use std/host { DiskError, HostIO, HostWait, pause, print_text, print_error }
 use std/option { Option }
 
-// The later stages accept 4096 bytes. Keep the source of such a program in
-// an array of its own size. Many of their helpers return a part of the text
-// without a promise about its length, so Osnova bounds the part by the array.
+// The source has the length of the lexer. The tables of the translation
+// have one entry for each syntax node, and there can be 4096 of them.
+// Measure the tokens and the nodes of this source before their arrays
+// exist.
 fn translate(file: []u8, src: []u8, output: []u8) -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]}
-where src.len <= 2097152 {
-    let n = src.len;
-    if n <= 4096 {
-        let mut text = [n]0u8;
-        for i in 0..n {
-            pause();
-            if i < text.len and i < src.len { text[i] = src[i]; }
-        }
-        syntax_stage(file,text,output)
-    } else { refuse_size(file,src) }
-}
-
-// Measure what the program needs before the error names it.
-fn refuse_size(file: []u8, src: []u8) -> unit / {HostIO, Fail[CompileError]}
 where src.len <= 2097152 {
     let wanted = token_bytes(file,src);
     pause();
@@ -41,29 +28,15 @@ where src.len <= 2097152 {
     pause();
     let room = node_bytes(file,src,tokens[0..size]);
     pause();
-    reject_source_size(file,src.len,size / 8,room / 16)
-}
-
-// Measure the tokens and the nodes of this source before their arrays
-// exist.
-fn syntax_stage(file: []u8, src: []u8, output: []u8) -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]}
-where src.len <= 4096 {
-    let wanted = token_bytes(file,src);
+    let mut storage = [room]0u8;
     pause();
-    // Each token has at least one byte, so the other branch cannot run.
-    if wanted <= 32768 {
-        let mut tokens = [wanted]0u8;
-        let size = lex(file,src,mut tokens);
-        pause();
-        let room = node_bytes(file,src,tokens[0..size]);
-        pause();
-        // `nodes` reports the first node above the capacity at its own line.
-        let mut storage = [if room <= 65536 { room } else { 65536 }]0u8;
-        pause();
-        let bytes = nodes(file,src,tokens[0..size],mut storage);
-        pause();
-        compile(file,src,mut tokens[0..size],storage[0..bytes],output)
-    } else { reject(file,"",0,"[internal]: a source of 4096 bytes has more than 4096 tokens") }
+    let bytes = nodes(file,src,tokens[0..size],mut storage);
+    pause();
+    if bytes <= 65536 { return compile(file,src,mut tokens[0..size],storage[0..bytes],output); }
+    // Name the exact need at the first node above the capacity. The last
+    // node is the whole program, so its place is the end of the source.
+    let extra = if bytes == 65552 { src.len } else { node_start(storage[0..bytes],4096) };
+    reject_need(file,src,if extra <= src.len { extra } else { src.len },"[capacity]: nodeCount capacity exceeded (4096)",bytes / 16,"syntax nodes")
 }
 
 // Show what the front end measures for this program.
@@ -91,7 +64,7 @@ fn print_size(name: []u8, n: u64) -> unit / {HostIO} {
 }
 
 fn compile(file: []u8, src: []u8, mut tokens: []u8, tree: []u8, output: []u8) -> unit / {HostIO, HostWait, Fail[DiskError | CompileError]}
-where src.len <= 4096, tokens.len <= 32768, tree.len <= 65536 {
+where src.len <= 2097152, tokens.len <= 2097152, tree.len <= 65536 {
     let size = tokens.len;
     check_statements(file,src,tokens[0..size],tree);
     pause();
@@ -112,7 +85,7 @@ where src.len <= 4096, tokens.len <= 32768, tree.len <= 65536 {
     if evaluated > 0 and evaluated < program.len { return write_all(output,program[0..evaluated]); }
     let mut ordered = [size]0u8;
     let moved = if route == 1 { declaration_first(src,tokens[0..size],mut ordered) } else { 0 };
-    let length = if moved > 0 and moved <= size { raw(mut tokens,0,ordered[0..moved]) } else { size };
+    let length = if moved > 0 and moved <= size { long_raw(mut tokens,0,ordered[0..moved]) } else { size };
     let count = if length <= tokens.len { length } else { size };
     let table = tokens[0..count];
     let entries = table.len / 8;
@@ -120,9 +93,9 @@ where src.len <= 4096, tokens.len <= 32768, tree.len <= 65536 {
     let function = route == 1;
     let first = offset(table,if function { 1 } else { 4 });
     let begin = if first <= src.len { first } else { 0 };
-    let line = for i in 0..begin with n = 1 { if src[i] == '\n' { n +% 1 } else { n } };
-    let start = for i in 0..begin with p = 0 where p <= begin { if src[i] == '\n' { i + 1 } else { p } };
-    let col = begin - start + 1;
+    let site = place_of(src,begin,true);
+    let line = place_row(site);
+    let col = place_column(site);
     if route == 0 {
         let mut library = [65536]0u8;
         let bytes_out = if linked(src) { 0 } else { export_package(mut library,file,src,tree) };
@@ -138,14 +111,15 @@ where src.len <= 4096, tokens.len <= 32768, tree.len <= 65536 {
         pause();
         let at = fault[1];
         if fault[0] != 0 and at < src.len {
-            let row = for i in 0..at with n = first_row(src) { if src[i] == 10u8 { next_row(src,i,n) } else { n } };
-            let base = for i in 0..at with p = 0 where p <= at { if src[i] == 10u8 { i + 1 } else { p } };
+            let spot = place_of(src,at,false);
+            let row = place_row(spot);
+            let column = place_column(spot);
             let mut packet = [1536]0u8;
             let op = if fault[0] == 1 { "ReferenceError" } else { "TypeError" };
             let mut path = [256]0u8;
             let size = if linked(src) { marker_path(mut path,src,module_marker(src,at)) } else { 0 };
-            let used = if size > 0 and size <= path.len { exception_package(mut packet,path[0..size],op,row_line(row),at - base + 1) }
-                else { exception_package(mut packet,file,op,row,at - base + 1) };
+            let used = if size > 0 and size <= path.len { exception_package(mut packet,path[0..size],op,row_line(row),column) }
+                else { exception_package(mut packet,file,op,row,column) };
             if used >= packet.len { return reject(file,src,at,"[capacity]: packageBytes capacity exceeded"); }
             return write_all(output,packet[0..used]);
         }
@@ -164,10 +138,18 @@ where src.len <= 4096, tokens.len <= 32768, tree.len <= 65536 {
         if closed >= program.len { return reject(file,"",0,"[capacity]: packageBytes capacity exceeded"); }
         if closed > 0 { return write_all(output,program[0..closed]); }
     }
+    // The older forms read the tokens and not the nodes.
+    if route != 0 and n > 4096 {
+        let extra = offset(table,4096);
+        return reject_need(file,src,if extra <= src.len { extra } else { src.len },"[capacity]: tokenCount capacity exceeded (4096)",n,"tokens");
+    }
     if n < 6 or n > 4096 or route == 0 {
         if failure[0] > 65536 {
             let early = node_start(tree,failure[0] -% 65537);
             if early < src.len { return reject(file,src,early,"[binding]: this name is read before its declaration"); }
+        }
+        if failure[0] == 65536 {
+            return reject(file,"",0,"[capacity]: packageBytes capacity exceeded");
         }
         let get_at = unchecked_map_read(src,tree);
         if get_at > 0 and get_at < src.len {
@@ -214,7 +196,7 @@ where src.len <= 4096, tokens.len <= 32768, tree.len <= 65536 {
     let total = closed_call(file,src,table,n);
     pause();
     let mut data = [1536]0u8;
-    let size = package_bytes(mut data, file, total, line, begin - start + 1);
+    let size = package_bytes(mut data, file, total, line, col);
     if size >= data.len { return reject(file, src, begin, "[capacity]: packageBytes capacity exceeded"); }
     write_all(output, data[0..size])
 }

@@ -1,19 +1,20 @@
 use diagnostics { CompileError, reject }
 use lexer { equal, has_break, letter }
-use numbers { peek, raw }
+use numbers { long_raw, peek }
 use syntax { name_kind }
 use std/bytes { little_u32 }
 use std/fail { Fail }
 use std/host { HostIO, pause }
 
+// A missing token starts and ends after every source that the lexer accepts.
 pub fn offset(tokens: []u8, index: u64) -> u64 {
     let at = index *% 8;
-    if index <= 4096 and at <= tokens.len and 8 <= tokens.len - at { little_u32(tokens, at) } else { 4096 }
+    if index < 262144 and at <= tokens.len and 8 <= tokens.len - at { little_u32(tokens, at) } else { 2097153 }
 }
 
 pub fn token_end(tokens: []u8, index: u64) -> u64 {
     let at = index *% 8;
-    if index <= 4096 and at <= tokens.len and 8 <= tokens.len - at { little_u32(tokens, at + 4) } else { 4096 }
+    if index < 262144 and at <= tokens.len and 8 <= tokens.len - at { little_u32(tokens, at + 4) } else { 2097153 }
 }
 
 pub fn matches(src: []u8, tokens: []u8, index: u64, expected: []u8) -> bool {
@@ -23,7 +24,7 @@ pub fn matches(src: []u8, tokens: []u8, index: u64, expected: []u8) -> bool {
 }
 
 pub fn expect_token(file: []u8, src: []u8, tokens: []u8, index: u64, expected: []u8) -> unit / {HostIO, Fail[CompileError]}
-where src.len <= 4096 {
+where src.len <= 2097152 {
     if not matches(src,tokens,index,expected) {
         let a = offset(tokens,index);
         let at = if a < src.len { a } else { src.len };
@@ -42,14 +43,14 @@ pub fn binding_name(t: []u8) -> bool {
 }
 
 fn sum_checked(file: []u8, src: []u8, at: u64, x: u64, y: u64) -> u64 / {HostIO, Fail[CompileError]}
-where at <= src.len, src.len <= 4096 {
+where at <= src.len, src.len <= 2097152 {
     if x <= 9007199254740991 and y <= 9007199254740991 - x { return x + y; }
     reject(file,src,at,"[precision]: cannot prove exact integer sum");
     0
 }
 
 fn product_checked(file: []u8, src: []u8, at: u64, x: u64, y: u64) -> u64 / {HostIO, Fail[CompileError]}
-where at <= src.len, src.len <= 4096 {
+where at <= src.len, src.len <= 2097152 {
     if x == 0 { return 0; }
     if y <= 9007199254740991 / x { return x *% y; }
     reject(file,src,at,"[precision]: cannot prove exact integer product");
@@ -66,7 +67,7 @@ where count <= 16, label.len <= 64 {
 }
 
 fn parameter_count(file: []u8, src: []u8, tokens: []u8) -> count: u64 / {HostIO, Fail[CompileError]}
-where src.len <= 4096, count <= 16 {
+where src.len <= 2097152, count <= 16 {
     if matches(src,tokens,3,")") { return 0; }
     let mut total = 0;
     for j in 0..16 {
@@ -96,7 +97,7 @@ where src.len <= 4096, count <= 16 {
 
 fn closed_expression(file: []u8, src: []u8, tokens: []u8, begin: u64, end: u64)
     -> u64 / {HostIO, Fail[CompileError]}
-where src.len <= 4096, begin < end, end <= 4096 {
+where src.len <= 2097152, begin < end, end <= 4096 {
     let empty = [1]0;
     fold(file,src,tokens,begin,end,empty[0..0],empty[0..0])
 }
@@ -105,7 +106,7 @@ where src.len <= 4096, begin < end, end <= 4096 {
 // A closing parenthesis contributes exactly one factor to the outer frame.
 fn fold(file: []u8, src: []u8, tokens: []u8, begin: u64, end: u64, args: []u64, fields: []u64)
     -> u64 / {HostIO, Fail[CompileError]}
-where src.len <= 4096, begin < end, end <= 4096, args.len <= 16, fields.len <= 256 {
+where src.len <= 2097152, begin < end, end <= 4096, args.len <= 16, fields.len <= 256 {
     let mut totals = [1025]0;
     let mut factors = [1025]1;
     let mut depth = 0;
@@ -188,7 +189,7 @@ where src.len <= 4096, begin < end, end <= 4096, args.len <= 16, fields.len <= 2
 }
 
 pub fn console_call(file: []u8, src: []u8, tokens: []u8, i: u64) -> unit / {HostIO, Fail[CompileError]}
-where src.len <= 4096, i <= 4096 {
+where src.len <= 2097152, i <= 4096 {
     expect_token(file,src,tokens,i,"console");
     expect_token(file,src,tokens,i + 1,".");
     expect_token(file,src,tokens,i + 2,"log");
@@ -198,7 +199,7 @@ where src.len <= 4096, i <= 4096 {
 // A single declaration and a single direct call. No captures, recursion,
 // rebinding or user-defined coercion can occur in the accepted grammar.
 pub fn closed_call(file: []u8, src: []u8, tokens: []u8, n: u64) -> u64 / {HostIO, Fail[CompileError]}
-where src.len <= 4096, n <= 4096 {
+where src.len <= 2097152, n <= 4096 {
     if n < 16 {
         reject(file,src,src.len,"[unsupported]: expected a function and one direct call");
         return 0;
@@ -302,7 +303,7 @@ where src.len <= 4096, n <= 4096 {
 // module statements execute. Rotate only token records, retaining all
 // original source spans. The closed-call grammar checks the whole result.
 pub fn declaration_first(s: []u8, tokens: []u8, mut ordered: []u8) -> u64 / {HostIO}
-where s.len <= 4096, tokens.len <= 32768 {
+where s.len <= 2097152, tokens.len <= 2097152 {
     let n = tokens.len / 8;
     if n < 2 or not matches(s,tokens,0,"console") { return 0; }
     let mut depth = 0;
@@ -328,6 +329,6 @@ where s.len <= 4096, tokens.len <= 32768 {
     let pivot = split *% 8;
     let end = if matches(s,tokens,n - 1,";") { (n - 1) * 8 } else { tokens.len };
     if pivot == 0 or pivot >= end or end > tokens.len { return 0; }
-    let pos = raw(mut ordered,0,tokens[pivot..end]);
-    raw(mut ordered,pos,tokens[0..pivot])
+    let pos = long_raw(mut ordered,0,tokens[pivot..end]);
+    long_raw(mut ordered,pos,tokens[0..pivot])
 }

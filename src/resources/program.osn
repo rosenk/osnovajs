@@ -63,7 +63,7 @@ fn emit_requests(mut buf: []u8, mut g: []u64, mut m: []u64) -> unit / {HostIO} {
         if takes { unnamed(mut buf,mut g,mut m); }
         if id == CLOCK or id == CHANCE { emit(mut buf,mut g,3); emit(mut buf,mut g,1); } else { emit(mut buf,mut g,0); }
         emit_zeros(mut buf,mut g,17);
-        emit_place(mut buf,mut g,0);
+        emit_place(mut buf,mut g,at(g,ORIGIN_SITE));
     }
 }
 
@@ -338,7 +338,7 @@ const BODY:u64 = 4096;
 
 // Return the size of the package, or zero for another kind of module.
 pub fn environment_program(mut buf: []u8, file: []u8, s: []u8, tree: []u8) -> u64 / {HostIO, Fail[CompileError]}
-where s.len <= 4096, tree.len <= 65536 {
+where s.len <= 2097152, tree.len <= 65536 {
     let n = tree.len / 16;
     if n == 0 or n > 4096 or kind(tree,n -% 1) != 1u8 { return 0; }
     let mut g = [FACTS]0;
@@ -359,7 +359,7 @@ where s.len <= 4096, tree.len <= 65536 {
     if at(m,BAD) != 0 or at(m,STATE) != 0 { return 0; }
     let literals = at(m,TOP);
     put(mut m,LITERALS,literals);
-    locations(s,mut g);
+    locations(s,tree,mut g);
     pause();
     put(mut g,POSITION,BODY);
     let finished = evaluate(tree,mut buf,mut g,mut m,mut pool,mut log);

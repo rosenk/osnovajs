@@ -1,5 +1,5 @@
 use diagnostics { CompileError, first_row, linked, marker_path, module_marker, next_row, reject, row_line }
-use numbers { peek, raw }
+use numbers { long_raw, peek, raw }
 use osnc { exception_package, text_package }
 use syntax { node_start, spelling }
 use std/fail { Fail }
@@ -44,8 +44,8 @@ fn record_predicate(tree: []u8, g: []u64) -> bool {
     kind(tree,a) == 21u8 and passed < NONE and (k == 28u8 and op != 16191 and kind(tree,b) == 21u8 or k == 26u8 and strict and kind(tree,b) == 9u8)
 }
 
-fn prepare(s: []u8, tree: []u8, mut t: []u8, mut g: []u64) -> unit / {HostIO} where s.len <= 4096 {
-    put(mut g,POOL,raw(mut t,0,s));
+fn prepare(s: []u8, tree: []u8, mut t: []u8, mut g: []u64) -> unit / {HostIO} where s.len <= 2097152 {
+    put(mut g,POOL,long_raw(mut t,0,s));
     put(mut g,HEAP,BLOCKS);
     put(mut g,CELLS,CELL);
     put(mut g,SP,STACK);
@@ -60,10 +60,10 @@ fn prepare(s: []u8, tree: []u8, mut t: []u8, mut g: []u64) -> unit / {HostIO} wh
 // A failure on every run becomes a package with the failing operation,
 // so Osnova reports the axiom at the location in JavaScript.
 pub fn closed_program(mut buf: []u8, file: []u8, s: []u8, tree: []u8) -> u64 / {HostIO, Fail[CompileError]}
-where s.len <= 4096, tree.len <= 65536 {
+where s.len <= 2097152, tree.len <= 65536, file.len <= 65536 {
     let n = tree.len / 16;
     if n < 2 or n > NONE { return 0; }
-    let mut t = [TEXT]0u8;
+    let mut t = [s.len + TEXT]0u8;
     pause();
     let mut g = [WORDS]0;
     pause();
@@ -107,7 +107,7 @@ where s.len <= 4096, tree.len <= 65536 {
     }
     let mut packet = [20480]0u8;
     let mut text = [16384]0u8;
-    for i in 0..size { pause(); if i < text.len { text[i] = peek(t,OUTPUT +% i); } }
+    for i in 0..size { pause(); if i < text.len { text[i] = peek(t,output_start(t) +% i); } }
     pause();
     let used = if size <= text.len { text_package(mut packet,name,text[0..size],line,column) } else { 0 };
     if used < packet.len { copied(mut buf,packet[0..used]) } else { 0 }

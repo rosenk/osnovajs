@@ -22,7 +22,7 @@ where fields.len <= 256, name.len <= 64 {
 // every leaf in source order before looking up any return operand.
 pub fn record_argument(file: []u8, src: []u8, tokens: []u8, begin: u64, end: u64, mut fields: []u64, used: u64, allow_bool: bool)
     -> size: u64 / {HostIO, Fail[CompileError]}
-where src.len <= 4096, begin < end, end <= 4096, fields.len == 256, used <= 256, size <= 256 {
+where src.len <= 2097152, begin < end, end <= 4096, fields.len == 256, used <= 256, size <= 256 {
     let mut stack = [32]0;
     let mut depth = 0;
     let mut count = used;
@@ -74,7 +74,7 @@ where src.len <= 4096, begin < end, end <= 4096, fields.len == 256, used <= 256,
 
 fn read_constant_field(file: []u8, src: []u8, tokens: []u8, fields: []u64, record: u64, key: u64)
     -> u64 / {HostIO, Fail[CompileError]}
-where src.len <= 4096, fields.len <= 256 {
+where src.len <= 2097152, fields.len <= 256 {
     let a = offset(tokens,key);
     let b = token_end(tokens,key);
     if a < b and b <= src.len and b - a <= 64 and record >= 9007199254740992 {

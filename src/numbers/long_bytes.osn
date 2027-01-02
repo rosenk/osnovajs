@@ -1,0 +1,15 @@
+use std/host { HostIO, pause }
+
+// Like `raw`, for a part of the source that can be long.
+pub fn long_raw(mut buf: []u8, at: u64, data: []u8) -> u64 / {HostIO} where data.len <= 2097152 {
+    if at > buf.len or data.len > buf.len - at { return buf.len; }
+    for block in 0..(data.len + 1023) / 1024 {
+        pause();
+        for j in 0..1024 {
+            let i = block *% 1024 +% j;
+            let to = at +% i;
+            if i < data.len and to < buf.len { buf[to] = data[i]; }
+        }
+    }
+    at + data.len
+}

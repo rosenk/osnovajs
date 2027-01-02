@@ -11,7 +11,7 @@ fn size_of(v: u64) -> u64 { v & 16777215 }
 
 fn append(mut t: []u8, mut g: []u64, c: u8, node: u64) -> unit {
     let p = at(g,POOL);
-    if p >= OUTPUT or p >= t.len { let none = stop(mut g,CAPACITY,node); return; }
+    if p >= output_start(t) or p >= t.len { let none = stop(mut g,CAPACITY,node); return; }
     t[p] = c;
     put(mut g,POOL,p +% 1);
 }
@@ -123,7 +123,7 @@ fn to_text(mut t: []u8, mut g: []u64, v: u64, signed_zero: bool, node: u64) -> u
     if sort == STRING { return v; }
     if is_number(v) {
         let p = at(g,POOL);
-        if p +% 512 > OUTPUT { return stop(mut g,CAPACITY,node); }
+        if p +% 512 > output_start(t) { return stop(mut g,CAPACITY,node); }
         put(mut g,POOL,number_text(mut t,p,float(v),signed_zero));
         return since(g,p);
     }
@@ -160,8 +160,8 @@ fn concatenated(mut t: []u8, mut g: []u64, a: u64, b: u64, node: u64) -> u64 / {
 
 fn write_out(mut t: []u8, mut g: []u64, c: u8, node: u64) -> unit {
     let n = at(g,WRITTEN);
-    let p = OUTPUT +% n;
-    if n >= 16384 or p >= t.len { let none = stop(mut g,CAPACITY,node); return; }
+    let p = output_start(t) +% n;
+    if n >= OUTPUT or p >= t.len { let none = stop(mut g,CAPACITY,node); return; }
     t[p] = c;
     put(mut g,WRITTEN,n +% 1);
 }

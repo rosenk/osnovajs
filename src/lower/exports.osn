@@ -1,9 +1,10 @@
 use analysis { contract, field_gap }
+use diagnostics { place_column, place_row }
 use fold { binding_name }
 use lexer { equal }
 use numbers { byte, peek, raw, read_number }
 use osnc { binding, fill_bytes, location, name, word }
-use syntax { node_end, node_start, same_key, spelling, subtree }
+use syntax { node_end, node_places, node_start, same_key, spelling, subtree }
 use std/host { HostIO, pause }
 
 // Each postorder node has a Core expression and an exit kind. Joining
@@ -16,7 +17,7 @@ fn export_type(mut buf: []u8, at: u64, kind: u8) -> u64 {
 }
 
 pub fn export_package(mut buf: []u8, file: []u8, s: []u8, tree: []u8) -> u64 / {HostIO}
-where s.len <= 4096, tree.len <= 65536 {
+where s.len <= 2097152, tree.len <= 65536, file.len <= 65536 {
     let n = tree.len / 16;
     if n < 8 or n > 4096 { return 0; }
     let decl = n - 2;
@@ -64,23 +65,18 @@ where s.len <= 4096, tree.len <= 65536 {
     let mut local = 0;
     let answer = body - 1;
     // Source order differs from postorder. Cache positions once.
-    let mut lines = [4096]0;
-    let mut bases = [4096]0;
-    let mut line = 1;
-    let mut base = 0;
-    for index in 0..s.len {
-        lines[index] = line;
-        bases[index] = base;
-        if s[index] == 10u8 { line = line +% 1; base = index + 1; }
-    }
+    let mut places = [n]0;
+    pause();
+    node_places(s,tree,mut places);
     for i in params + 1..body {
         pause();
         let k = peek(tree,i * 16);
         let f = subtree(tree,i);
         let r = i - 1;
         let a = node_start(tree,i);
-        let row = if a < 4096 { lines[a] } else { 1 };
-        let col = if a < 4096 { a -% bases[a] +% 1 } else { 1 };
+        let site = places[i];
+        let row = place_row(site);
+        let col = place_column(site);
         offsets[i] = used;
         if k == 8u8 and i == params + 1 and binding_name(spelling(s,tree,i)) {
             local = i;
@@ -157,8 +153,8 @@ where s.len <= 4096, tree.len <= 65536 {
     if off >= used { return 0; }
     p = raw(mut buf,p,code[off..used]);
     pause();
-    if start >= 4096 { return 0; }
-    p = location(mut buf,p,lines[start],start -% bases[start] +% 1);
+    let first = places[body + 1];
+    p = location(mut buf,p,place_row(first),place_column(first));
     p = word(mut buf,p,arity);
     for j in 0..arity { pause(); p = name(mut buf,p,spelling(s,tree,j * 2 + 1)); }
     // Empty declaration spans, no entry point, one public function.

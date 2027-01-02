@@ -1,3 +1,4 @@
+use diagnostics { place_column, place_row, row_file, row_line }
 use numbers { byte }
 use std/host { HostIO, pause }
 use syntax { node_start, spelling }
@@ -27,14 +28,16 @@ fn emit_name(mut buf: []u8, mut g: []u64, text: []u8) -> unit {
 }
 
 // A location in a linked program also holds the index of its module.
-fn emit_place(mut buf: []u8, mut g: []u64, start: u64) -> unit {
-    let row = at(g,LINE +% start *% 2);
-    emit_int(mut buf,mut g,row / 1048576);
-    emit_int(mut buf,mut g,row % 1048576);
-    emit_int(mut buf,mut g,at(g,LINE +% start *% 2 +% 1));
+fn emit_place(mut buf: []u8, mut g: []u64, x: u64) -> unit {
+    let row = place_row(x);
+    emit_int(mut buf,mut g,row_file(row));
+    emit_int(mut buf,mut g,row_line(row));
+    emit_int(mut buf,mut g,place_column(x));
 }
 
-fn emit_span(tree: []u8, mut buf: []u8, mut g: []u64, node: u64) -> unit { emit_place(mut buf,mut g,node_start(tree,node)); }
+fn site(g: []u64, node: u64) -> u64 { if node < 4096 { at(g,SITE +% node) } else { 0 } }
+
+fn emit_span(tree: []u8, mut buf: []u8, mut g: []u64, node: u64) -> unit { emit_place(mut buf,mut g,site(g,node)); }
 
 // Borrowed arguments have a region parameter for each level of memory.
 fn emit_type(mut buf: []u8, mut g: []u64, t: u64, borrowed: bool, area: u64) -> u64 {

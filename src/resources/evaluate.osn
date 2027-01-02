@@ -239,7 +239,7 @@ fn spread_value(mut m: []u64, pool: []u8, record: bool, node: u64) -> unit / {Ho
     drop_values(mut m,1);
 }
 
-fn type_name(t: u64) -> []u8 {
+fn type_name(t: u64) -> label: []u8 where label.len <= 64 {
     if t == UNDEFINED { "undefined" } else if t == TRUTH or t == LATE_TRUTH { "boolean" }
     else if t == NUMERIC or t == LATE_NUMBER { "number" } else if t == STRING { "string" }
     else if t == CLOSURE or t == NATIVE { "function" } else { "object" }

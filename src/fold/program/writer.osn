@@ -1,3 +1,4 @@
+use diagnostics { place_column, place_row }
 use numbers { byte }
 use syntax { node_start, spelling }
 use std/host { HostIO, pause }
@@ -24,7 +25,7 @@ const RESULTS:u64 = 24611;
 const ENDLESS_LOOPS:u64 = 24612;
 const AREA:u64 = 24613;
 const HOME:u64 = 24614;
-const ROWS:u64 = 24615;
+const PLACES:u64 = 24615;
 const EXITS:u64 = 24616;
 const CURRENT:u64 = 24617;
 const OPTIONS:u64 = 24618;
@@ -60,14 +61,14 @@ fn write_name(mut buf: []u8, mut g: []u64, text: []u8) -> unit {
     for i in 0..text.len { write(mut buf,mut g,text[i]); }
 }
 
-fn write_place(mut buf: []u8, mut g: []u64, start: u64) -> unit {
-    let rows = at(g,ROWS);
+fn write_place(mut buf: []u8, mut g: []u64, site: u64) -> unit {
     write_int(mut buf,mut g,0);
-    let row = at(g,rows +% start *% 2);
-    let column = at(g,rows +% start *% 2 +% 1);
-    write_int(mut buf,mut g,row);
-    write_int(mut buf,mut g,column);
+    write_int(mut buf,mut g,place_row(site));
+    write_int(mut buf,mut g,place_column(site));
 }
+
+// The place where a node starts. Every `site` below is such a word.
+fn spot(g: []u64, node: u64) -> u64 { if node < NONE { at(g,at(g,PLACES) +% node) } else { 0 } }
 
 // An operand has six words: type, one for a literal, value or variable,
 // the largest possible whole value, its slot plus one, and the bits of

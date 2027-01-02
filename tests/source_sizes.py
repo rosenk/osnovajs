@@ -1,8 +1,7 @@
 """Compare each measured size with the bytes that the compiler writes.
 
 `--sizes` prints the measurements. `--linked`, `--tokens` and `--nodes` print
-the data. A measurement does not mean that the program can be translated: the
-stages after the syntax tree still accept at most 4096 bytes of linked source.
+the data. The translation then accepts the linked source, whatever its length.
 """
 
 from concurrent.futures import ThreadPoolExecutor
@@ -17,7 +16,7 @@ import time
 if not __debug__:
     raise RuntimeError("run without -O to validate results")
 TOOL = Path("target/osnovajs").resolve()
-LIMIT = 4096
+LIMIT = 4096  # The former capacity of the translation.
 
 
 def run(*args):
@@ -65,18 +64,10 @@ def compiled(base, main):
 
 
 def fits(base, main):
-    """The translation accepts exactly the sources up to its capacity."""
+    """The translation accepts the source below, at and above 4096 bytes."""
     got, text = agree(base, main)
     result = compiled(base, main)
-    if got["linked bytes"] <= LIMIT:
-        assert result.returncode == 0, result
-    else:
-        want = (
-            f"error[capacity]: sourceBytes capacity exceeded ({LIMIT}): this program needs "
-            f"{got['linked bytes']} source bytes, {got['token bytes'] // 8} tokens and "
-            f"{got['node bytes'] // 16} syntax nodes\n --> {main}:1:1\n"
-        )
-        assert result.returncode == 1 and result.stderr.decode().startswith(want), result
+    assert result.returncode == 0, result
     return got["linked bytes"], text
 
 
@@ -147,7 +138,7 @@ def cycle(base):
 
 
 def changed_length(base):
-    # The clause has more bytes than the whole capacity, and linking removes it.
+    # The clause has more bytes than the former capacity, and linking removes it.
     clause = "import { /*" + "ю" * 3000 + '*/ a } from "./a.mjs";'
     main = put(base, {"main.mjs": clause + "\nconsole.log(a);\n", "a.mjs": "export const a = 7;\n"})
     size, text = fits(base, main)

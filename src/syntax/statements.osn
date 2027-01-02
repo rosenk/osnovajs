@@ -7,7 +7,7 @@ use std/host { HostIO, pause }
 
 // Find the operator token after the left operand, skipping comments.
 fn logical_at(tree: []u8, tokens: []u8, i: u64) -> u64 / {HostIO}
-where tokens.len <= 32768 {
+where tokens.len <= 2097152 {
     let end = node_end(tree,subtree(tree,i -% 1) -% 1);
     for j in 0..tokens.len / 8 {
         pause();
@@ -17,12 +17,12 @@ where tokens.len <= 32768 {
             if at >= end { return at; }
         }
     }
-    4097
+    2097153
 }
 
 // Check the shared tree before any translation path can emit a package.
 pub fn check_statements(file: []u8, s: []u8, tokens: []u8, tree: []u8) -> unit / {HostIO, Fail[CompileError]}
-where s.len <= 4096, tokens.len <= 32768, tree.len <= 65536 {
+where s.len <= 2097152, tokens.len <= 2097152, tree.len <= 65536 {
     let n = tree.len / 16;
     for i in 0..n {
         pause();
@@ -54,10 +54,10 @@ where s.len <= 4096, tokens.len <= 32768, tree.len <= 65536 {
 }
 
 fn check_default(file: []u8, s: []u8, tree: []u8, i: u64) -> unit / {HostIO, Fail[CompileError]}
-where s.len <= 4096 {
+where s.len <= 2097152 {
     // Walk only direct children. Nested switches have their own default.
     let mut end = i;
-    let mut seen = 4097;
+    let mut seen = 2097153;
     for j in 0..i {
         pause();
         let pos = end;

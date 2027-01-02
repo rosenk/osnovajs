@@ -1,5 +1,5 @@
 use lexer { equal }
-use numbers { peek, raw }
+use numbers { long_raw, peek }
 use osnc { fill_bytes, name, word }
 use syntax { node_start, same_key, spelling, subtree }
 use std/host { HostIO, pause }
@@ -74,7 +74,7 @@ where types.len == 4096, loads.len == 4096, body.len <= 262144 {
     p = fill_bytes(mut out,p,64,0);
     p = fill_bytes(mut out,p,11,0);
     pause();
-    p = raw(mut out,p,body);
+    p = long_raw(mut out,p,body);
     pause();
     io_span(mut out,p,file,row,col)
 }

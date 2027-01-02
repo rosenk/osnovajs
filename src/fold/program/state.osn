@@ -9,8 +9,10 @@ use syntax { node_start, subtree }
 // Check both native targets against the Windows PE stack reserve.
 const WALK_DEPTH:u64 = 2048;
 
+// The room for strings and output besides the source, and the output
+// alone. The source adds its own length to both.
 const TEXT:u64 = 262144;
-const OUTPUT:u64 = 245760;
+const OUTPUT:u64 = 16384;
 
 // Each syntax node has one word in each of these tables.
 const FIRST:u64 = 0;
@@ -97,6 +99,8 @@ const FALSE:u64 = 18444773748872577026;
 const TRUE:u64 = 18444773748872577027;
 const ABSENT:u64 = 18444773748872577028;
 const NOT_A_NUMBER:u64 = 9221120237041090560;
+
+fn output_start(t: []u8) -> u64 { t.len -% OUTPUT }
 
 fn at(g: []u64, i: u64) -> u64 { if i < g.len { g[i] } else { 0 } }
 

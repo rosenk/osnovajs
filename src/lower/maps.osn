@@ -5,9 +5,14 @@ use osnc { integer_atom, name }
 use syntax { node_start, node_end, spelling, subtree, same_key }
 use std/host { HostIO, pause }
 
-fn map_label(s: []u8, tree: []u8, key: u64) -> []u8 {
-    let literal = spelling(s,tree,key);
-    if literal.len >= 2 { return literal[1..literal.len - 1]; }
+// A quoted key can exceed the identifier limit used by spelling().
+// map_keys checks the byte limit before registering each literal.
+fn map_label(s: []u8, tree: []u8, key: u64) -> label: []u8 where label.len <= 256 {
+    let a = node_start(tree,key);
+    let b = node_end(tree,key);
+    if a < b and b <= s.len and b - a >= 2 and b - a <= 258 {
+        return s[a + 1..b - 1];
+    }
     ""
 }
 
@@ -25,8 +30,10 @@ where tree.len <= 65536, keys.len == 4096, initial.len == 4096 {
         if peek(tree,j * 16) == 10u8 and (j < root and peek(tree,(j + 2) * 16) == 14u8 or
             j > root and j >= 3 and peek(tree,(j - 1) * 16) == 21u8 and
             same_key(s,tree,j - 3,ctor - 1) and equal(spelling(s,tree,j - 2),"set")) {
+            let a = node_start(tree,j);
+            let b = node_end(tree,j);
+            if a >= b or b > s.len or b - a < 2 or b - a > 258 { return 4097; }
             let text = map_label(s,tree,j);
-            if text.len > 256 { return 4097; }
             let mut slot = end;
             let limit = end;
             if first <= limit and limit <= 4096 {

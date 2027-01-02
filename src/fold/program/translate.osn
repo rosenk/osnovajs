@@ -1,5 +1,5 @@
 use numbers { peek }
-use syntax { node_end, node_start, spelling, subtree }
+use syntax { node_end, spelling, subtree }
 use std/host { HostIO, pause }
 
 const AS_VALUE:u64 = 0;
@@ -51,7 +51,7 @@ fn name_value(tree: []u8, mut buf: []u8, mut g: []u64, i: u64) -> u64 / {HostIO}
     if t == PENDING { return fail(mut g); }
     if slot(g,j,SAME) != 0 { return slot(g,j,SAME); }
     let place = slot(g,j,PLACE);
-    let o = if slot(g,j,CELLED) == 1 { read_cell(mut buf,mut g,place,t,node_start(tree,i)) } else { operand(mut g,t,false,place) };
+    let o = if slot(g,j,CELLED) == 1 { read_cell(mut buf,mut g,place,t,spot(g,i)) } else { operand(mut g,t,false,place) };
     put(mut g,o +% SLOT,j +% 1);
     if t == WHOLE and has(g,j,BOUNDED) { let most = u64(float(slot(g,j,UPPER))); put(mut g,o +% LARGEST,most); }
     o
@@ -222,7 +222,7 @@ fn converted(mut buf: []u8, mut g: []u64, o: u64, bits: u8, site: u64) -> u64 {
 // and reports that it can be outside the list.
 fn element(tree: []u8, mut buf: []u8, mut g: []u64, list: u64, i: u64, node: u64) -> u64 / {HostIO} {
     let t = at(g,list);
-    let site = node_start(tree,node);
+    let site = spot(g,node);
     if not number_type(at(g,i)) or t != REALS and t != SINGLES and t != TABLE { return fail(mut g); }
     let j = at(g,i +% SLOT) -% 1;
     let size = if t == TABLE { count_of(g,at(g,list +% DATA)) } else { 0 };
@@ -270,7 +270,7 @@ fn member_value(t: []u8, tree: []u8, mut buf: []u8, mut g: []u64, i: u64) -> u64
     let key = next(g,object);
     let list = list_length(t,tree,g,i);
     if list < NONE {
-        let o = length_of(mut buf,mut g,slot(g,list,PLACE),node_start(tree,i));
+        let o = length_of(mut buf,mut g,slot(g,list,PLACE),spot(g,i));
         return o;
     }
     if kind(tree,object) != 2u8 or slot_of(g,object) < NONE { return fail(mut g); }
@@ -491,7 +491,7 @@ where fuel <= WALK_DEPTH decreases fuel {
     let a = first(g,node);
     let b = next(g,a);
     let c = next(g,b);
-    let site = node_start(tree,node);
+    let site = spot(g,node);
     if op == AS_LIST {
         let mut s = node;
         let mut ended = 0;
@@ -527,7 +527,7 @@ where fuel <= WALK_DEPTH decreases fuel {
         // NODE counts the frames. Each frame has the next statement, the
         // enclosing frame and the number of its slots.
         let frame = at(g,REST);
-        if frame == 0 { let none = operand(mut g,NOTHING,true,0); start_result(mut buf,mut g,none,node_start(tree,function_word(g,at(g,CURRENT),0))); return 1; }
+        if frame == 0 { let none = operand(mut g,NOTHING,true,0); start_result(mut buf,mut g,none,spot(g,function_word(g,at(g,CURRENT),0))); return 1; }
         let slots = at(g,frame +% 2);
         let outer = at(g,frame +% 1);
         put(mut g,SLOT_COUNT,slots);
@@ -564,7 +564,7 @@ where fuel <= WALK_DEPTH decreases fuel {
         let test = translate(t,tree,mut buf,mut g,AS_VALUE,a,fuel - 1);
         pause();
         if at(g,FAILED) != 0 { return 0; }
-        let chosen = condition(mut buf,mut g,test,node_start(tree,a));
+        let chosen = condition(mut buf,mut g,test,spot(g,a));
         let v = bind(mut buf,mut g,NONE,site);
         write(mut buf,mut g,2u8);
         write_atom(mut buf,mut g,chosen);
@@ -614,19 +614,19 @@ where fuel <= WALK_DEPTH decreases fuel {
         if each and (source >= NONE or slot(g,source,TYPE_OF) != REALS and slot(g,source,TYPE_OF) != SINGLES) { return fail(mut g); }
         if finite_loop {
             let mut turns = 0;
-            if list < NONE { turns = length_of(mut buf,mut g,slot(g,list,PLACE),node_start(tree,if each { b } else { limit })); }
+            if list < NONE { turns = length_of(mut buf,mut g,slot(g,list,PLACE),spot(g,if each { b } else { limit })); }
             else {
                 let o = translate(t,tree,mut buf,mut g,AS_VALUE,limit,fuel - 1);
                 pause();
                 if at(g,FAILED) != 0 or not number_type(at(g,o)) { return fail(mut g); }
-                let x = to_real(mut buf,mut g,o,node_start(tree,limit));
-                turns = turns_below(mut buf,mut g,x,largest,node_start(tree,limit));
+                let x = to_real(mut buf,mut g,o,spot(g,limit));
+                turns = turns_below(mut buf,mut g,x,largest,spot(g,limit));
             }
             let name = first(g,first(g,first(g,node)));
             if kind(tree,name) != 8u8 { return fail(mut g); }
             let filled = if pushed < NONE { slot_of(g,first(g,first(g,pushed))) } else { NONE };
             if filled < NONE {
-                let place = new_array(mut buf,mut g,slot(g,filled,0),turns,node_start(tree,pushed));
+                let place = new_array(mut buf,mut g,slot(g,filled,0),turns,spot(g,pushed));
                 change(mut g,filled,TYPE_OF,REALS);
                 change(mut g,filled,PLACE,place);
             }
@@ -636,10 +636,10 @@ where fuel <= WALK_DEPTH decreases fuel {
             let mark = at(g,CLOSERS);
             if each {
                 let index = operand(mut g,WHOLE,false,i);
-                let raw_element = element_of(mut buf,mut g,slot(g,source,PLACE),index,REAL,node_start(tree,a));
-                let x = if slot(g,source,TYPE_OF) == SINGLES { float_operation(mut buf,mut g,0u8,false,raw_element,REAL,node_start(tree,a)) } else { raw_element };
+                let raw_element = element_of(mut buf,mut g,slot(g,source,PLACE),index,REAL,spot(g,a));
+                let x = if slot(g,source,TYPE_OF) == SINGLES { float_operation(mut buf,mut g,0u8,false,raw_element,REAL,spot(g,a)) } else { raw_element };
                 let changed = is_assigned(tree,g,name,body);
-                let place = if changed { new_cell_of(mut buf,mut g,name,x,node_start(tree,a)) } else { at(g,x +% DATA) };
+                let place = if changed { new_cell_of(mut buf,mut g,name,x,spot(g,a)) } else { at(g,x +% DATA) };
                 let none = new_slot(mut g,name,REAL,place,changed);
             } else {
                 let j = new_slot(mut g,name,WHOLE,i,false);
@@ -673,7 +673,7 @@ where fuel <= WALK_DEPTH decreases fuel {
         let o = translate(t,tree,mut buf,mut g,AS_VALUE,test,fuel - 1);
         pause();
         if at(g,FAILED) != 0 { return 0; }
-        let chosen = condition(mut buf,mut g,o,node_start(tree,test));
+        let chosen = condition(mut buf,mut g,o,spot(g,test));
         write(mut buf,mut g,2u8);
         write_atom(mut buf,mut g,chosen);
         let inner = at(g,CLOSERS);
@@ -741,7 +741,7 @@ where fuel <= WALK_DEPTH decreases fuel {
                         if at(g,FAILED) != 0 or not number_type(kind_of) and kind_of != TRUTH { let none = fail(mut g); }
                         else if cell {
                             let x = to_real(mut buf,mut g,o,site);
-                            let place = new_cell_of(mut buf,mut g,name,x,node_start(tree,d));
+                            let place = new_cell_of(mut buf,mut g,name,x,spot(g,d));
                             let s = new_slot(mut g,name,at(g,x),place,true);
                             learn_value(mut g,s,o);
                         } else {
@@ -783,7 +783,7 @@ where fuel <= WALK_DEPTH decreases fuel {
                 let test = translate(t,tree,mut buf,mut g,AS_VALUE,a,fuel - 1);
                 pause();
                 if at(g,FAILED) != 0 { return 0; }
-                let chosen = condition(mut buf,mut g,test,node_start(tree,a));
+                let chosen = condition(mut buf,mut g,test,spot(g,a));
                 let count = at(g,SLOT_COUNT);
                 write(mut buf,mut g,2u8);
                 write_atom(mut buf,mut g,chosen);
@@ -810,7 +810,7 @@ where fuel <= WALK_DEPTH decreases fuel {
             let test = translate(t,tree,mut buf,mut g,AS_VALUE,a,fuel - 1);
             pause();
             if at(g,FAILED) != 0 { return 0; }
-            let value = condition(mut buf,mut g,test,node_start(tree,a));
+            let value = condition(mut buf,mut g,test,spot(g,a));
             let chosen = if yes == 1 { value } else { negated(mut buf,mut g,value,site) };
             write(mut buf,mut g,2u8);
             write_atom(mut buf,mut g,chosen);
@@ -862,7 +862,7 @@ where fuel <= WALK_DEPTH decreases fuel {
         let x = translate(t,tree,mut buf,mut g,AS_VALUE,a,fuel - 1);
         pause();
         if at(g,FAILED) != 0 or k == 28u8 and (at(g,x) != TRUTH or fact(g,node) == 16191) { return fail(mut g); }
-        let chosen = condition(mut buf,mut g,x,node_start(tree,a));
+        let chosen = condition(mut buf,mut g,x,spot(g,a));
         let both = fact(g,node) == 9766;
         let v = bind(mut buf,mut g,NONE,site);
         write(mut buf,mut g,2u8);
@@ -886,7 +886,7 @@ where fuel <= WALK_DEPTH decreases fuel {
                 let t_y = at(g,y);
                 if t_y != TRUTH and t_y != REAL or answer != NOTHING and answer != t_y or k == 28u8 and t_y != TRUTH { let none = fail(mut g); }
                 answer = t_y;
-                write_value(mut buf,mut g,y,node_start(tree,part_of));
+                write_value(mut buf,mut g,y,spot(g,part_of));
                 close_to(mut buf,mut g,mark);
                 restore_facts(mut g,before);
             }

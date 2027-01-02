@@ -11,16 +11,36 @@ fn marker(s: []u8, at: u64) -> bool {
 }
 
 // A row number of a linked program also holds the index of its module.
-// Ordinary sources stay below this limit and have index zero.
+// Ordinary sources have index zero. A module has at most 2097153 lines.
 pub fn first_row(s: []u8) -> u64 { if linked(s) { 0 } else { 1 } }
 
 pub fn next_row(s: []u8, newline: u64, row: u64) -> u64 {
-    if linked(s) and marker(s,newline +% 1) { (row / 1048576 +% 1) *% 1048576 } else { row +% 1 }
+    if linked(s) and marker(s,newline +% 1) { (row / 4194304 +% 1) *% 4194304 } else { row +% 1 }
 }
 
-pub fn row_file(row: u64) -> u64 { row / 1048576 }
+pub fn row_file(row: u64) -> u64 { row / 4194304 }
 
-pub fn row_line(row: u64) -> u64 { row % 1048576 }
+pub fn row_line(row: u64) -> u64 { row % 4194304 }
+
+// A place keeps a row and a column in one word. The column is at most
+// 2097153, because the lexer accepts 2097152 bytes.
+pub fn place(row: u64, column: u64) -> u64 { row *% 4194304 +% column }
+
+pub fn place_row(x: u64) -> u64 { x / 4194304 }
+
+pub fn place_column(x: u64) -> u64 { x % 4194304 }
+
+// The place of one byte. Count the lines of all modules together when
+// `whole` is true.
+pub fn place_of(s: []u8, at: u64, whole: bool) -> u64 / {HostIO} {
+    let mut row = if whole { 1 } else { first_row(s) };
+    let mut start = 0;
+    for i in 0..at {
+        pause();
+        if i < s.len and s[i] == 10u8 { row = if whole { row +% 1 } else { next_row(s,i,row) }; start = i +% 1; }
+    }
+    place(row,at -% start +% 1)
+}
 
 // Return the offset of the marker before this position.
 pub fn module_marker(s: []u8, at: u64) -> u64 / {HostIO} {

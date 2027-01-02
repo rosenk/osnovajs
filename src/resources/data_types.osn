@@ -1,4 +1,5 @@
 use analysis { doc_start }
+use diagnostics { place_of }
 use numbers { peek }
 use syntax { node_start, spelling }
 use std/host { HostIO, pause }
@@ -54,7 +55,7 @@ fn record_type(s: []u8, mut g: []u64, a: u64, b: u64) -> u64 / {HostIO} {
     if k >= 24 { return 0; }
     let entry = RECORD +% k *% RECORD_WORDS;
     for j in 0..RECORD_WORDS { put(mut g,entry +% j,0); }
-    put(mut g,entry +% 1,a);
+    put(mut g,entry +% 1,place_of(s,a,false));
     let mut p = skip_blanks(s,a +% 1,b);
     for f in 0..10 {
         pause();

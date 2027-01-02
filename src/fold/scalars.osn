@@ -1,7 +1,7 @@
 use analysis { binary_type, binding_edges, bucket, class_binding, class_index, expression_parents, field_gap, instance_literal, resolve_binding, wrapped_result }
 use diagnostics { CompileError, reject }
 use lexer { blank, equal }
-use numbers { byte, number_text, peek, raw, read_number }
+use numbers { byte, long_raw, number_text, peek, raw, read_number }
 use syntax { node_end, node_start, same_key, spelling, subtree }
 use std/fail { Fail }
 use std/host { HostIO, pause }
@@ -24,11 +24,17 @@ where keys.len == 16384 {
     slot
 }
 
-pub fn scalar_op(s: []u8, a: u64, b: u64) -> []u8 {
+pub fn scalar_op(s: []u8, a: u64, b: u64) -> op: []u8 where op.len <= 64 {
     if b > s.len or a >= b or b - a > 64 { return ""; }
     let start = for i in a..b with p = a { if i == p and blank(s[i]) { i + 1 } else { p } };
     let end = for i in a..b with p = a { if blank(s[i]) { p } else { i + 1 } };
-    if start < end and end <= b { s[start..end] } else { "" }
+    if start < end and end <= b and end - start <= 64 { s[start..end] } else { "" }
+}
+
+// A literal without escapes has the same bytes as its value.
+pub fn plain_text(s: []u8, a: u64, b: u64) -> bool / {HostIO} {
+    for j in a..b { pause(); if peek(s,j) == 92u8 { return false; } }
+    true
 }
 
 pub fn trunc_number(x: f64) -> f64 {
@@ -88,7 +94,8 @@ fn numeric_op(op: []u8, x: f64, y: f64) -> bool {
     equal(op,"+") or equal(op,"-") or equal(op,"*") or equal(op,"/")
 }
 
-fn scalar_text(mut dest: []u8, at: u64, kind: u8, value: f64, pool: []u8, a: u64, b: u64, log: bool) -> u64 / {HostIO} {
+fn scalar_text(mut dest: []u8, at: u64, kind: u8, value: f64, pool: []u8, a: u64, b: u64, log: bool) -> u64 / {HostIO}
+where pool.len == 8192 {
     if kind == 1u8 { return number_text(mut dest,at,value,log); }
     if kind == 3u8 { return raw(mut dest,at,if value == 0.0 { "false" } else { "true" }); }
     if kind == 2u8 and a <= b and b <= pool.len { return raw(mut dest,at,pool[a..b]); }
@@ -99,7 +106,7 @@ fn scalar_text(mut dest: []u8, at: u64, kind: u8, value: f64, pool: []u8, a: u64
 // external effects during compilation. Unhandled trees fall back to
 // the previous checked grammar and its source diagnostics.
 pub fn scalar_logs(file: []u8, s: []u8, tree: []u8, mut out: []u8, mut fault: []u64) -> u64 / {HostIO, Fail[CompileError]}
-where s.len <= 4096, tree.len <= 65536, fault.len == 2 {
+where s.len <= 2097152, tree.len <= 65536, fault.len == 2 {
     let size = tree.len;
     let mut tags = [4096]0u8;
     let mut values = [4096]0;
@@ -448,10 +455,11 @@ where s.len <= 4096, tree.len <= 65536, fault.len == 2 {
             } else if k == 2u8 and equal(name,"NaN") {
                 tags[i] = 1u8; values[i] = 9221120237041090560;
             } else if k == 10u8 and a < b and b <= s.len and b - a >= 2 {
-                let plain = for j in a..b with ok = true { ok and s[j] != 92u8 };
+                let plain = plain_text(s,a,b);
                 if plain {
                     tags[i] = 2u8; starts[i] = used;
-                    used = raw(mut pool,used,s[a + 1..b - 1]); ends[i] = used;
+                    used = long_raw(mut pool,used,s[a + 1..b - 1]); ends[i] = used;
+                    if used >= pool.len { valid = false; }
                 }
             } else if r < i and r < 4096 {
                 let y = f64::from_bits(values[r]);

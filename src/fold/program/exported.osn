@@ -1,7 +1,7 @@
 use diagnostics { CompileError, linked, reject }
 use analysis { doc_start }
 use numbers { raw }
-use syntax { node_start, spelling }
+use syntax { node_places, node_start, spelling }
 use std/fail { Fail }
 use std/host { HostIO, pause }
 
@@ -58,7 +58,7 @@ fn write_function(t: []u8, tree: []u8, mut buf: []u8, mut g: []u64, j: u64) -> u
     let results = function_word(g,j,1);
     let list = parameters(tree,g,f);
     let body = next(g,list);
-    let site = node_start(tree,f);
+    let site = spot(g,f);
     let creates = results == 8;
     put(mut g,CURRENT,j);
     put(mut g,RESULTS,0);
@@ -161,18 +161,15 @@ fn write_function(t: []u8, tree: []u8, mut buf: []u8, mut g: []u64, j: u64) -> u
     put(mut g,record +% 2,at(g,ENDLESS_LOOPS));
 }
 
-fn locate(s: []u8, mut g: []u64) -> unit / {HostIO} {
-    let rows = reserve(mut g,s.len *% 2 +% 2,0);
-    put(mut g,ROWS,rows);
-    let mut row = 1;
-    let mut column = 1;
-    for i in 0..s.len {
-        pause();
-        put(mut g,rows +% i *% 2,row);
-        put(mut g,rows +% i *% 2 +% 1,column);
-        column = column +% 1;
-        if s[i] == 10u8 { row = row +% 1; column = 1; }
-    }
+// Keep the place of each node for the package.
+fn locate(s: []u8, tree: []u8, mut g: []u64) -> unit / {HostIO}
+where s.len <= 2097152, tree.len <= 65536 {
+    let mut places = [tree.len / 16]0;
+    pause();
+    node_places(s,tree,mut places);
+    let table = reserve(mut g,places.len,0);
+    put(mut g,PLACES,table);
+    for i in 0..places.len { pause(); put(mut g,table +% i,places[i]); }
 }
 
 // The exported functions of a module, or zero when the module has an
@@ -225,10 +222,10 @@ fn mentioned(t: []u8, tree: []u8, g: []u64, name: u64) -> bool / {HostIO} {
 // run now, and the functions read the results as constants. The result
 // is the size of the package, or zero for an unsupported module.
 pub fn exported_program(mut buf: []u8, file: []u8, s: []u8, tree: []u8) -> u64 / {HostIO, Fail[CompileError]}
-where s.len <= 4096, tree.len <= 65536 {
+where s.len <= 2097152, tree.len <= 65536 {
     let n = tree.len / 16;
     if n < 2 or n > NONE or linked(s) or not contains(tree,n - 1,40u8,40u8) { return 0; }
-    let mut t = [TEXT]0u8;
+    let mut t = [s.len + TEXT]0u8;
     pause();
     let mut g = [WORDS]0;
     pause();
@@ -251,7 +248,7 @@ where s.len <= 4096, tree.len <= 65536 {
         reject(file,s,if start <= s.len { start } else { 0 },"[infer]: document the types of the parameters, because no call in this module shows them");
         return 0;
     }
-    locate(s,mut g);
+    locate(s,tree,mut g);
     let table = reserve(mut g,NONE,0);
     put(mut g,EXITS,table);
     exits(tree,mut g);
@@ -269,7 +266,7 @@ where s.len <= 4096, tree.len <= 65536 {
             put(mut g,POSITION,raw(mut buf,0,"OSNC\x01\0\0\0DATA"));
             write_word(mut buf,mut g,0);
             write_word(mut buf,mut g,if optional { 1 } else { 0 });
-            if optional { write_enum(mut buf,mut g,node_start(tree,function_word(g,0,0))); }
+            if optional { write_enum(mut buf,mut g,spot(g,function_word(g,0,0))); }
             write_word(mut buf,mut g,0);
             write_word(mut buf,mut g,count);
             for j in 0..count { pause(); if at(g,FAILED) == 0 { write_function(t,tree,mut buf,mut g,j); } }

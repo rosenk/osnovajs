@@ -1,3 +1,4 @@
+use diagnostics { place }
 use numbers { byte, peek }
 use osnc { word }
 use syntax { node_end, node_start, same_key, subtree }
@@ -28,24 +29,20 @@ where tree.len <= 65536 {
 // An empty statement has no node. Without this check the else arm of
 // `if (x); else return y;` looks like the first arm.
 fn exit_gap(s: []u8, from: u64, to: u64) -> bool / {HostIO}
-where s.len <= 4096 {
-    let mut next = from;
+where s.len <= 2097152 {
     if from > to or to > s.len { return false; }
+    // 1 is a line comment and 2 a block comment that starts at `open`.
+    let mut comment = 0;
+    let mut open = 0;
     for j in from..to {
         pause();
-        if j == next {
-            let c = s[j];
-            next = j + 1;
-            if c == '/' {
-                let block = peek(s,j + 1) == '*';
-                next = to;
-                for u in j + 2..to {
-                    pause();
-                    if next == to and (block and s[u] == '/' and u > j + 2 and peek(s,u -% 1) == '*' or
-                        not block and (s[u] == 10u8 or s[u] == 13u8)) { next = u + 1; }
-                }
-            } else if c == ';' or c == 'e' { return false; }
-        }
+        let c = s[j];
+        if comment == 0 {
+            if c == '/' { comment = if peek(s,j + 1) == '*' { 2 } else { 1 }; open = j; }
+            else if c == ';' or c == 'e' { return false; }
+        } else if j < open +% 2 { () }
+        else if comment == 1 { if c == 10u8 or c == 13u8 { comment = 0; } }
+        else if c == '/' and j > open +% 2 and peek(s,j -% 1) == '*' { comment = 0; }
     }
     true
 }
@@ -117,7 +114,7 @@ where tree.len <= 65536 {
 // forms with one return, a search loop, a switch or a thrown message.
 fn plan_exits(s: []u8, tree: []u8, decl: u64, branch: []u64, mut split: []u64,
     mut exits: []u8, mut joined: []u64) -> u8 / {HostIO}
-where s.len <= 4096, tree.len <= 65536, branch.len == 4096, split.len == 4096, exits.len == 4096, joined.len == 4096 {
+where s.len <= 2097152, tree.len <= 65536, branch.len == 4096, split.len == 4096, exits.len == 4096, joined.len == 4096 {
     if decl < 3 or decl >= 4096 or decl >= tree.len / 16 { return 0u8; }
     let body = decl - 1;
     let first = subtree(tree,body);
@@ -227,7 +224,7 @@ fn exit_step(mut buf: []u8, at: u64, mut spans: []u64, mut state: []u64, file: u
 where spans.len == 8192, state.len == 3 {
     let depth = state[1];
     if depth >= 8191 { return buf.len; }
-    spans[depth] = row *% 8192 +% col;
+    spans[depth] = place(row,col);
     state[1] = depth + 1;
     io_span(mut buf,at,file,row,col)
 }

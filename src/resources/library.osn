@@ -1,7 +1,7 @@
-use diagnostics { CompileError, first_row, linked, marker_path, next_row, reject }
+use diagnostics { CompileError, first_row, linked, marker_path, place, reject }
 use lower { missing_rule }
 use numbers { decimal, peek, raw }
-use syntax { node_start, spelling }
+use syntax { node_places, node_start, spelling }
 use std/fail { Fail }
 use std/host { HostIO, pause }
 
@@ -36,14 +36,10 @@ fn message(code: u64) -> []u8 {
     if label.len > 0 { label } else { "[unsupported]: expression" }
 }
 
-fn locations(s: []u8, mut g: []u64) -> unit {
-    let mut row = first_row(s);
-    let mut column = 1;
-    for i in 0..s.len {
-        put(mut g,LINE +% i *% 2,row);
-        put(mut g,LINE +% i *% 2 +% 1,column);
-        if s[i] == 10u8 { row = next_row(s,i,row); column = 1; } else { column = column +% 1; }
-    }
+fn locations(s: []u8, tree: []u8, mut g: []u64) -> unit / {HostIO}
+where s.len <= 2097152, tree.len <= 65536, g.len == FACTS {
+    node_places(s,tree,mut g[SITE..ORIGIN_SITE]);
+    put(mut g,ORIGIN_SITE,place(first_row(s),1));
 }
 
 fn emit_enum_name(text: []u8, mut buf: []u8, mut g: []u64, j: u64) -> unit {
@@ -87,7 +83,7 @@ fn emit_enums(s: []u8, tree: []u8, text: []u8, mut buf: []u8, mut g: []u64) -> u
                 }
             }
             emit_word(mut buf,mut g,0);
-            emit_place(mut buf,mut g,if j < resources { 0 } else { node_start(tree,at(g,entry +% 1)) });
+            emit_place(mut buf,mut g,if j < resources { at(g,ORIGIN_SITE) } else { site(g,at(g,entry +% 1)) });
         }
     }
 }
@@ -130,7 +126,7 @@ fn emit_effects(s: []u8, tree: []u8, text: []u8, mut buf: []u8, mut g: []u64) ->
         let entry = OP +% j *% 16;
         if j < at(g,OPS) { emit_operation(mut buf,mut g,part(text,at(g,entry),at(g,entry +% 1)),entry); }
     }
-    emit_place(mut buf,mut g,0);
+    emit_place(mut buf,mut g,at(g,ORIGIN_SITE));
     for j in 0..32 {
         pause();
         if j < arrays {
@@ -219,7 +215,7 @@ fn report(file: []u8, s: []u8, tree: []u8, g: []u64) -> unit / {HostIO, Fail[Com
 
 // Return the size of the package, or zero for another kind of module.
 pub fn resource_library(mut buf: []u8, file: []u8, s: []u8, tree: []u8) -> u64 / {HostIO, Fail[CompileError]}
-where s.len <= 4096, tree.len <= 65536 {
+where s.len <= 2097152, tree.len <= 65536 {
     if exported_functions(tree) == 0 { return 0; }
     let text = contract_text();
     let mut g = [FACTS]0;
@@ -229,7 +225,7 @@ where s.len <= 4096, tree.len <= 65536 {
     if not only_declarations(tree,g) { return 0; }
     if entry_functions(s,tree,text,mut g) == 0 { return 0; }
     pause();
-    locations(s,mut g);
+    locations(s,tree,mut g);
     pause();
     resolve_names(s,tree,mut g);
     infer(s,tree,text,mut g);

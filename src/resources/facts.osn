@@ -1,5 +1,6 @@
 use numbers { peek }
 use syntax { node_end, node_start, subtree }
+use std/host { HostIO, pause }
 
 // One table of words holds all facts about a module. Each syntax node
 // has eight words. The other regions start at the offsets below.
@@ -36,10 +37,12 @@ const CONSTANT:u64 = 34000;
 const RESOURCE:u64 = 34400;
 const RECORD:u64 = 34432;
 const FRAME:u64 = 35200;
-const LINE:u64 = 35600;
 const VAR:u64 = 43800;
 const CLOSER:u64 = 60200;
-const FACTS:u64 = 68400;
+// The place of the start of each node, and then the place of the first byte.
+const SITE:u64 = 68400;
+const ORIGIN_SITE:u64 = 72496;
+const FACTS:u64 = 72497;
 
 // Types of values. Enumerations of Core start at 16: first the resources
 // of the contract, then the records of the module.
@@ -106,23 +109,22 @@ fn inner(tree: []u8, i: u64) -> u64 {
 
 // Pack the characters between two nodes without blanks and comments.
 // More than four characters give a number that is not an operator.
-fn between(s: []u8, a: u64, b: u64) -> u64 {
+fn between(s: []u8, a: u64, b: u64) -> u64 / {HostIO} {
     let mut word = 0;
     let mut comment = 0u8;
-    for j in 0..4096 {
-        let p = a +% j;
-        if p >= a and p < b {
-            let c = peek(s,p);
-            let d = peek(s,p +% 1);
-            if comment == 1u8 { if c == 10u8 { comment = 0u8; } }
-            else if comment == 2u8 { if c == '*' and d == '/' { comment = 3u8; } }
-            else if comment == 3u8 { comment = 0u8; }
-            else if c == '/' and d == '/' { comment = 1u8; }
-            else if c == '/' and d == '*' { comment = 2u8; }
-            else if c > 32u8 { word = if word < 16777216 { word *% 256 +% u64(c) } else { 1099511627776 }; }
-        }
+    let end = if b < s.len { b } else { s.len };
+    for p in a..end {
+        pause();
+        let c = peek(s,p);
+        let d = peek(s,p +% 1);
+        if comment == 1u8 { if c == 10u8 { comment = 0u8; } }
+        else if comment == 2u8 { if c == '*' and d == '/' { comment = 3u8; } }
+        else if comment == 3u8 { comment = 0u8; }
+        else if c == '/' and d == '/' { comment = 1u8; }
+        else if c == '/' and d == '*' { comment = 2u8; }
+        else if c > 32u8 { word = if word < 16777216 { word *% 256 +% u64(c) } else { 1099511627776 }; }
     }
     word
 }
 
-fn gap(s: []u8, tree: []u8, a: u64, b: u64) -> u64 { between(s,node_end(tree,a),node_start(tree,b)) }
+fn gap(s: []u8, tree: []u8, a: u64, b: u64) -> u64 / {HostIO} { between(s,node_end(tree,a),node_start(tree,b)) }

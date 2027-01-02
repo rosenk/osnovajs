@@ -12,10 +12,11 @@ pub fn doc_start(s: []u8, at: u64) -> u64 / {HostIO} {
         if pos > 0 and blank(peek(s,pos - 1)) { pos - 1 } else { pos }
     };
     if end < 5 or peek(s,end - 1) != '/' or peek(s,end - 2) != '*' { return 0; }
+    // Search back to the nearest start of a comment, or to the first byte.
     let mut found = 0;
-    for block in 0..16 {
+    for block in 0..end / 256 + 1 {
+        pause();
         if found == 0 {
-            pause();
             for j in 0..256 {
                 let p = end -% 5 -% (block *% 256 +% j);
                 if found == 0 and p < end and peek(s,p) == '/' and peek(s,p +% 1) == '*' { found = p +% 1; }
@@ -58,9 +59,9 @@ fn doc_entry(s: []u8, pos: u64, tag: []u8, name: []u8, optional: bool) -> u8 {
 
 pub fn contract(s: []u8, at: u64, tag: []u8, name: []u8, optional: bool) -> u8 / {HostIO} {
     let first = doc_start(s,at);
-    if first == 0 or first >= at or at - first > 4224 { return 0u8; }
+    if first == 0 or first >= at { return 0u8; }
     let mut answer = 0u8;
-    for block in 0..(at - first + 31) / 32 {
+    for block in 0..(at - first) / 32 + 1 {
         pause();
         for j in 0..32 {
             let p = first +% block *% 32 +% j;

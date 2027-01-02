@@ -19,15 +19,15 @@ where at <= src.len, src.len <= 2097152 {
 }
 
 // Name the exact need of this input next to the capacity that it exceeds.
-pub fn reject_source_size(file: []u8, bytes: u64, tokens: u64, nodes: u64) -> unit / {HostIO, Fail[CompileError]} {
-    print_error("error[capacity]: sourceBytes capacity exceeded (4096): this program needs ");
-    error_number(bytes);
-    print_error(" source bytes, ");
-    error_number(tokens);
-    print_error(" tokens and ");
-    error_number(nodes);
-    print_error(" syntax nodes");
-    diagnostic_site(file,"",0);
+pub fn reject_need(file: []u8, src: []u8, at: u64, message: []u8, need: u64, unit_name: []u8) -> unit / {HostIO, Fail[CompileError]}
+where at <= src.len, src.len <= 2097152 {
+    print_error("error");
+    print_error(message);
+    print_error(": this program needs ");
+    error_number(need);
+    print_error(" ");
+    print_error(unit_name);
+    diagnostic_site(file,src,at);
     fail(CompileError::Rejected)
 }
 
