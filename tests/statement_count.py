@@ -62,6 +62,15 @@ ACCEPTED["nested-last"] = late("const a = [" + "1," * 256 + "{v: 42},]; x = a[25
 ACCEPTED["overwrite-last"] = late("const a = {v: 1," + ",".join(f"k{i}:0" for i in range(255))
                                   + ", v: 42,}; x = a.v;")
 
+# Compare the complete output, including the final substitution and suffix.
+for n in 31, 32, 33, 64:
+    parts = ["${x + " + str(i) + "}" for i in range(n - 1)] + ["${9876}"]
+    for name, sep, suffix in (("adjacent", "", ""), ("trailing", "", "end"), ("separated", "|", "!")):
+        template = sep.join(parts) + suffix
+        ACCEPTED[f"template-{name}-{n}"] = late("x = `" + template + "`;")
+ACCEPTED["template-empty"] = late("x = ``;")
+ACCEPTED["template-nested"] = late("x = `a${`b${x + 1}c`}d`;")
+
 
 def holes(base):
     for name, items in (("leading", ",1"), ("middle", "1,,2"), ("trailing", "1,,"),

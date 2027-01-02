@@ -429,7 +429,9 @@ where left <= 64 decreases left {
         let empty = text_value(at(m,TOP),0);
         push_constant(mut m,STRING,empty,i);
         let mut next = a;
-        for j in 0..64 {
+        // Adjacent substitutions still have empty text nodes between them.
+        // All parts precede the template node in the tree.
+        for j in a..i {
             pause();
             let item = next;
             if item < 4096 {
