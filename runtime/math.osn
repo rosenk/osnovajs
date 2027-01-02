@@ -1,4 +1,4 @@
-use std/math { exp64, log64, atan2_64, hypot64, pow64 }
+use std/math { log64, atan2_64, hypot64, pow64 }
 
 // ToUint32 keeps the integer's low bits even when conversion to u64
 // would saturate. At exponent 84 every representable integer is a
@@ -60,9 +60,48 @@ fn js_cbrt(x: f64) -> f64 {
     if x < 0.0 { -value } else { value }
 }
 
+// Math.exp with the operation order of fdlibm, which Node also uses.
+// Other orders can round the last bit differently. Adapted from e_exp.c:
+// Copyright (C) 2004 by Sun Microsystems, Inc. All rights reserved.
+// Permission to use, copy, modify, and distribute this software is
+// freely granted, provided that this notice is preserved.
+//
+// Reduce x to r = high - low with |r| <= ln(2)/2 and x = k*ln(2) + r.
+fn js_exp(x: f64) -> f64 {
+    if x != x { return x; }
+    if x > 709.782712893384 { return f64::from_bits(9218868437227405312); }
+    if x < -745.1332191019411 { return 0.0; }
+    // V8 returns Math.E here. The reduction below rounds one step higher.
+    if x == 1.0 { return 2.718281828459045; }
+    let a = f64::from_bits(x.bits() & 9223372036854775807);
+    // The thresholds compare the high word, as fdlibm does.
+    let top = a.bits() >> 32;
+    if top < 1043333120 { return 1.0 + x; }
+    let n = if top <= 1071001154 { 0 }
+        else if top < 1072734898 { 1 }
+        else { u64(1.4426950408889634 * a + 0.5) };
+    let k = if x < 0.0 { -f64(n) } else { f64(n) };
+    let high = x - k * 0.6931471803691238;
+    let low = k * 0.00000000019082149292705877;
+    let r = high - low;
+    let t = r * r;
+    let p = 0.00006613756321437934 + t * (-0.0000016533902205465252 + t * 0.000000041381367970572385);
+    let c = r - t * (0.16666666666666602 + t * (-0.0027777777777015593 + t * p));
+    if n == 0 { return 1.0 - (r * c / (c - 2.0) - r); }
+    let y = 1.0 - (low - r * c / (2.0 - c) - high);
+    if x > 0.0 {
+        // 2^1024 is not finite, so scale by 2 and 2^1023.
+        if n == 1024 { return y * 2.0 * f64::from_bits(9214364837600034816); }
+        return y * f64::from_bits(1023 +% n << 52);
+    }
+    if n <= 1021 { return y * f64::from_bits(1023 -% n << 52); }
+    // Keep y normal until the last multiplication by 2^-1000 rounds it.
+    y * f64::from_bits(2023 -% n << 52) * f64::from_bits(103582791429521408)
+}
+
 fn js_unary(op: u64, x: f64) -> f64 {
     if op == 15 { return js_cbrt(x); }
-    if op == 16 { return exp64(x); }
+    if op == 16 { return js_exp(x); }
     if op == 17 { return log64(x); }
     if op == 18 {
         let exponent = x.bits() >> 52;

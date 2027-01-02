@@ -210,7 +210,7 @@
           "io_call: region here payload: at most 8 bytes (0.0078125 KiB)",
           "io_output: region here payload: at most 8 bytes (0.0078125 KiB)",
           "io_record: region here payload: at most 8 bytes (0.0078125 KiB)",
-          "lower_package: region here payload: at most 1245592 bytes (1216.3984375 KiB)",
+          "lower_package: region here payload: at most 1249912 bytes (1220.6171875 KiB)",
           "number_binding: region here payload: at most 8 bytes (0.0078125 KiB)",
           "math_extreme: region here payload: at most 32 bytes (0.03125 KiB)",
           "lower_loop: region here payload: at most 8 bytes (0.0078125 KiB)",
@@ -549,7 +549,7 @@
       {
         "title": "program",
         "lines": [
-          "version baf8722755219437955e9f66e8fec90b",
+          "version e12367608942756655d61f01a621176e",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -564,7 +564,7 @@
         ]
       }
     ],
-    "version": "baf8722755219437955e9f66e8fec90b",
+    "version": "e12367608942756655d61f01a621176e",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 3093728,
@@ -1513,7 +1513,7 @@
       {
         "function": "lower_package",
         "region": "here",
-        "bytes": 1245592
+        "bytes": 1249912
       },
       {
         "function": "number_binding",

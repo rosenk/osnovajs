@@ -87,33 +87,10 @@ where failure.len == 1, tree.len <= 65536, s.len <= 4096, buf.len == 917504 {
             kind == 33u8 and peek(tree,(i + 1) * 16) == 38u8 { needs_runtime = true; }
     }
     if not needs_runtime { return 0; }
-    let mut image = [720896]0u8;
-    let mut used = 0;
-    pause();
-    used = raw(mut image,used,embed("runtime/io.0"));
-    pause();
-    used = raw(mut image,used,embed("runtime/io.1"));
-    pause();
-    used = raw(mut image,used,embed("runtime/io.2"));
-    pause();
-    used = raw(mut image,used,embed("runtime/io.3"));
-    pause();
-    used = raw(mut image,used,embed("runtime/io.4"));
-    pause();
-    used = raw(mut image,used,embed("runtime/io.5"));
-    pause();
-    used = raw(mut image,used,embed("runtime/io.6"));
-    pause();
-    used = raw(mut image,used,embed("runtime/io.7"));
-    pause();
-    used = raw(mut image,used,embed("runtime/io.8"));
-    pause();
-    used = raw(mut image,used,embed("runtime/io.9"));
-    pause();
-    used = raw(mut image,used,embed("runtime/io.10"));
-    if used >= image.len { return 0; }
+    let mut image = [RUNTIME_BYTES]0u8;
+    load_runtime(mut image);
+    let used = image.len;
     let lib = image[0..used];
-    if lib.len < 352 { return 0; }
     let mut ids = [44]0;
     for j in 0..44 { ids[j] = little_u64(lib,j * 8); }
     let mut body = [262144]0u8;

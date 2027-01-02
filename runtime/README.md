@@ -1,10 +1,18 @@
 # Command-line runtime
 
-Build the compiler from the repository root. Osnova embeds the eleven
-checked-in sections `io.0` through `io.10` in the compiler. JavaScript
-compilation never opens the sections or starts another program. The
-sections keep the maximum size of a single static constant bounded for
-Osnova's analysis of work between suspension points.
+Build the compiler from the repository root. Osnova embeds the
+checked-in sections `io.0`, `io.1` and so on in the compiler. JavaScript
+compilation never opens the sections or starts another program.
+
+[runtime_image.osn](../src/lower/runtime_image.osn) is generated together
+with the sections. It states the exact size of the library and the exact
+range of each section, and the compiler allocates that many bytes. Osnova
+proves that the sections fill the image. A section of another length, a
+missing section or an image of another size stops the build.
+
+The generator derives the section count from the library size.
+The final OSNC package still has to fit the compiler's output buffer. A section has at most 65536 bytes because a copy costs one
+call per byte in Osnova's analysis of work between suspension points.
 
 The helpers in [io.osn](io.osn) and [math.osn](math.osn) share the decimal reader and
 formatter with the compiler. The support code uses Osnova's argument
@@ -34,10 +42,19 @@ The default directory is `../osnova/target/release`. Set `OSNOVA_RELEASE`
 to use a different build. From the repository root, run
 
 ```sh
-bash runtime/prepare.sh
-for i in 0 1 2 3 4 5 6 7 8 9 10; do cmp "target/io.$i" "runtime/io.$i"; done
+bash runtime/prepare.sh --check
 ```
 
-To update the sections, copy the eleven generated files into `runtime/`,
-rebuild the compiler and run `python3 tests/input.py`. The tests use the
-ordinary Core checker and native backend.
+This generates the sections in `target/` and fails if a checked-in file
+differs, is missing or is no longer needed. To replace the checked-in
+files after a change in the helpers, run
+
+```sh
+bash runtime/prepare.sh --update
+python3 tests/runtime_sections.py --generate
+```
+
+Then rebuild the compiler and run `python3 tests/input.py`. Commit all
+changed, new and deleted sections together with `runtime_image.osn`.
+Without `--generate`, `tests/runtime_sections.py` needs no Rust and only
+compares the sections with the loader.
