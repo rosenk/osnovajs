@@ -146,6 +146,8 @@ fn math_method(key: []u8) -> u8 {
     else if equal(key,"atan") { 50u8 } else if equal(key,"asin") { 51u8 }
     else if equal(key,"acos") { 52u8 } else if equal(key,"fround") { 53u8 }
     else if equal(key,"clz32") { 54u8 }
+    // The unary helper reserves 25 and 26 for ~ and loop counts.
+    else if equal(key,"log1p") { 57u8 }
     else if equal(key,"pow") { 60u8 } else if equal(key,"hypot") { 61u8 }
     else if equal(key,"atan2") { 62u8 } else if equal(key,"imul") { 63u8 }
     else { 0u8 }
@@ -2532,7 +2534,7 @@ where table.len == 4, functions.len == 262144, ids.len == 44, tree.len <= 65536,
                     if p > buf.len { return 0; }
                 } else if callee < r and subtree(tree,callee) == f {
                     let call = types[callee];
-                    if (call >= 30u8 and call <= 40u8 or call >= 44u8 and call <= 54u8) and types[r] == 1u8 {
+                    if (call >= 30u8 and call <= 40u8 or call >= 44u8 and call <= 54u8 or call == 57u8) and types[r] == 1u8 {
                         types[i] = 1u8;
                         p = io_var(mut buf,p,1,id);
                         p = io_call(mut buf,p,ids[14],2);

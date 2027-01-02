@@ -178,12 +178,13 @@ Runtime numeric calls include `Number.isFinite`, `Math.min`, `Math.max`,
 `Math.abs`, `Math.sqrt`, `Math.floor`, `Math.ceil`, `Math.trunc`,
 `Math.round`, `Math.sign`, `Math.sin`, `Math.cos`, `Math.tan`, `Math.atan`,
 `Math.asin`, `Math.acos`, `Math.atan2`, `Math.cbrt`, `Math.pow`, two-argument
-`Math.hypot`, `Math.exp`, `Math.log`, `Math.log2`, `Math.log10`, `Math.imul`,
+`Math.hypot`, `Math.exp`, `Math.log1p`, `Math.log`, `Math.log2`, `Math.log10`, `Math.imul`,
 `Math.clz32` and `Math.fround`. The runtime also accepts `parseFloat`
 and `parseInt` with literal radix 10. Run `python3 tests/math_reference.py`
 for the optional Node comparison. Run `python3 tests/exp_reference.py`
 to compare `Math.exp` on literals and runtime arguments, including values
-near overflow and underflow. Agreement on the fixtures does not guarantee
+near overflow and underflow. Run `python3 tests/log1p_reference.py` to check
+`Math.log1p` near zero and the domain boundary at −1. Agreement on the fixtures does not guarantee
 identical rounding on all inputs.
 Runtime bitwise operations include `>>`, `>>>`, `<<`, `&`, `|` and `^`.
 Shifts use the low five bits of the count. The signed right shift preserves

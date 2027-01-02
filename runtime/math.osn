@@ -99,6 +99,56 @@ fn js_exp(x: f64) -> f64 {
     y * f64::from_bits(2023 -% n << 52) * f64::from_bits(103582791429521408)
 }
 
+// Math.log1p with the operation order of fdlibm, which Node also uses.
+// log(1 + x) would lose the low bits of x. Adapted from s_log1p.c:
+// Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+// Developed at SunPro, a Sun Microsystems, Inc. business.
+// Permission to use, copy, modify, and distribute this software is
+// freely granted, provided that this notice is preserved.
+// The branches of s_log1p.c that cannot change a result are left out.
+fn js_log1p(x: f64) -> f64 {
+    if x < -1.0 { return f64::from_bits(9221120237041090560); }
+    if x == -1.0 { return f64::from_bits(18442240474082181120); }
+    if not js_finite(x) { return x; }
+    // Below 2^-29 two terms are exact enough. They keep the sign of zero.
+    let a = f64::from_bits(x.bits() & 9223372036854775807);
+    if a < 0.000000001862645149230957 { return x - x * x * 0.5; }
+    // Here 1 + x is between sqrt(2)/2 and sqrt(2) and needs no power of two.
+    if x > -0.292893648147583 and x < 0.4142136573791504 { return js_log_sum(x,0.0,0.0); }
+    if x >= 9007199254740992.0 { return js_log_parts(x,0.0); }
+    // Pass on the rounding error of 1 + x, relative to the rounded sum.
+    let u = 1.0 + x;
+    let lost = if u >= 2.0 { 1.0 - (u - x) } else { x - (u - 1.0) };
+    js_log_parts(u,lost / u)
+}
+
+// Return log(u) + c. Reduce u to 2^k * (1 + f) with sqrt(2)/2 < 1 + f < sqrt(2).
+fn js_log_parts(u: f64, c: f64) -> f64 {
+    let fraction = u.bits() & 4503599627370495;
+    // Compare the high word with sqrt(2), as fdlibm does.
+    let high = fraction >> 32;
+    let upper = high >= 434334;
+    let bias = if upper { 1022 } else { 1023 };
+    let k = f64(u.bits() >> 52) - f64(bias);
+    let f = f64::from_bits(fraction | bias << 52) - 1.0;
+    // The polynomial is shorter for |f| < 2^-20.
+    if high == 0 or high > 1048572 {
+        let r = 0.5 * f * f * (1.0 - 0.6666666666666666 * f);
+        return k * 0.6931471803691238 - (r - (k * 0.00000000019082149292705877 + c) - f);
+    }
+    js_log_sum(f,k,c)
+}
+
+// Return k*ln(2) + c + log(1 + f).
+fn js_log_sum(f: f64, k: f64, c: f64) -> f64 {
+    let half = 0.5 * f * f;
+    let s = f / (2.0 + f);
+    let z = s * s;
+    let q = 0.22222198432149784 + z * (0.1818357216161805 + z * (0.15313837699209373 + z * 0.14798198605116586));
+    let r = z * (0.6666666666666735 + z * (0.3999999999940942 + z * (0.2857142874366239 + z * q)));
+    k * 0.6931471803691238 - (half - (s * (half + r) + (k * 0.00000000019082149292705877 + c)) - f)
+}
+
 fn js_unary(op: u64, x: f64) -> f64 {
     if op == 15 { return js_cbrt(x); }
     if op == 16 { return js_exp(x); }
@@ -113,6 +163,7 @@ fn js_unary(op: u64, x: f64) -> f64 {
     if op == 21 { return atan2_64(x,((1.0 - x) * (1.0 + x)).sqrt()); }
     if op == 22 { return atan2_64(((1.0 - x) * (1.0 + x)).sqrt(),x); }
     if op == 23 { return f64(f32(x)); }
+    if op == 27 { return js_log1p(x); }
     let n = js_uint(x);
     if op == 24 {
         let count = for j in 0..32 with zeros = 32 { if n >> j > 0 { 31 - j } else { zeros } };

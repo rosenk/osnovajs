@@ -532,7 +532,7 @@
           "compile: region here payload: at most 6144 bytes (6 KiB)",
           "check_statements: region here payload: at most 0 bytes (0 KiB)",
           "resource_library: region here payload: at most 579976 bytes (566.3828125 KiB)",
-          "lower_package: region here payload: at most 1249904 bytes (1220.609375 KiB)",
+          "lower_package: region here payload: at most 1256176 bytes (1226.734375 KiB)",
           "closed_program: region here payload: at most 5870360 bytes (5732.7734375 KiB)",
           "closed_program: region here payload: at most 2048 bytes (2 KiB)",
           "exported_program: region here payload: at most 5833224 bytes (5696.5078125 KiB)",
@@ -558,7 +558,7 @@
           "fixed_predicate: region here payload: at most 2064 bytes (2.015625 KiB)",
           "fixed_predicate: region here payload: at most 2048 bytes (2 KiB)",
           "resources::refuse: region here payload: at most 0 bytes (0 KiB)",
-          "save_package: region here payload: at most 5444080 bytes (5316.484375 KiB)",
+          "save_package: region here payload: at most 5450352 bytes (5322.609375 KiB)",
           "resources::report: region here payload: at most 0 bytes (0 KiB)",
           "check_default: region here payload: at most 16 bytes (0.015625 KiB)",
           "measure_modules: region here payload: at most 110640 bytes (108.046875 KiB)",
@@ -595,7 +595,7 @@
       {
         "title": "program",
         "lines": [
-          "version df4529f0a78a54bc5338956f1fc6dbb5",
+          "version bfa8b01d4af17d5d803634e172a0e1fd",
           "profile default",
           "rights [Disk, HostIO, HostWait]",
           "same and Lean not checked"
@@ -610,7 +610,7 @@
         ]
       }
     ],
-    "version": "df4529f0a78a54bc5338956f1fc6dbb5",
+    "version": "bfa8b01d4af17d5d803634e172a0e1fd",
     "target": "LinuxX86_64",
     "profile": "default",
     "stack_bytes": 3094016,
@@ -3169,7 +3169,7 @@
       {
         "function": "lower_package",
         "region": "here",
-        "bytes": 1249904
+        "bytes": 1256176
       },
       {
         "function": "closed_program",
@@ -3299,7 +3299,7 @@
       {
         "function": "save_package",
         "region": "here",
-        "bytes": 5444080
+        "bytes": 5450352
       },
       {
         "function": "resources::report",

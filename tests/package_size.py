@@ -190,9 +190,16 @@ def around_old_capacity(folder):
         return len(package(base, "main.js")), base, want
 
     # Every character of the last log adds one byte to the package.
-    short, _, _ = size([32, 12], "x", "probe")
-    assert 1 <= OLD - 1 - short, f"choose a smaller sort: {short}"
-    wanted = [(f"real{total}", [32, 12], "x" * (1 + total - short), total) for total in (OLD - 1, OLD, OLD + 1)]
+    # The runtime image changes as math helpers are added. Choose a
+    # program below the boundary before padding it to each exact size.
+    for count in range(12, 0, -1):
+        counts = [32, count]
+        short, _, _ = size(counts, "x", "probe")
+        if short < OLD:
+            break
+    else:
+        raise AssertionError("no sort below the old capacity")
+    wanted = [(f"real{total}", counts, "x" * (1 + total - short), total) for total in (OLD - 1, OLD, OLD + 1)]
     for name, counts, text, total in [*wanted, ("larger", [32, 20], "", None)]:
         found, base, want = size(counts, text, name)
         assert total in (None, found) and (total or found > OLD), (name, found)
